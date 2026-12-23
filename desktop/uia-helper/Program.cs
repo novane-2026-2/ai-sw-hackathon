@@ -8,7 +8,7 @@ using System.Windows.Automation;
 namespace GhostUia
 {
     // GHOST 2번(desktop) 입력창 도우미.
-    //  - 시험 명령(probe/inspect/inspect-conversation/inspect-attachment/read/roundtrip/replace/undo): 터미널에서 사람이 직접 실행해 확인하는 용도.
+    //  - 시험 명령(probe/inspect/inspect-conversation/inspect-attachment/inspect-usage/read/roundtrip/replace/undo): 터미널에서 사람이 직접 실행해 확인하는 용도.
     //  - serve: Electron main 이 자식 프로세스로 띄워 표준 입출력 JSON 으로 쓰는 상시 모드(Serve.cs).
     // 안전 규칙은 Uia.cs 한곳에 있다.
     //
@@ -47,6 +47,7 @@ namespace GhostUia
                     case "inspect": return InspectFocused(delay);
                     case "inspect-conversation": return InspectConversation(delay);
                     case "inspect-attachment": return InspectAttachment(delay);
+                    case "inspect-usage": return InspectUsage(delay);
                     case "read": return Read(delay);
                     case "roundtrip": return Roundtrip(delay, trial, GetOption(args, "--to") ?? SampleText);
                     case "replace": return Replace(delay, trial, RequireOption(args, "--expect"), RequireOption(args, "--to"));
@@ -71,6 +72,7 @@ namespace GhostUia
             Console.WriteLine("  GhostUia inspect   [--delay <초>]                 다른 앱 조사: 앱·서명자·호스트·요소·읽기/쓰기 지원(확인만, 내용 출력 안 함)");
             Console.WriteLine("  GhostUia inspect-conversation [--delay <초>]      대화가 얼마나 읽히는지 조사: 글자 수·메시지 수·읽은 범위(확인만, 본문 출력 안 함)");
             Console.WriteLine("  GhostUia inspect-attachment [--delay <초>]        입력창에 붙은 파일이 읽히는지 조사: 개수·확장자·표시 종류(확인만, 파일 이름 출력 안 함)");
+            Console.WriteLine("  GhostUia inspect-usage [--delay <초>]             직접 보낸 /context 결과의 토큰 사용량 읽기: 숫자만(확인만, 대화 글 출력 안 함)");
             Console.WriteLine("  GhostUia read      [--delay <초>]                 현재 입력창 내용을 읽어 화면에 표시");
             Console.WriteLine("  GhostUia roundtrip [--delay <초>] [--target <이름>] [--to <새글>]   읽기→바꾸기→되돌리기를 한 번에 안전 시험");
             Console.WriteLine("  GhostUia replace   [--delay <초>] [--target <이름>] --expect <원문> --to <새글>   원문이 그대로일 때만 바꾸기");
@@ -130,6 +132,13 @@ namespace GhostUia
         {
             Wait(delay, "파일을 붙인 ChatGPT 나 Claude 의 메시지 입력창을");
             return Attachment.Run() ? ExitOk : ExitTarget;
+        }
+
+        // 허용한 대상에서 사용자가 이미 보낸 /context 결과의 숫자만 읽는다(Usage.cs).
+        private static int InspectUsage(int delay)
+        {
+            Wait(delay, "/context 를 보낸 대화의 메시지 입력창을");
+            return Usage.Run() ? ExitOk : ExitTarget;
         }
 
         private static int Read(int delay)
