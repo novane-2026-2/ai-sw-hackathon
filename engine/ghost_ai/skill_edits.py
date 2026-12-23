@@ -304,6 +304,8 @@ def select(q, mode, model):
             if mode == "auto" or any(supported(q, lessons[i], evidence) for i, s in ranked[1:]
                                      if score - s < 0.20):
                 return None
+        if lessons[label].slug == "jupyter-notebook" and skills.notebook_kind(q) != "jupyter":
+            return None
         lesson = variant(q, lessons[label], model[1])
         if not lesson.enabled or edit_score(q, lesson, gate) < 1:
             return None
