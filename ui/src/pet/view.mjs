@@ -68,11 +68,19 @@ export function clampTextScale(value) {
 
 // ---- "직접 고쳤어" 판정 ----------------------------------------------------
 // 지적(suggest/clarify)을 받은 뒤, 사용자가 "직접 고쳐" 더 뒤 개정에서 통과했는가?
-// 제안을 적용해 통과한 경우(applied 가 그 개정)는 제외한다. 졸업 계산과는 무관하다.
+// advised 는 지적 당시의 { draftId, revision, text(지적받은 글), suggestion(GHOST 제안·없으면 null) }.
+// 아래 경우는 "직접 고침"이 아니다(졸업 계산과는 무관하다):
+//   - 글이 그대로인 개정(예: 사진만 지워 개정만 올라감) — 개정 번호만 보지 않고 글이 실제로 바뀌었는지 본다.
+//   - GHOST 제안을 적용(쓰기)해 통과한 개정(applied 가 그 개정).
+//   - GHOST 제안을 그대로 복사해 붙인 글(통과 글이 제안과 같음).
+const normText = s => (typeof s === "string" ? s : "").replace(/\s+/g, " ").trim();
 export function passedBySelf(advised, draft, applied) {
   if (!advised || !draft || advised.draftId !== draft.draftId) return false;
   if (!(draft.revision > advised.revision)) return false;
   if (applied && applied.draftId === draft.draftId && applied.revision === draft.revision) return false;
+  const now = normText(draft.text);
+  if (now === normText(advised.text)) return false;              // 글이 실제로 바뀌지 않았다
+  if (advised.suggestion != null && now === normText(advised.suggestion)) return false; // 제안을 그대로 붙였다
   return true;
 }
 

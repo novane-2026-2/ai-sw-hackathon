@@ -579,7 +579,10 @@ function accept(next) {
     const st = next.analysis.status;
     if ((st === "suggest" || st === "clarify") && next.draft &&
         next.analysis.draftId === next.draft.draftId && next.analysis.revision === next.draft.revision) {
-      advised = { draftId: next.analysis.draftId, revision: next.analysis.revision };
+      // 글(text)과 제안(rewrite)을 함께 기억한다 — 뒤에 글이 실제로 바뀌어 통과했는지, 제안을 그대로
+      // 붙인 건 아닌지 가려내기 위해서다. 메모리에만 두고 디스크에는 쓰지 않는다.
+      advised = { draftId: next.analysis.draftId, revision: next.analysis.revision,
+        text: next.draft.text, suggestion: next.analysis.rewrite ?? null };
     }
     if (next.analysis.status === "pass" && next.settings.showHints && level <= 2) showPose("thumbs-up", 2100);
     // No draft text or excerpts on a closed bubble.

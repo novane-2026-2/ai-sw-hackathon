@@ -127,19 +127,38 @@ test("bubble text size stays within range and defaults sensibly", () => {
 });
 
 test("'직접 고쳤어' only when advice was given and the user self-fixed a later revision", () => {
-  const advised = { draftId: "d1", revision: 2 };
-  // 지적(rev2) 뒤 사용자가 고쳐 rev3 통과 → 직접 고침.
-  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 3 }, null), true);
+  const advised = { draftId: "d1", revision: 2, text: "회비 명단 정리", suggestion: "회비 납부 명단을 엑셀 표로 정리해줘" };
+  // 지적(rev2) 뒤 사용자가 글을 고쳐 rev3 통과 → 직접 고침.
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 3, text: "회비 납부 명단을 표로 정리" }, null), true);
   // 지적이 없었으면 아니다(처음부터 통과).
-  assert.equal(passedBySelf(null, { draftId: "d1", revision: 3 }, null), false);
+  assert.equal(passedBySelf(null, { draftId: "d1", revision: 3, text: "아무 글" }, null), false);
   // 같은/이전 개정이면 아니다.
-  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 2 }, null), false);
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 2, text: "회비 명단 정리" }, null), false);
   // 다른 초안이면 아니다.
-  assert.equal(passedBySelf(advised, { draftId: "d2", revision: 5 }, null), false);
+  assert.equal(passedBySelf(advised, { draftId: "d2", revision: 5, text: "다른 글" }, null), false);
   // 그 개정이 제안 적용으로 통과한 것이면 "직접 고침"이 아니다.
-  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 3 }, { draftId: "d1", revision: 3 }), false);
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 3, text: "회비 납부 명단을 표로 정리" }, { draftId: "d1", revision: 3 }), false);
   // 적용 뒤 또 직접 고쳐(rev4) 통과하면 직접 고침이다.
-  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 4 }, { draftId: "d1", revision: 3 }), true);
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 4, text: "회비 납부 명단을 표로 정리" }, { draftId: "d1", revision: 3 }), true);
+});
+
+test("'직접 고쳤어' needs the text itself to change, not just a new revision", () => {
+  const advised = { draftId: "d1", revision: 2, text: "엑셀로 정리해줘", suggestion: "회비 납부 명단을 엑셀 표로 정리해줘" };
+  // 글은 그대로인데 사진만 지워 개정만 올라간 경우 → 직접 고침이 아니다.
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 3, text: "엑셀로 정리해줘" }, null), false);
+  // 공백만 바뀐 경우도 바뀐 것으로 보지 않는다.
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 3, text: "  엑셀로   정리해줘 " }, null), false);
+  // 글 내용이 실제로 바뀌면 직접 고침이다.
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 3, text: "엑셀 표로 회비 명단 정리해줘" }, null), true);
+});
+
+test("'직접 고쳤어' excludes copy-pasting the GHOST suggestion", () => {
+  const advised = { draftId: "d1", revision: 2, text: "엑셀로 정리", suggestion: "회비 납부 명단을 엑셀 표로 정리해줘" };
+  // 제안을 그대로 복사해 붙여 통과 → 직접 고침이 아니다(공백 차이는 무시).
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 3, text: "회비 납부 명단을 엑셀 표로 정리해줘" }, null), false);
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 3, text: " 회비 납부 명단을 엑셀 표로 정리해줘 " }, null), false);
+  // 제안을 받아 더 손본(제안과 다른) 글은 직접 고침이다.
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 3, text: "회비 납부 명단을 엑셀 표로 깔끔히 정리해줘" }, null), true);
 });
 
 test("graduation view shows stage, next stage and a criteria checklist", () => {
