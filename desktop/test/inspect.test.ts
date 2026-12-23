@@ -4,14 +4,14 @@ import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { resolveHelperPath } from '../src/main/helperClient'
+import { asciiJson, resolveHelperPath } from '../src/main/helperClient'
 
 const desktopRoot = path.resolve(__dirname, '..', '..', '..')
 const helperDir = path.join(desktopRoot, 'uia-helper')
 const source = (name: string) => readFileSync(path.join(helperDir, name), 'utf8')
 
 test('inspect 코드에는 쓰기·포커스 이동·키 입력·클립보드 호출이 없다', () => {
-  assert.doesNotMatch(source('Inspect.cs'), /SetValue|GuardedWrite|SetFocus|SendKeys|SendInput|keybd_event|PostMessage|SendMessage|Clipboard|\.Invoke\(|\.Select\(|File\.(Write|Append)/)
+  assert.doesNotMatch(source('Inspect.cs') + source('InputClues.cs'), /SetValue|GuardedWrite|SetFocus|SendKeys|SendInput|keybd_event|PostMessage|SendMessage|Clipboard|\.Invoke\(|\.Select\(|File\.(Write|Append)|ScrollIntoView/)
 })
 
 test('쓰기는 GuardedWrite 한 곳뿐이고 직접 적용이 열린 대상은 확인을 마친 네 곳뿐이다', () => {
@@ -24,16 +24,39 @@ test('쓰기는 GuardedWrite 한 곳뿐이고 직접 적용이 열린 대상은 
   const order = ['if (!t.MayWrite(out string denied))', 'Automation.Compare(focused, t.Element)', 'Identify(t.Element)', 'web?.url ?? "", t.Address', 'Same(cur.Text, expected)', 'vp.SetValue(to)'].map((s) => guarded.indexOf(s))
   assert.ok(order.every((n, i) => n > (order[i - 1] ?? -1)), order.join())
   assert.deepEqual([...source('Targets.cs').matchAll(/new\("([^"]+)", "[^"]+", "[^"]+"\)/g)].map((m) => m[1]), ['chatgpt-web', 'claude-web', 'claude-app', 'chatgpt-app'])
-  assert.doesNotMatch(source('Serve.cs'), /Inspect/)
+  assert.doesNotMatch(source('Serve.cs'), /Inspect|InputClues/)
 })
 
 const exe = process.platform === 'win32' ? resolveHelperPath(desktopRoot) : null
-test('실제 GhostUia.exe inspect: 정해진 항목만 보여 주고 주소·경로는 없다', { skip: exe === null ? 'GhostUia.exe 없음(npm run build 필요)' : false }, () => {
-  // 지금 포커스된 요소를 본다. 실패해도 출력 내용은 보여 주지 않는다.
-  const r = spawnSync(exe!, ['inspect', '--delay', '0'], { encoding: 'utf8', timeout: 20_000, windowsHide: true })
-  assert.ok(r.status === 0 || r.status === 3, `종료 코드 ${r.status}`)
-  if (r.status === 3) return
-  const labels = r.stdout.split(/\r?\n/).filter((l) => l.startsWith('  ')).map((l) => l.trim().split(':')[0])
-  assert.ok(labels.join() === '프로세스,서명자,웹 호스트,요소 종류,AutomationId,ClassName,읽기,쓰기', '항목이 다름(도우미가 옛 버전이면 npm run build)')
-  assert.ok(!r.stdout.includes('://') && !/[A-Za-z]:\\/.test(r.stdout), '주소나 경로가 보임')
+const skip = exe === null ? 'GhostUia.exe 없음(npm run build 필요)' : false
+
+// 실제 inspect 는 여기서 끝까지 실행하지 않는다. 테스트를 돌릴 때 열려 있던 사용자의 화면을 읽게 되기 때문이다.
+test('잘못된 인자면 읽기 전에 멈춘다', { skip }, () => {
+  assert.equal(spawnSync(exe!, ['inspect', '--delay', 'x'], { timeout: 20_000, windowsHide: true }).status, 2)
+})
+
+type Item = { t: string; k?: string; i?: string; c?: string; n?: string }
+type Level = { e: Item; before?: Item[]; after?: Item[]; buttons?: Item[] }
+function clues(name: string, levels: Level[], edits = 1, index = 0): string[] {
+  const r = spawnSync(exe!, ['classify'], { input: asciiJson({ kind: 'clues', name, edits, index, levels }) + '\n', encoding: 'utf8', timeout: 60_000, windowsHide: true })
+  assert.equal(r.status, 0)
+  return JSON.parse(r.stdout) as string[]
+}
+
+test('주변 구조는 종류·식별자·클래스·버튼 뜻만 보여 주고 이름은 내보내지 않는다', { skip }, () => {
+  const out = clues('비밀 대화 글', [
+    { e: { t: 'Group', k: '그룹', i: 'thread-0123456789abcdef', c: 'edit-box', n: '비밀 제목' }, before: [{ t: 'Text', n: '비밀 앞' }], after: [{ t: 'Text', n: '비밀 뒤' }],
+      buttons: [{ t: 'Button', n: '취소' }, { t: 'Button', n: '보내기', i: 'send' }, { t: 'Button', n: '비밀 버튼' }] },
+    { e: { t: 'Group', k: '기본', i: 'https://chatgpt.com/c/1' }, buttons: [{ t: 'Button', n: 'Save' }, { t: 'Button', n: '받아쓰기' }] },
+  ], 2, 0).join('\n')
+  assert.doesNotMatch(out, /비밀|:\/\/|0123456789abcdef/)
+  for (const s of ['안내 문구와 다름', '1번째 / 전체 2개', 'edit-box', '취소', '전송 (AutomationId "send")', '저장', '음성', '다른 버튼 1개']) assert.ok(out.includes(s), s)
+})
+
+test('안내 문구는 같은지만 표시한다', { skip }, () => {
+  const line = (name: string) => clues(name, [])[0]!
+  assert.match(line('무엇이든 요청하세요'), /쓰기를 허용한 문구와 같음/)
+  assert.match(line('Ask anything…'), /알려진 다른 안내 문구와 같음/)
+  assert.match(line(''), /비어 있음/)
+  assert.match(line('무엇이든 요청하세요. 수정'), /안내 문구와 다름/)
 })

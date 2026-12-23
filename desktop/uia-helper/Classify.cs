@@ -10,6 +10,7 @@ namespace GhostUia
     //   {"kind":"target","process":"claude","url":"https://claude.ai/x","file":"C:\\...\\a.exe","controlType":..,"automationId":..,"className":..}
     //     file 이 있으면 그 파일의 실제 서명을 본다. 없으면 "signer"(유효한 서명자로 가정)를 쓴다.
     //   {"kind":"conversation","nodes":[{"d":0,"t":"Group","k":"article","c":"클래스","n":"글","off":true,"input":false,"scroll":50}]}
+    //   {"kind":"clues","name":"..","edits":1,"index":0,"levels":[{"e":{요소},"before":[요소],"after":[요소],"buttons":[요소]}]}  요소: {"t":"Group","k":"main","i":"id","c":"클래스","n":"이름"}
     //   {"kind":"empty","text":"..","name":"..","help":".."}
     internal static class Classify
     {
@@ -28,6 +29,13 @@ namespace GhostUia
                     DraftRead d = Uia.Judge(S("text") ?? "", "test", S("name") ?? "", S("help") ?? "");
                     reply = new { empty = d.Empty, placeholder = d.PlaceholderSource != null };
                 }
+                else if (S("kind") == "clues")
+                {
+                    InputClues.Item[] Items(JsonElement e, string key) => e.TryGetProperty(key, out JsonElement v) ? v.EnumerateArray().Select(Item).ToArray() : Array.Empty<InputClues.Item>();
+                    InputClues.Level[] levels = r.GetProperty("levels").EnumerateArray()
+                        .Select(l => new InputClues.Level(Item(l.GetProperty("e")), Items(l, "before"), Items(l, "after"), Items(l, "buttons"))).ToArray();
+                    reply = InputClues.Describe(new InputClues.Surroundings(S("name") ?? "", r.GetProperty("edits").GetInt32(), r.GetProperty("index").GetInt32(), levels)).ToList();
+                }
                 else if (S("kind") == "conversation")
                 {
                     reply = Conversation.Measure(r.GetProperty("nodes").EnumerateArray().Select(Node).ToList());
@@ -44,6 +52,12 @@ namespace GhostUia
                 Console.WriteLine(JsonSerializer.Serialize(reply));
             }
             return 0;
+        }
+
+        private static InputClues.Item Item(JsonElement e)
+        {
+            string S(string name) => e.TryGetProperty(name, out JsonElement v) ? v.GetString() ?? "" : "";
+            return new InputClues.Item(S("t"), S("k"), S("i"), S("c"), S("n"));
         }
 
         private static Conversation.Node Node(JsonElement e)

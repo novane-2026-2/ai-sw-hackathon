@@ -33,6 +33,8 @@ namespace GhostUia
             Line("ClassName", Label(Uia.SafeClassName(el)));
             Line("읽기", Readable(el));
             Line("쓰기", Writable(el));
+            try { foreach (string line in InputClues.Describe(InputClues.Read(el))) Console.WriteLine("  " + line); }
+            catch (Exception ex) when (IsUiaError(ex)) { Line("주변 구조", "읽는 중 오류"); }
             Console.WriteLine();
             Console.WriteLine("확인만 했고 아무것도 바꾸지 않았습니다. 이 결과로 지원 대상이 늘어나지 않습니다.");
             return true;
@@ -110,7 +112,7 @@ namespace GhostUia
             return "\"" + sb + "\"" + (s.Length > 200 ? " (뒤 생략)" : "");
         }
 
-        private static bool IsUiaError(Exception ex) =>
+        internal static bool IsUiaError(Exception ex) =>
             ex is ElementNotAvailableException || ex is COMException || ex is InvalidOperationException
             || ex is UnauthorizedAccessException || ex is TimeoutException;
 
