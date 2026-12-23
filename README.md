@@ -2,13 +2,19 @@
 
 [담당 경로와 검증 명령](AGENTS.md) · [통합 규격과 프롬프트](docs/GHOST%20_%204인%20개발용%20Codex%20프롬프트와%20통합%20규격%20v1.0.md)
 
-## 팀 통합본 실행
+## GHOST 1.1.0 · Windows x64
+
+AI에게 질문하는 데 익숙하지 않은 사람을 위해 전송 전에 모호한 부분을 짚어 주는 유령이다. 예를 들어 “PPT 좀 줄여줘”라고 쓰면 장수, 장당 글자 수, 발표 시간 중 무엇을 줄일지 묻는다. 적용할 문구를 사용자가 확인하고 전송은 직접 한다.
+
+[설치와 알려진 문제](docs/RELEASE_1.1.0.md) · [왜 필요한가](docs/WHY_GHOST.md) · [입력부터 Allow까지와 발표 문답](docs/HOW_IT_WORKS.md) · [개발용 점검 기록](engine/REVIEW_100.md)
+
+### 팀 통합본 실행
 
 기본 앱은 Windows의 ChatGPT·Claude 입력창을 읽는 Electron 펫이다. [설치와 실제 입력창 확인](docs/INTEGRATION.md) 후 [로컬 Ollama 통합 검토와 성능 비교](docs/ONEWAY.md)를 선택할 수 있다. 기본 규칙 검토와 모델 추천에는 키가 필요 없다. 로컬 통합 검토는 명시적으로 켰을 때만 실행하며 외부 조언은 매번 별도 확인이 필요하다.
 
 ### Windows x64 설치
 
-`release/installer/GHOST Setup 1.1.0.exe`를 설치하고 **GHOST 실행 및 로컬 AI 설정**을 선택한다. 첫 실행 시 Ollama와 `qwen3.5:9b` 설치 상태를 확인한다. 이미 있는 모델은 다시 받지 않는다. 처음이라면 **Ollama 설치하기 → 모델 다운로드 → 로컬 AI 사용하기** 순서로 진행한다. 모델은 약 6.6 GB이며 설치 파일과 별도로 받는다.
+설치 파일은 **서명되지 않았다**. 팀 배포처를 확인한 뒤 `GHOST Setup 1.1.0.exe`를 설치하고 **GHOST 실행 및 로컬 AI 설정**을 선택한다. 첫 실행 시 Ollama와 `qwen3.5:9b` 설치 상태를 확인한다. 이미 있는 모델은 다시 받지 않는다. 처음이라면 **Ollama 설치하기 → 모델 다운로드 → 로컬 AI 사용하기** 순서로 진행한다. 모델은 약 6.6 GB이며 설치 파일과 별도로 받는다.
 
 **기본 코칭으로 시작**을 선택하면 모델 없이도 쓸 수 있다. 작업 표시줄 알림 영역의 GHOST 아이콘을 우클릭해 **로컬 AI 설정**을 다시 열 수 있다. **종료**하면 GHOST 분석 서버도 함께 종료된다. [첫 실행과 문제 해결](docs/LOCAL_SETUP.md)
 
@@ -20,9 +26,9 @@
 
 처음 체크아웃했거나 소스를 변경했다면 아래 Electron 개발 의존성을 준비한 뒤 저장소 루트에서 `powershell -NoProfile -ExecutionPolicy Bypass -File desktop/scripts/create-shortcut.ps1`을 실행한다. 이 스크립트는 UI와 데스크톱 코드를 빌드하고 바로가기를 만든다. 바로가기를 바탕 화면으로 복사해도 같은 체크아웃의 앱이 열리며, 체크아웃을 옮기면 바로가기를 다시 만든다.
 
-## Windows 휴대용 펫 별도 실행
+## 이전 Tk 휴대용 펫 별도 실행
 
-배포본 `GHOST-Pet-Coach-v2.zip`을 **모두 압축 풀기**한 뒤 `GHOST/GHOST.cmd`를 더블클릭한다. Windows x64용 Python과 Tk가 포함돼 있다. 저장소에서 직접 실행할 때는 Tk가 포함된 Python 3.12 이상으로 `GHOST.pyw`를 연다. 기본 로컬 코칭은 별도 서버나 API 키 없이 동작한다.
+이전 Tk 배포본 `GHOST-Pet-Coach-v2.zip`을 **모두 압축 풀기**한 뒤 `GHOST/GHOST.cmd`를 더블클릭한다. Windows x64용 Python과 Tk가 포함돼 있다. 저장소에서 직접 실행할 때는 Tk가 포함된 Python 3.12 이상으로 `GHOST.pyw`를 연다. 기본 로컬 코칭은 별도 서버나 API 키 없이 동작한다.
 
 ![펫의 인사, 드래그, 코칭과 졸업식 연출을 보여 주는 예시](docs/ghost-pet.gif)
 
@@ -54,7 +60,9 @@ npm --prefix desktop ci
 
 첫 명령은 투명한 펫을 띄운다. 기존 시연 창은 `python tools/dev.py --workspace`로 열 수 있다. 앱을 종료한 뒤 두 번째 명령으로 전체 검사를 실행한다. [통합 검증과 90초 시연](docs/INTEGRATION.md)에서 지원 범위와 패키징 방법을 확인할 수 있다.
 
-## 각자 시작하기
+## 초기 역할 브랜치 구성 기록
+
+1.1.0의 통합 기준은 `integration/ghost-unified`다. 아래 절차는 초기 네 역할 개발용이며 설치할 때는 필요 없다.
 
 같은 PC에서는 준비된 .worktrees/engine, .worktrees/desktop, .worktrees/api, .worktrees/ui 중 자기 폴더 자체를 Codex 프로젝트로 연다. 이 폴더들은 로컬 전용이다.
 
@@ -75,7 +83,7 @@ git status -sb
 
 Codex에 “AGENTS.md와 docs의 통합 규격에서 현재 브랜치에 해당하는 번호의 프롬프트 전체를 읽고 실행해 줘”라고 요청한다. 훅은 네 역할 브랜치의 일반 커밋에서 범위 밖 변경을 차단한다. 파일 편집과 원격 병합은 별도로 검토한다.
 
-## 통합 순서
+## 초기 통합 순서
 
 1. 네 역할 PR의 대상을 같은 기준에서 출발한 integration/ghost로 맞춘다. 담당 경로와 테스트 결과를 확인한다.
 2. 3번과 1번을 합쳐 실제 엔진 호출을 확인하고, 4번과 2번을 합쳐 브리지 연결을 확인한다.
