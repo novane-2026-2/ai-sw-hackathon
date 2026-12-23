@@ -6,7 +6,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
-import { isPlaceId, type CaptureResult, type TargetFailCode, type TargetFailure, type TargetPort, type UndoResult, type WriteResult } from './target'
+import { isPlaceId, type Attachments, type CaptureResult, type TargetFailCode, type TargetFailure, type TargetPort, type UndoResult, type WriteResult } from './target'
 
 const FAIL_CODES: ReadonlySet<string> = new Set<TargetFailCode>([
   'NOT_TARGET', 'READ_FAILED', 'TARGET_CHANGED', 'STALE', 'COPY_ONLY', 'WRITE_FAILED', 'UNAVAILABLE', 'BAD_REQUEST', 'INTERNAL',
@@ -120,7 +120,7 @@ export class HelperClient implements TargetPort {
       || !(composing === null || typeof composing === 'boolean')) {
       return { ok: false, code: 'INTERNAL', message: '도우미 응답 형식이 잘못되었습니다.' }
     }
-    return { ok: true, targetId, place, platform, text, empty, placeholder, canApply, composing }
+    return { ok: true, targetId, place, platform, text, empty, placeholder, canApply, composing, attachments: toAttachments(r['attachments']) }
   }
 
   async write(targetId: string, expect: string, to: string): Promise<WriteResult> {
@@ -156,6 +156,14 @@ export class HelperClient implements TargetPort {
       t.unref()
     }
   }
+}
+
+/** 형식이 다르면 모름(null)으로 본다. 수만 옮겨 담아 다른 값이 섞여 들어오지 않게 한다. */
+function toAttachments(v: unknown): Attachments | null {
+  if (typeof v !== 'object' || v === null) return null
+  const { image, pdf, other } = v as Record<string, unknown>
+  const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0
+  return isCount(image) && isCount(pdf) && isCount(other) ? { image, pdf, other } : null
 }
 
 function toFailure(r: Record<string, unknown>): TargetFailure {

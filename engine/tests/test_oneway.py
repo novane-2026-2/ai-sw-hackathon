@@ -67,7 +67,7 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(oneway.accept(req, local, plan, incomplete, None))
         both = REPLY | {"addition": "각 장 제목에 핵심 결론을 쓰고 사례별 성과와 원자료를 함께 표시해줘."}
         result = oneway.accept(req, local, plan, both, (21, 8))
-        self.assertEqual(result["rewrite"], text + " " + plan["fixed"] + " " + both["addition"])
+        self.assertEqual(result["rewrite"], text + ". " + plan["fixed"] + " " + both["addition"])
         self.assertEqual(result["usage"]["engine"], "local")
         self.assertEqual(result["usage"]["basis"], "measured")
         self.assertEqual(result["requestId"], req["requestId"])

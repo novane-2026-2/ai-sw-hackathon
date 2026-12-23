@@ -7,12 +7,31 @@ export const request = [
   ...titles.map(t => t + ":"),
 ].join("\n");
 
-export function parse(text: string) {
-  const rows = text.trim().replace(/\*\*/g, "").split(/\r?\n/).filter(s => s.trim());
-  if (rows.length !== titles.length) return null;
-  const values = titles.map((title, i) =>
-    rows[i].match(new RegExp("^\\s*(?:[-•]|\\d+[.)])?\\s*" + title + "\\s*[:：]\\s*(.+)$"))?.[1].trim());
-  return values.every(Boolean) ? values as string[] : null;
+// 네 줄 요약을 읽는다. AI 답이 네 줄에서 조금 벗어나도(번호·불릿, 굵은 글씨,
+// 앞뒤 인사말, 사이의 빈 줄) 네 칸을 찾아 채운다.
+//  - 네 제목을 다 찾고 각 값이 한 줄이면 { values } 로 채운다.
+//  - 네 제목을 못 찾으면 null → "형식을 맞춰 달라" 고 안내한다.
+//  - 제목이 겹치거나 제목 줄 사이에 다른 줄이 끼어 어느 칸인지 헷갈리면
+//    { ambiguous: true } → 추측하지 않고 "직접 확인해 달라" 고 요청한다.
+export function parse(text: string): { values: string[] } | { ambiguous: true } | null {
+  const lines = text.replace(/\*\*|__/g, "").split(/\r?\n/);
+  const anchors: { title: number; value: string; at: number }[] = [];
+  lines.forEach((line, at) => {
+    const m = line.match(/^\s*(?:[-*•]|\d+[.)])?\s*(.+?)\s*[:：]\s*(.*)$/);
+    if (!m) return;
+    const name = m[1].replace(/[#*_`]/g, "").trim();
+    const title = (titles as readonly string[]).indexOf(name);
+    if (title >= 0 && m[2].trim()) anchors.push({ title, value: m[2].trim(), at });
+  });
+  const found = new Set(anchors.map(a => a.title));
+  if (found.size < titles.length) return null;          // 제목을 다 못 찾음
+  if (anchors.length > titles.length) return { ambiguous: true }; // 제목이 겹침
+  const first = Math.min(...anchors.map(a => a.at));
+  const last = Math.max(...anchors.map(a => a.at));
+  // 제목 줄 사이에 끼어든 줄은 여러 줄로 쓴 값일 수 있다 — 어느 칸인지 단정하지 않는다.
+  if (lines.some((line, at) => at > first && at < last && line.trim() &&
+      !anchors.some(a => a.at === at))) return { ambiguous: true };
+  return { values: titles.map((_, i) => anchors.find(a => a.title === i)!.value) };
 }
 
 export function compose(values: string[]) {
@@ -89,27 +108,6 @@ export const turns = [
 
 다음 단계에서는 장별 목표 시간과 누적 시간을 표로 정리한 뒤 전체가 정확히 5분인지 확인하면 됩니다. 첫 연습 기록을 옆에 적어 두면 어느 장에서 설명을 줄일지 판단하기 쉬워요. 화면 문장은 그대로 유지하고 발표자 노트의 연결 문장부터 조정해 보세요.`],
 ];
-
-const tokens = (s: string) => Math.ceil(Array.from(s).length * 0.8);
-export const history = turns.map((_, i) => tokens(turns.slice(0, i + 1).flat().join("\n")));
-
-// Only compare context costs. New questions and answers common to both paths cancel.
-export function comparison(count: number, keep: number, move: number) {
-  const difference = keep - move;
-  return {
-    percent: keep > 0 ? Math.round(100 * difference / keep) : 0,
-    suggest: count >= 8 && keep > 0 && difference * 100 >= keep * 30,
-  };
-}
-
-export function estimate(count: number, values: string[]) {
-  const previous = history[count - 1] ?? 0;
-  const rounds = 3;
-  const keep = rounds * previous;
-  const summary = tokens(titles.map((t, i) => t + ": " + values[i].trim()).join("\n"));
-  const move = previous + tokens(request) + summary + rounds * tokens(compose(values));
-  return { rounds, previous, keep, move, ...comparison(count, keep, move) };
-}
 
 // Keep the same verified-label lifetime as engine/ghost_ai/model_guide.py.
 const trusted = {

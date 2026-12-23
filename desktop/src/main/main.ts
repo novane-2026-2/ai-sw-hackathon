@@ -12,7 +12,7 @@
 //   GHOST_API_EXTERNAL=1          이미 떠 있는 개발 서버에 GHOST_API_TOKEN·GHOST_PORT 로 연결
 // 서버 연결에 실패하면 "연결 안 됨"으로 표시한다. 몰래 데모로 바꾸지 않는다.
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -21,7 +21,7 @@ import { MockAnalyzer, type Analyzer } from './analyzer'
 import { allowedLlmEnv, ApiServer, DEFAULT_PORT, parsePort, realServerSpec, resolveServerRoot, type ServerSpec } from './apiServer'
 import { HelperClient, resolveHelperPath } from './helperClient'
 import { sameDrive } from './fileUrl'
-import { clampToArea, dragPosition, initialPosition, type Point } from './overlayGeometry'
+import { clampSpritePoint, isPoint, spriteHome, type Point } from './overlayGeometry'
 import { Session } from './session'
 import { FakeTarget, UnavailableTarget, type TargetPort } from './target'
 import { trayPng } from './trayIcon'
@@ -36,6 +36,8 @@ const argv = process.argv
 const REAL = argv.includes('--real')
 const DEMO = !REAL && argv.includes('--demo')
 const SMOKE = argv.includes('--smoke')
+// 개발용: 유령을 여러 위치/크기에 놓고 말풍선을 캡처한다(배치 눈으로 확인). 실사용 경로엔 영향 없음.
+const CAPTURE = argv.includes('--capture')
 // 자동 검사(--smoke)는 사용자의 실제 입력창을 읽지 않도록 항상 가짜 입력창을 쓴다.
 const FAKE_TARGET = (!REAL && argv.includes('--fake-target')) || SMOKE
 const FAKE_API = !REAL && argv.includes('--fake-api')
@@ -49,11 +51,13 @@ const managedModel = process.platform === 'win32' && !SMOKE && !DEMO && !FAKE_AP
   llm.mode === 'off' && process.env.GHOST_ONEWAY !== '0' && (app.isPackaged || argv.includes('--setup-model'))
 // Only the service gets the selected provider's credentials. UIA and renderers inherit none.
 isolateProvider(process.env, false)
-// 자동 검사는 사용자의 실제 기록 DB 를 열지 않는다.
-const smokeDataDir = SMOKE ? mkdtempSync(path.join(os.tmpdir(), 'ghost-smoke-')) : null
+// 자동 검사·캡처는 사용자의 실제 기록 DB 를 열지 않고, 별도 userData 로 단일 인스턴스 잠금도 분리한다
+// (실제 GHOST 가 떠 있어도 캡처가 돈다).
+const smokeDataDir = (SMOKE || CAPTURE) ? mkdtempSync(path.join(os.tmpdir(), 'ghost-smoke-')) : null
 if (smokeDataDir) app.setPath('userData', smokeDataDir)
 const POLL_MS = 250
-const OVERLAY_SIZE = { width: 396, height: 640 }
+// 유령 그림(128px)의 화면 위치만 기억한다. 말풍선 크기·배치는 렌더러가 창(=작업 영역) 안에서 정한다.
+let spritePoint: Point = { x: 0, y: 0 }
 const PAUSE_SHORTCUT = 'CommandOrControl+Alt+G'
 const CONNECTED_LABEL = '로컬 분석'
 
@@ -78,7 +82,7 @@ let helper: HelperClient | null = null
 let pollTimer: NodeJS.Timeout | null = null
 let fakeTarget: FakeTarget | null = null
 let tray: Tray | null = null
-let drag: { timer: NodeJS.Timeout; startCursor: Point; startWin: Point; until: number } | null = null
+let drag: { timer: NodeJS.Timeout; offset: Point; until: number } | null = null
 let ignoringMouse = true
 let shortcutRegistered = false
 let apiServer: ApiServer | null = null
@@ -261,11 +265,40 @@ async function showHandoff(): Promise<void> {
   }
 }
 
+const pointFile = () => path.join(app.getPath('userData'), 'pet-point.json')
+function loadPoint(): Point {
+  try {
+    const p = JSON.parse(readFileSync(pointFile(), 'utf8')) as unknown
+    // 다시 켰을 때 화면 밖이면 가장 가까운 모니터 안으로 옮긴다.
+    if (isPoint(p)) return clampSpritePoint(p, screen.getDisplayNearestPoint(p).workArea)
+  } catch { /* 처음 실행이거나 설정이 없다 */ }
+  return spriteHome(screen.getPrimaryDisplay().workArea)
+}
+function savePoint(): void {
+  try { writeFileSync(pointFile(), JSON.stringify(spritePoint)) } catch { /* 위치 저장은 선택 사항 */ }
+}
+
+// 유령을 화면의 한 지점에 놓는다. 기준은 창이 아니라 "유령 그림"이다.
+//  - 유령이 있는 모니터의 작업 영역 전체를 창으로 덮는다(말풍선이 넓은 쪽으로 열릴 공간).
+//  - 유령 그림만 화면 안에 있으면 어디든 갈 수 있다. 창을 옮기면 창 안의 유령 위치도 함께 보내
+//    유령이 화면에서 움직이거나 튀지 않게 한다.
+function placeSprite(point: Point, persist = true): void {
+  if (!overlay || overlay.isDestroyed()) return
+  const area = screen.getDisplayNearestPoint(point).workArea
+  spritePoint = clampSpritePoint(point, area)
+  const b = overlay.getBounds()
+  if (b.x !== area.x || b.y !== area.y || b.width !== area.width || b.height !== area.height) {
+    overlay.setBounds(area) // 유령이 있는 모니터의 작업 영역으로 맞춘다(다중 모니터·배율 대응)
+  }
+  overlay.webContents.send('ghostpet:event', 'anchor', { x: spritePoint.x - area.x, y: spritePoint.y - area.y })
+  if (persist) savePoint()
+}
+
 function createOverlay(): BrowserWindow {
-  const pos = initialPosition(screen.getPrimaryDisplay().workArea, OVERLAY_SIZE)
+  spritePoint = loadPoint()
+  const area = screen.getDisplayNearestPoint(spritePoint).workArea
   const win = new BrowserWindow({
-    ...OVERLAY_SIZE,
-    ...pos,
+    ...area,            // 작업 영역 전체를 덮는 투명·클릭 통과 창(유령·말풍선만 마우스를 받는다)
     frame: false,
     transparent: true,
     hasShadow: false,
@@ -316,54 +349,39 @@ function setInteractive(interactive: boolean): void {
   overlay.setIgnoreMouseEvents(ignore, { forward: true })
 }
 
+// 끌기: 유령이 커서를 따라간다(창 전체는 모니터를 덮으므로 모서리까지 닿는다). 잡은 지점의
+// 어긋남을 유지해 튀지 않게 한다. 끄는 동안 말풍선은 렌더러가 접으므로 방향이 깜빡이지 않는다.
 function startDrag(): void {
   if (!overlay || overlay.isDestroyed() || drag) return
-  const [x, y] = overlay.getPosition()
-  const startWin = { x: x ?? 0, y: y ?? 0 }
-  const startCursor = screen.getCursorScreenPoint()
+  const cursor = screen.getCursorScreenPoint()
+  const offset = { x: spritePoint.x - cursor.x, y: spritePoint.y - cursor.y }
   const timer = setInterval(() => {
     if (!overlay || overlay.isDestroyed() || !drag || Date.now() > drag.until) return stopDrag()
-    const cursor = screen.getCursorScreenPoint()
-    const next = dragPosition(drag.startCursor, drag.startWin, cursor)
-    // DPI·다중 모니터: 커서가 있는 모니터의 작업 영역 안으로 맞춘다.
-    const area = screen.getDisplayNearestPoint(cursor).workArea
-    const p = clampToArea({ ...next, ...OVERLAY_SIZE }, area)
-    overlay.setBounds({ ...p, ...OVERLAY_SIZE })
+    const c = screen.getCursorScreenPoint()
+    placeSprite({ x: c.x + drag.offset.x, y: c.y + drag.offset.y }, false)
   }, 16)
-  drag = { timer, startCursor, startWin, until: Date.now() + 15_000 }
+  drag = { timer, offset, until: Date.now() + 15_000 }
 }
 
 function stopDrag(): void {
   if (!drag) return
   clearInterval(drag.timer)
   drag = null
-  if (overlay && !overlay.isDestroyed()) {
-    // 놓은 자리가 모니터 경계를 넘었으면 가장 가까운 모니터 안으로 되돌린다.
-    const b = overlay.getBounds()
-    const area = screen.getDisplayMatching(b).workArea
-    const p = clampToArea(b, area)
-    overlay.setBounds({ ...p, ...OVERLAY_SIZE })
-  }
+  savePoint()
 }
 
-// 유령(pet) 화면의 키보드 이동. 창을 x·y 만큼 옮기고 모니터 안으로 맞춘다.
+// 유령(pet) 화면의 키보드 이동. 유령을 x·y 만큼 옮긴다(모니터 안으로 맞춘다).
 function nudgeOverlay(value: unknown): void {
-  if (!overlay || overlay.isDestroyed()) return
   const v = value as { x?: unknown; y?: unknown } | null
   const dx = typeof v?.x === 'number' ? v.x : 0
   const dy = typeof v?.y === 'number' ? v.y : 0
-  if (!dx && !dy) return
-  const b = overlay.getBounds()
-  const area = screen.getDisplayMatching(b).workArea
-  const p = clampToArea({ x: b.x + dx, y: b.y + dy, ...OVERLAY_SIZE }, area)
-  overlay.setBounds({ ...p, ...OVERLAY_SIZE })
+  if (dx || dy) placeSprite({ x: spritePoint.x + dx, y: spritePoint.y + dy })
 }
 
-// 유령(pet) 화면의 "위치 복원".
+// 유령(pet) 화면의 "위치 복원": 지금 모니터의 오른쪽 아래로.
 function homeOverlay(): void {
   if (!overlay || overlay.isDestroyed()) return
-  const pos = initialPosition(screen.getPrimaryDisplay().workArea, OVERLAY_SIZE)
-  overlay.setBounds({ ...pos, ...OVERLAY_SIZE })
+  placeSprite(spriteHome(screen.getDisplayNearestPoint(spritePoint).workArea))
 }
 
 function togglePause(): void {
@@ -430,10 +448,11 @@ function registerIpc(): void {
     if (event === 'start') startDrag()
     else if (event === 'stop') stopDrag()
     else if (event === 'step') nudgeOverlay(value)
+    else if (event === 'ready') placeSprite(spritePoint, false) // 유령 위치(anchor)를 화면에 알린다
     else if (event === 'home') homeOverlay()
     else if (event === 'menu') tray?.popUpContextMenu()
     else if (event === 'quit') app.quit()
-    // 'move'·'ready' 는 둘 일이 없다(끌기는 커서를 따라 간다).
+    // 'move' 는 둘 일이 없다(끌기는 커서를 따라 간다).
   })
   ipcMain.handle('ghostpet:advisor', e => trusted(e) ? client?.petAdvisor ?? null : null)
   ipcMain.handle('ghostpet:profile', e => trusted(e) ? client?.profile ?? {} : {})
@@ -534,7 +553,7 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision })
     s = await wait((s) => s.undoId !== null && !s.busy)
     await paint()
-    const appliedMessage = document.getElementById('reply').textContent.includes('적용했어')
+    const appliedMessage = document.getElementById('reply').textContent.includes('제안을 썼어')
     const second = await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision })
     const appliedText = s.draft.text
     if (s.connection !== 'demo') s = await wait((s) => s.stats.applied === 1)
@@ -553,12 +572,8 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
   }
   for (let attempt = 1; attempt <= 5; attempt++) {
     const area = screen.getPrimaryDisplay().workArea
-    const cursor = screen.getCursorScreenPoint()
-    win.setBounds({
-      ...OVERLAY_SIZE,
-      x: cursor.x < area.x + area.width / 2 ? area.x + area.width - OVERLAY_SIZE.width : area.x,
-      y: cursor.y < area.y + area.height / 2 ? area.y + area.height - OVERLAY_SIZE.height : area.y,
-    })
+    // 창은 작업 영역 전체. 유령을 가운데에 두어 왼쪽 위 모서리(1,1)는 투명하게 둔다.
+    placeSprite({ x: area.x + Math.round(area.width / 2), y: area.y + Math.round(area.height / 2) }, false)
     let touched = false
     const watch = setInterval(() => { touched ||= cursorInside() }, 5)
     setInteractive(false)
@@ -613,6 +628,45 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
   console.log('[ghost-smoke] ' + JSON.stringify({ flowOk, askOk, clickOk, pauseOk, connection: conn }))
   console.log(ok ? '[ghost-smoke] OK' : '[ghost-smoke] FAIL')
   return ok ? 0 : 1
+}
+
+// 개발용 캡처: 유령을 네 모서리·가운데에 놓고 말풍선을 열어 저장하고, 크기도 바꿔 본다.
+async function captureRun(win: BrowserWindow): Promise<void> {
+  const dir = process.env['GHOST_CAPTURE_DIR'] || path.join(os.tmpdir(), 'ghost-capture')
+  mkdirSync(dir, { recursive: true })
+  const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  if (win.webContents.isLoading()) await new Promise<void>((r) => win.webContents.once('did-finish-load', () => r()))
+  await delay(700)
+  const area = screen.getPrimaryDisplay().workArea
+  const H = 72
+  const spots: Record<string, Point> = {
+    'top-left': { x: area.x + H, y: area.y + H },
+    'top-right': { x: area.x + area.width - H, y: area.y + H },
+    'bottom-left': { x: area.x + H, y: area.y + area.height - H },
+    'bottom-right': { x: area.x + area.width - H, y: area.y + area.height - H },
+    center: { x: area.x + Math.round(area.width / 2), y: area.y + Math.round(area.height / 2) },
+  }
+  const open = async () => { win.webContents.send('ghostpet:event', 'action', 'open'); await delay(450) }
+  const shot = async (name: string) => {
+    writeFileSync(path.join(dir, name + '.png'), (await win.webContents.capturePage()).toPNG())
+    console.log('[ghost-capture] ' + name)
+  }
+  // 실제 손잡이를 끌어 크기를 바꾼다(유령은 그대로, 말풍선만). dx·dy 는 손잡이에서의 끌기량.
+  const drag = async (dx: number, dy: number) => {
+    await win.webContents.executeJavaScript(`(() => {
+      const el = document.getElementById('resizer'); const b = el.getBoundingClientRect();
+      const sx = b.left + b.width / 2, sy = b.top + b.height / 2;
+      const mk = (t, x, y) => el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, button: 0, clientX: x, clientY: y, screenX: x, screenY: y }));
+      mk('pointerdown', sx, sy); mk('pointermove', sx + ${dx}, sy + ${dy}); mk('pointerup', sx + ${dx}, sy + ${dy});
+    })()`)
+    await delay(400)
+  }
+  for (const [name, p] of Object.entries(spots)) { placeSprite(p, false); await delay(300); await open(); await shot(name) }
+  // 가운데(위로 열림, 손잡이 오른쪽 위): 밖으로 끌어 크게.
+  placeSprite(spots['center']!, false); await delay(300); await open(); await drag(150, -150); await shot('center-large')
+  // 왼쪽 위(아래로 열림, 손잡이 오른쪽 아래): 안으로 끌어 작게.
+  placeSprite(spots['top-left']!, false); await delay(300); await open(); await drag(-120, -120); await shot('top-left-small')
+  console.log('[ghost-capture] saved to ' + dir)
 }
 
 async function stopServer(): Promise<void> {
@@ -672,6 +726,10 @@ if (!app.requestSingleInstanceLock()) {
     if (!DEMO) {
       if (SMOKE) await connectApi()
       else void connectApi()
+    }
+    if (CAPTURE) {
+      try { await captureRun(overlay) } catch (e) { console.log('[ghost-capture] FAIL ' + String(e)) }
+      shutdown(); await stopServer(); app.exit(0)
     }
     if (SMOKE) {
       // 자동 검사는 멈추지 말고 실패로 끝낸다.

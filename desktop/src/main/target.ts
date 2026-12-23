@@ -21,6 +21,9 @@ export type TargetFailCode =
   | 'BAD_REQUEST'
   | 'INTERNAL'
 
+/** 입력창에 붙은 첨부의 종류별 수. 파일 이름과 내용은 없다. null 은 "모름"이고 "없음"과 다르다. */
+export type Attachments = { image: number; pdf: number; other: number }
+
 export type TargetFailure = { ok: false; code: TargetFailCode; message: string }
 
 export type CaptureResult =
@@ -34,6 +37,7 @@ export type CaptureResult =
       placeholder: boolean  // 안내 문구를 읽어서 빈 글로 본 경우
       canApply: boolean
       composing: boolean | null // null = 알 수 없음
+      attachments: Attachments | null
     }
   | TargetFailure
 
@@ -57,7 +61,7 @@ export interface TargetPort {
 // 실제 OS 를 건드리지 않고 "포커스된 입력창 하나"를 흉내 낸다. 도우미와 같은 규칙을 따른다:
 // 같은 입력창에 포커스 + 내용 = expect 일 때만 쓰고, undo 는 한 번만 성공한다.
 
-export type FakeField = { id: string; text: string; canApply: boolean; placeholder?: string; place?: PlaceId }
+export type FakeField = { id: string; text: string; canApply: boolean; placeholder?: string; place?: PlaceId; attachments?: Attachments | null }
 
 export class FakeTarget implements TargetPort {
   private fields = new Map<string, FakeField>()
@@ -86,6 +90,12 @@ export class FakeTarget implements TargetPort {
     f.text = text
   }
 
+  attach(id: string, attachments: Attachments | null): void {
+    const f = this.fields.get(id)
+    if (!f) throw new Error('no field')
+    f.attachments = attachments
+  }
+
   textOf(id: string): string {
     const f = this.fields.get(id)
     if (!f) throw new Error('no field')
@@ -109,6 +119,7 @@ export class FakeTarget implements TargetPort {
       placeholder: isPlaceholder,
       canApply: f.canApply,
       composing: this.composing,
+      attachments: f.attachments ?? null,
     }
   }
 

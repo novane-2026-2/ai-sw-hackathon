@@ -41,7 +41,7 @@ def _catalog():
 
 def _guides(text, local, frame):
     """Match the exact selected variant(s), including combined work and LSA."""
-    extra = local["rewrite"][len(text):].strip()
+    extra = local["rewrite"][len(text):].removeprefix(". ").strip()
     lines = extra.splitlines()
     catalog = _catalog()
     entries = [{"id": catalog[line], "instruction": line}
@@ -106,7 +106,7 @@ def plan(request, local, profile=None):
             fixed, guides = parts
             task = "선택한 작업별 지침을 문맥에 맞춘 하나의 조건으로 정리한다."
         elif request["choiceId"] and len(text) >= 32 and skill in ("goal", "audience", "format"):
-            fixed = local["rewrite"][len(text):].strip()
+            fixed = local["rewrite"][len(text):].removeprefix(". ").strip()
             task = "사용자가 선택한 목적에 맞추어 아직 없는 완료 기준 하나만 명시한다."
         else:
             return None

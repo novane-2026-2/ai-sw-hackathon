@@ -254,10 +254,10 @@ async function smoke() {
     await page.evaluate(() => window.graduate());
     assert.ok(await el("recordPage").isVisible());
     assert.equal(await el("pet").getAttribute("data-pose"), "graduate");
-    assert.equal(await el("done").textContent(), "16");
+    assert.equal(await el("tally").locator("div").filter({hasText:"직접 고쳤어"}).locator("dd").textContent(), "16");
     await click("resume");
     await click("review");
-    await el("reply").locator("[data-choice-id]").click();
+    await el("replyActions").locator("[data-choice-id]").click();
     await click("askModel");
     await click("askBack");
     assert.ok(await el("copy").isVisible()); // explicit review survives an Ask round-trip, including Lv.5

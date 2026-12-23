@@ -40,7 +40,9 @@ def problem(request, result):
             return None
     if revised.startswith(text):
         extra = revised[len(text):]
-        if extra and not extra[0].isspace():
+        if extra.startswith(". "):
+            extra = extra[2:]
+        elif extra and not (extra[0].isspace() or text.endswith("\n")):
             return "changed_source"
     elif text.count(chr(96)*3) % 2 and revised.endswith("\n" + text):
         extra = revised[:-len(text)]

@@ -6,7 +6,7 @@ import json
 import math
 import re
 
-from . import skill_edits
+from . import skill_edits, skills
 
 INDEX = skill_edits.DATA / "semantic.json"
 VERSION = "ghost-lsa-1"
@@ -127,6 +127,8 @@ def hints(text, limit=3):
     hits = []
     for i, direct in sims.items():
         lesson = lessons[i]
+        if lesson.slug == "jupyter-notebook" and skills.notebook_kind(text) != "jupyter":
+            continue
         if not lesson.enabled or direct < .065:
             continue
         latent = sum(a*b for a,b in zip(projected, scaled[i]))/length

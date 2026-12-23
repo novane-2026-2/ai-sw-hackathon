@@ -3,7 +3,7 @@ import re
 from time import perf_counter
 from unicodedata import normalize
 
-from . import anticipation, composite, compression, intent, provider, retrieval, rules, skill_edits, skills, validation
+from . import anticipation, attachments, composite, compression, intent, provider, retrieval, rules, skill_edits, skills, validation
 from .coach import teach
 from .model_guide import model_question, recommendation
 from .protocol import Advice, SKILLS, validate
@@ -102,7 +102,13 @@ async def _propose(req, complete, start):
     # Tool questions stay read-only. Never pass the catalog to a provider.
     safe = not _UNTRUSTED.search(text)
     trusted = req["choiceId"] is None and safe
-    editable = safe and mode != "ask" and req["source"] != "ocr" and not req["context"]
+    counts = attachments.parse(req["context"])
+    editable = (safe and mode != "ask" and req["source"] != "ocr"
+                and (not req["context"] or counts is not None))
+    if editable and counts is not None:
+        attachment = attachments.advice(text, counts, req["choiceId"], level)
+        if attachment is not None:
+            return attachment.response(req, start)
     if editable and trusted and (anticipation.completed(text) or skill_edits.already_edited(text) or composite.already_edited(text)):
         return Advice().response(req, start)
     tool_question = mode == "ask" or re.search(
@@ -123,11 +129,15 @@ async def _propose(req, complete, start):
         skill, tip = teach(text, level, req["platform"])
         local = Advice("tip", skill, tip)
     else:
-        local = rules.inspect(text, req["context"], req["choiceId"], level)
+        local = rules.inspect(text, "" if counts is not None else req["context"], req["choiceId"], level)
         # Proofreading is a complete scope. Don't let a topical rewrite or LLM
         # silently turn it into a request for new content or a different tone.
         if rules.proofread_only(text):
             return local.response(req, start)
+        if editable and not tool_question and skills.notebook_kind(text) == "computer":
+            computer = rules.computer_advice(text, req["choiceId"], level)
+            if computer is not None and local.status in ("pass", "tip") and local.skill != "constraints":
+                return computer.response(req, start)
         if editable and not tool_question:
             follow = anticipation.decision(text, intent.extract(text))
             if follow and (local.status == "pass" or req["choiceId"] is not None):

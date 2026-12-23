@@ -147,6 +147,19 @@ def _score(q, joined, terms, entry, idf):
     return points + bonus
 
 
+def notebook_kind(text: str) -> str | None:
+    """'노트북' alone is not evidence of a programming environment."""
+    q = normalize("NFKC", text).casefold()
+    if not re.search(r"노트북|notebook|주피터|jupyter|ipynb|코랩|colab", q):
+        return None
+    if re.search(r"주피터|jupyter|ipynb|코랩|colab|(?<!엑)셀(?:을|로|에|이|마다|별|의|\s|$)|"
+                 r"실행\s*순서|커널|실험\s*재현|실습\s*노트", q):
+        return "jupyter"
+    if re.search(r"추천|구매|구입|사려|살까|사고\s*싶|가격|가성비|예산|만원|사양|무게|배터리", q):
+        return "computer"
+    return None
+
+
 def search_skills(query: str, *, limit: int = 3, platform: str | None = None) -> list[dict]:
     """Rank local skill metadata. 'platform' filters exact directory tags only."""
     if not isinstance(query, str) or len(query) > 16000:
@@ -161,6 +174,8 @@ def search_skills(query: str, *, limit: int = 3, platform: str | None = None) ->
     ranked = []
     for entry in entries:
         row = entry.row
+        if row["slug"] == "jupyter-notebook" and notebook_kind(query) != "jupyter":
+            continue
         if platform and platform not in row["platforms"]:
             continue
         score = _score(query, joined, terms, entry, idf)

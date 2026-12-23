@@ -52,7 +52,7 @@ class IntegratedTests(unittest.IsolatedAsyncioTestCase):
         values = await asyncio.gather(*(self.run_review() for _ in range(4)))
         self.assertTrue(all(v == values[0] for v in values))
         result = values[0]
-        self.assertEqual(result.rewrite, TEXT + " " + CHOICE["addition"])
+        self.assertEqual(result.rewrite, TEXT + ". " + CHOICE["addition"])
         self.assertEqual((result.usage.engine, result.usage.model), ("local", "ghost-oneway"))
         self.assertEqual(result.usage.inputTokens, 8)
         sent = self.http.return_value.request
@@ -147,7 +147,7 @@ class LocalAPI(ServerCase):
         with patch.object(prompt_advisor, "_complete", return_value=(CHOICE, "ollama", (9, 3))) as send:
             code, data = self.analyze(text=TEXT)
             self.assertEqual(code, 200)
-            self.assertEqual(data["rewrite"], TEXT + " " + CHOICE["addition"])
+            self.assertEqual(data["rewrite"], TEXT + ". " + CHOICE["addition"])
             self.assertEqual(data["usage"]["model"], "ghost-oneway")
             self.assertEqual(self.stats()["measuredCoachTokens"], 12)
             send.assert_awaited_once()
