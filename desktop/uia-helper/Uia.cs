@@ -62,7 +62,7 @@ namespace GhostUia
         // 쓰기 전 확인과 쓰기를 한곳에서 한다. expected / to 는 "논리 글"(안내 문구는 빈 글)이다.
         internal static WriteOutcome GuardedWrite(Target t, string expected, string to)
         {
-            // ⓪ 확인하지 않은 앱이거나 메시지 입력창인지 알 수 없으면 쓰지 않는다. 이름은 지금 다시 읽는다.
+            // ⓪ 확인하지 않은 앱이거나 메시지 입력창인지 알 수 없으면 쓰지 않는다. 이름과 주변 구조는 지금 다시 읽는다.
             if (!t.MayWrite(out string denied))
                 return WriteOutcome.Fail(WriteCode.CopyOnly, denied);
 
@@ -285,7 +285,24 @@ namespace GhostUia
             Address = address;
             _trial = trial;
         }
-        internal bool MayWrite(out string reason) => Allowed.MayWrite(Uia.SafeName(Element), _trial, out reason);
+        // 화면 표시용(canApply). 구조 읽기는 수십 ms 걸릴 수 있어 250ms 마다 하지 않고 입력창이 바뀔 때만 다시 읽는다.
+        // 쓰기 직전 확인(GuardedWrite)은 이 값을 쓰지 않고 항상 새로 읽는다.
+        private (string name, bool empty, bool allowed, long at)? _shown;
+        internal bool MayShowApply(bool empty)
+        {
+            string name = Uia.SafeName(Element);
+            long now = Environment.TickCount64;
+            if (_shown is { } c && CanReuse(c.name == name, c.empty == empty, c.allowed, now - c.at)) return c.allowed;
+            bool allowed = MayWrite(out _);
+            _shown = (name, empty, allowed, now);
+            return allowed;
+        }
+        internal void ForgetShown() => _shown = null;
+
+        // 글을 쓰기 시작하거나 지우면 전송 버튼이 바뀔 수 있어 다시 본다. 허용되지 않은 동안은 1초에 한 번까지만 다시 본다.
+        internal static bool CanReuse(bool sameName, bool sameEmpty, bool allowed, long ageMs) => sameName && sameEmpty && (allowed || ageMs < 1000);
+
+        internal bool MayWrite(out string reason) => Allowed.MayWrite(Uia.SafeName(Element), _trial, () => Composer.Judge(Composer.Read(Element)), out reason);
     }
 
     internal sealed class DraftRead
