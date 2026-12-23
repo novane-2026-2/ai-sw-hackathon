@@ -1,128 +1,244 @@
-"""Offline comparison only. No production entry point imports this module."""
+"""Isolated local prototype. Never imported by the production analysis path."""
+from dataclasses import dataclass, replace
 import re
-from dataclasses import dataclass
 
-from ..ghost_ai.engine import analyze
-from ..ghost_ai import rules
+from ..ghost_ai import rules, validation
+from ..ghost_ai.engine import analyze, _UNTRUSTED
+from ..ghost_ai.protocol import validate
 
 AXES = ("목적", "대상", "자료", "조건", "결과 형태")
-# Semantic identifiers distinguish different questions within one axis.
+# None means the next step needs user input, not a fabricated rewrite.
 CARDS = {
-    "subject": ("목적", "발표에서 무엇을 다룰까요?", "주제를 알아야 핵심 내용과 사례를 고를 수 있어요.", ("주제 직접 입력", "후보부터 추천", "기존 자료로 구성")),
-    "mail": ("목적", "어떤 용건으로 메일을 보내나요?", "용건에 따라 제목과 맺음말이 달라져요.", ("문의·요청", "일정 조율", "감사·사과", "직접 입력")),
-    "appeal": ("목적", "상대에게 어떤 답을 원하나요?", "원하는 조치를 알아야 사실을 추측하지 않고 요청할 수 있어요.", ("근거 설명", "재검토", "절차 안내")),
-    "change": ("목적", "코드의 어떤 점을 바꾸고 싶나요?", "목표에 따라 살필 부분과 확인 방법이 달라져요.", ("오류 수정", "속도 개선", "읽기 쉽게 정리", "기능 추가")),
-    "study": ("목적", "공부할 때 무엇을 도와드릴까요?", "개념을 익힐 때와 문제를 풀 때는 도움이 되는 방식이 달라요.", ("개념 이해", "문제 풀이", "공부 계획", "복습 퀴즈")),
-    "place": ("목적", "어디로 떠날 계획인가요?", "목적지를 알아야 실제 이동 경로를 짤 수 있어요.", ("목적지 입력", "국내 후보 추천", "해외 후보 추천")),
-    "report": ("목적", "어떤 내용의 보고서인가요?", "다룰 내용에 따라 근거와 목차가 달라져요.", ("주제 입력", "조사 결과 정리", "업무 진행 보고", "주제부터 추천")),
-    "audience": ("대상", "누가 발표를 듣나요?", "청중의 배경에 맞춰 용어 설명과 사례의 깊이를 조절할 수 있어요.", ("처음 듣는 사람", "관련 분야 동료", "평가자")),
-    "reader": ("대상", "누구에게 보내는 메일인가요?", "받는 사람과의 관계에 따라 호칭과 말투가 달라져요.", ("학교 관계자", "직장 동료", "외부 담당자", "지인")),
-    "slides": ("조건", "발표에서 무엇을 줄일까요?", "장수와 글자 수, 발표 시간은 줄이는 방법이 달라요.", ("장수", "장당 글", "발표 시간")),
-    "days": ("조건", "여행 기간은 얼마나 되나요?", "기간을 알아야 하루에 무리 없이 갈 곳을 정할 수 있어요.", ("당일", "1박 2일", "직접 입력", "기간도 추천")),
-    "format": ("결과 형태", "정리한 내용을 어떤 형태로 쓸까요?", "어떻게 쓸지에 따라 묶을 항목이 달라져요.", ("핵심 요약", "비교표", "결정 사항", "할 일 목록")),
+    "destination": ("대상", "어디에 낼 자기소개서야?", "지원하는 곳에 따라 강조할 경험이 달라져.", (
+        ("회사", "회사 지원용으로 직무와 연결되는 경험을 중심으로 써줘."),
+        ("학교", "학교 지원용으로 배운 점과 지원 동기를 중심으로 써줘."),
+        ("동아리", "동아리 지원용으로 참여 동기와 하고 싶은 활동을 중심으로 써줘."),
+        ("직접 입력", None))),
+    "promotion": ("목적", "홍보글을 읽고 뭘 하면 좋겠어?", "목적에 따라 마지막에 안내할 행동이 달라져.", (
+        ("가입 신청", "가입을 원하는 사람이 신청 방법을 알 수 있게 써줘."),
+        ("행사 참여", "행사에 참여하는 방법을 중심으로 써줘."),
+        ("활동 소개", "어떤 활동을 하는지 소개하는 데 집중해줘."))),
+    "purpose": ("목적", "이 글로 뭘 하고 싶어?", "용도에 따라 첫 문장과 강조할 내용이 달라져.", (
+        ("정보 전달", "핵심 정보를 먼저 알려줘."), ("설득", "주장과 근거를 연결해줘."),
+        ("참여 유도", "참여 방법을 눈에 띄게 안내해줘."), ("직접 입력", None))),
+    "submit": ("대상", "누가 읽을 글이야?", "읽는 사람에 맞춰 말투와 설명을 바꿀 수 있어.", (
+        ("처음 접하는 사람", "처음 보는 사람도 이해하게 용어를 풀어 써줘."),
+        ("실무자", "실무자가 바로 활용할 수 있게 써줘."),
+        ("심사자", "심사자가 근거를 확인하기 쉽게 써줘."))),
+    "report": ("목적", "무슨 보고서를 쓸까?", "내용에 따라 필요한 근거와 목차가 달라져.", (
+        ("조사 결과", "조사 방법과 결과를 중심으로 구성해줘."), ("진행 상황", "진행 상황과 남은 일을 중심으로 구성해줘."),
+        ("직접 입력", None))),
+    "mail": ("목적", "무슨 용건으로 보낼까?", "용건을 알아야 제목과 맺음말을 정할 수 있어.", (
+        ("문의", "답을 받고 싶은 내용을 먼저 적어줘."), ("일정 조율", "가능한 일정을 물어봐 줘."),
+        ("감사", "감사의 뜻을 전하는 메일로 써줘."), ("직접 입력", None))),
+    "appeal": ("목적", "상대에게 뭘 부탁할까?", "원하는 답을 정해야 없는 사유를 꾸미지 않아도 돼.", (
+        ("판단 근거", "어떤 기준으로 판단했는지 물어봐 줘."), ("재검토", "다시 검토해 달라고 부탁해줘."),
+        ("절차 안내", "어떤 절차가 필요한지 물어봐 줘."))),
+    "study": ("목적", "공부할 때 뭐부터 도와줄까?", "이해할 때와 연습할 때는 필요한 도움이 달라.", (
+        ("개념 이해", "핵심 개념부터 쉽게 설명해줘."), ("연습", "연습 문제를 내고 풀이를 따로 보여줘."),
+        ("계획", "공부 순서부터 잡아줘."))),
+    "place": ("목적", "어디로 떠날까?", "목적지를 알아야 동선을 짤 수 있어.", (
+        ("목적지 입력", None), ("후보 추천", "일정을 짜기 전에 조건에 맞는 목적지부터 추천해줘."))),
+    "days": ("조건", "여행은 며칠로 잡을까?", "기간에 따라 들를 수 있는 곳이 달라져.", (
+        ("당일", "당일 일정으로 짜줘."), ("1박 2일", "1박 2일 일정으로 짜줘."),
+        ("기간도 추천", "알맞은 여행 기간도 추천해줘."), ("직접 입력", None))),
+    "priority": ("조건", "고를 때 뭘 가장 중요하게 볼까?", "기준에 따라 추천 순서가 달라져.", (
+        ("비용", "비용이 적게 드는 쪽을 우선해줘."), ("쉽게 시작", "처음 시작하기 쉬운 쪽을 우선해줘."),
+        ("직접 입력", None))),
+    "edit": ("목적", "어디를 고칠까?", "고칠 범위가 달라지면 남겨야 할 부분도 달라져.", (
+        ("표현만", "뜻과 순서는 그대로 두고 표현만 다듬어줘."),
+        ("구성", "사실을 유지하고 순서와 구성을 다듬어줘."), ("직접 입력", None))),
+    "explain": ("목적", "어느 부분이 궁금해?", "개념과 사용법은 설명 순서가 달라.", (
+        ("개념", "핵심 개념부터 설명해줘."), ("사용법", "사용 순서와 예를 보여줘."), ("직접 입력", None))),
+    "format": ("결과 형태", "어떻게 정리할까?", "쓸 곳에 맞춰 핵심을 다르게 묶을 수 있어.", (
+        ("핵심 요약", "핵심만 짧게 요약해줘."), ("비교표", "비교할 항목을 표로 정리해줘."),
+        ("할 일", "할 일만 뽑아서 목록으로 정리해줘."))),
 }
-for domain, noun in (("code","코드"), ("report","보고서 자료"), ("study","문제 원문"),
-                     ("ppt","발표 원본"), ("mail","메일 원문")):
-    CARDS[domain + "_source"] = (
-        "자료", f"참고할 {noun}을 어떻게 알려주실래요?" if domain in ("study", "mail") else f"참고할 {noun}를 어떻게 알려주실래요?",
-        f"{noun} 없이는 실제 내용을 추측하게 돼요.",
-        ("원문 제공", "필요한 부분만 제공", "일반 예시로 설명"))
+
+for key, noun in (("paper", "논문 원문"), ("code", "코드"), ("study", "문제"), ("report", "보고서 자료"),
+                  ("mail", "메일"), ("ppt", "발표 자료"), ("text", "원문")):
+    CARDS[key + "_source"] = (
+        "자료", f"{noun}을 보여줄 수 있어?" if key in ("paper", "mail", "text") else f"{noun}를 보여줄 수 있어?", "자료를 봐야 내용을 추측하지 않고 도와줄 수 있어.",
+        (("원문 제공", None), ("일부만 제공", None),
+         ("일반 예시", "실제 자료에 대한 결론을 내리지 말고 일반적인 예시로만 보여줘.")))
+
+# Use the existing engine's choice ids for its own questions and follow-ups.
+BASE = {
+    "slides": ("slides", "조건"), "mail_meet": ("mail", "목적"), "mail_basis": ("appeal", "목적"),
+    "mail_prof": ("reader", "대상"), "code_fix": ("change", "목적"), "summary_points": ("format", "결과 형태"),
+    "ppt_new": ("audience", "대상"), "trip_route": ("trip_priority", "조건"), "idea_demo": ("idea", "조건"),
+    "edit_style": ("edit", "목적"), "pitch_short": ("duration", "조건"),
+}
 
 
 @dataclass(frozen=True)
 class Judgment:
     states: dict
     status: str
+    action: str = ""
     intent: str = ""
     question: str = ""
     reason: str = ""
     choices: tuple = ()
+    choice_ids: tuple = ()
     pass_reason: str = ""
+    rewrite: str | None = None
+    origin: str = "rubric"
+
+
+def operation(q):
+    # Identify the requested action before choosing any domain-specific wording.
+    for name, pattern in (
+        ("요약하기", r"요약|간추|핵심만|정리해|압축해"),
+        ("설명 듣기", r"하는\s*법|무슨\s*뜻|뭐야|뭐가\s*달라|어떤\s*역할|설명해|알려\s*줘|차이.{0,5}알려|정의해"),
+        ("문제 풀기", r"계산해|풀어|풀이|구해|틀렸|얼마|디버깅|해결해|원인을|[0-9]\s*[+*/=-]\s*\d"),
+        ("새로 만들기", r"(?:후보|예시|목차|계획|일정|문제|대본|초안).{0,16}(?:써\s*줘|짜\s*줘|만들어|내\s*줘|작성해)"),
+        ("고치기", rules._EDIT + "|" + rules._SHORTEN + r"|맞춤법|교정|첨삭|검토|오탈자|띄어쓰기|오타|검사"),
+        ("추천받기", r"추천(?!서)|골라|선택해|뭐가 좋|비교해"),
+        ("새로 만들기", rules._WRITE + r"|보내고\s*싶|내\s*줘|써[.! ]*$|구성해|준비해|계획해|설계해|잡아|뽑아|세워|짜줘"),
+    ):
+        if re.search(pattern, q):
+            return name
+    return ""
+
+
+def from_base(base, states, action):
+    ids = tuple(c["id"] for c in base["choices"])
+    intent = ""
+    if ids:
+        axes = {"audience": "대상", "constraints": "조건", "format": "결과 형태", "context": "자료"}
+        intent, axis = BASE.get(ids[0], (ids[0], axes.get(base["skill"], "목적")))
+        states[axis] = "부족"
+    question = (base["question"] or "").replace("무엇을 부탁할까요?", "뭘 부탁할까?")
+    return Judgment(states, base["status"], action, intent, question,
+                    (base["tip"] or "").split("\n")[-1] if ids else base["tip"] or "",
+                    tuple(c["label"] for c in base["choices"]), ids,
+                    "undetermined" if base["status"] == "pass" else "", base["rewrite"], "base")
+
+
+def ask(states, action, intent):
+    axis, question, reason, options = CARDS[intent]
+    states[axis] = "부족"
+    return Judgment(states, "clarify", action, intent, question, reason,
+                    tuple(label for label, _ in options),
+                    tuple(f"rubric_{intent}_{i}" for i in range(len(options))))
 
 
 def judge(text, base):
-    q = text.strip().lower()
+    q = text.lower().strip()
     def has(pattern):
         return bool(re.search(pattern, q))
 
-    state = dict.fromkeys(AXES, "필요 없음")
-    missing = {}
+    action = operation(q)
+    audience = has(rules._AUDIENCE + r"|전문가|초보|교사|거래처|직원|어린이|초등|중등|고등|개발자|부모|손님|동료|일반인|센터")
+    limited = has(rules._LENGTH + "|" + rules._PRESERVE + r"|이내|금지|예산|한도|정중|격식|반말|존댓말|당일")
+    formatted = has(rules._FORMAT + r"|메일|편지|ppt|발표\s*자료|슬라이드|보고서|리포트|목차|대본|퀴즈|홍보글|자기소개서")
+    source = has(r"[\n:：].{3,}|\x60.+\x60|def\s|function\s|print\(|=>|\d+\s*[+\-*/=]\s*\d+|[“\"].+[”\"]")
+    states = {k: "있음" if known else "필요 없음" for k, known in
+              zip(AXES, (bool(action), audience, source, limited, formatted))}
+    plain = has(r"맞춤법|오탈자|띄어쓰기|오타|문법만")
+    direct = (action == "설명 듣기" and not has(r"이거|이걸|아래|첨부|이\s*자료")
+              and has(r"뜻|정의|개념|역할|하는\s*법|차이|뭐가\s*달라|뭐야|\S+.{1,30}설명해|번역"))
+    math = action == "문제 풀기" and has(r"\d") and has(r"계산해|얼마|구해|[0-9]\s*[+\-*/=]\s*\d")
+    known_mail = has(r"메일|편지") and has(r"환불|교환(?!학생)|반품")
+    # Only suppress demonstrably irrelevant prompts. Never drop a suggested edit or warning.
+    unnecessary = (base["status"] == "clarify" and
+                   ((plain and base["skill"] == "audience") or
+                    (known_mail and base["choices"][0]["id"] == "mail_basis")))
+    if base["status"] == "clarify" and base["choices"][0]["id"] == "code_fix" and has(
+            r"메모리\s*누수|멈춰|멈춤|디버깅|무한\s*루프") and not source:
+        # The fault is already specified. A second question about intent is redundant.
+        return ask(states, action, "code_source")
+    if (base["status"] == "clarify" and base["choices"][0]["id"] == "mail_prof"
+            and has(r"간결|길이만|글자 수만") and not source):
+        return ask(states, action, "mail_source")
+    if base["status"] != "pass" and not unnecessary:
+        return from_base(base, states, action)
+    if any(text.endswith(line) for _, _, _, options in CARDS.values() for _, line in options if line):
+        # An accepted instruction is not evidence that the original draft was well specified.
+        return Judgment(states, "pass", action, pass_reason="noCoachingNeeded")
+    if plain or direct or math or known_mail or unnecessary:
+        return Judgment(states, "pass", action, pass_reason="noCoachingNeeded")
 
-    def require(intent, present):
-        axis = CARDS[intent][0]
-        state[axis] = "있음" if present else "부족"
-        if not present:
-            missing[axis] = intent
+    referenced = has(r"(?<![가-힣])(?:이|그|아래|다음|첨부|내가 쓴|위의|이런)\s*(?:[가-힣a-z]+\s+){0,2}(?:글|논문|문제|자료|문서|보고서|코드|메일|함수|수식)|이거|이걸|원문|바탕으로|토대로|^(?:이|그|아래|다음)\s+\S+")
+    noun = next((k for k, pat in (
+        ("paper", "논문"), ("code", rules._CODE), ("study", "문제|수학|풀이"), ("mail", "메일"),
+        ("ppt", rules._PPT), ("report", "조사|보고서|실험")) if has(pat)), "text")
+    if action == "요약하기" and not source and (referenced or has(r"^(?:요약|간추|이걸|이거)|첨부|원문|논문|파일|녹취|문서")):
+        return ask(states, action, noun + "_source")
+    if action in ("문제 풀기", "고치기", "설명 듣기") and not source and (
+            referenced or has(r"^풀어\s*줘|디버깅|오류|버그|틀렸|문제.{0,5}풀어|에러")):
+        return ask(states, action, noun + "_source")
+    if action == "요약하기" and source and not (limited or has(rules._FORMAT + r"|핵심|요약|할 일|결정|요점")):
+        return ask(states, action, "format")
+    if action == "새로 만들기" and not source and has(r"바탕으로|토대로|기반으로|첨부한"):
+        return ask(states, action, noun + "_source")
+    if action == "새로 만들기":
+        if has(r"자기\s*소개서|자소서") and not (audience or has(r"입사|입학|인턴|장학|취업|채용|동아리|직무|대학|기업|회사|학교|\S+에\s*(?:지원|제출)")):
+            return ask(states, action, "destination")
+        if has(r"홍보|홍보글|모집글") and not (audience or has(r"가입|참여|신청|모집|유도|판매|신청|행사 안내")):
+            return ask(states, action, "promotion")
+        if has(r"메일|편지"):
+            if has(rules._DISPUTE) and not has(rules._DETAIL):
+                return ask(states, action, "appeal")
+            if not has(r"문의|일정|감사|요청|신청|축하|안내|초대|답장|사과|제출|회의|면담|미팅|추천서|지원|거절|확인|연장|변경|정정|항의|이의"):
+                return ask(states, action, "mail")
+        elif has(r"^(?:\S+\s*제출용\s*)?(?:보고서|리포트)(?:를)?\s*(?:한\s*편(?:을)?|좀)?\s*(?:써|작성|만들)"):
+            return ask(states, action, "report")
+        elif has(r"^(?:글|문서|초안|문구|대본)(?:을|를)?\s*(?:좀\s*)?(?:써|작성|만들)"):
+            return ask(states, action, "purpose")
+        elif not audience and has(r"안내문|소개글|연설문|축사|인사말|편지|소개문|설명문|가이드|초대장"):
+            return ask(states, action, "submit")
+        elif not (audience or limited or formatted or source) and has(
+                r"^\S{1,28}(?:을|를)?\s*(?:하나|좀)?\s*(?:써\s*줘|작성해\s*줘)[.!~ ]*$"):
+            return ask(states, action, "purpose")
+    if action == "추천받기" and not (limited or audience or has(r"중심|우선|가성비|기준|위주|초보|인기|편한|싼|저렴|비교|어울리|즐기기|\S+용\s|\d+\s*(?:만?원|달러)")):
+        return ask(states, action, "priority")
+    if action == "고치기" and not source and not limited and has(r"^\S+\s*(?:좀\s*)?(?:고쳐|다듬어|수정해|바꿔)\s*줘[.! ]*$"):
+        return ask(states, action, noun + "_source")
+    if action == "고치기" and source and not (limited or has(r"표현|문법|문체|문장|단어|줄여|짧|오류|오타|말투|속도|성능")):
+        return ask(states, action, "edit")
+    if action == "설명 듣기" and (has(r"이거|이걸") or re.fullmatch(r"설명해\s*줘[.!~ ]*", q)):
+        return ask(states, action, "explain")
+    if has(r"공부|시험|과제|숙제|고사") and has(r"도와|하고 싶|대비|부탁|같이 해") and not has(r"계획|일정|암기|풀이|풀어|퀴즈|원리|설명|요약|정리|문제.{0,6}(?:내|만들)"):
+        return ask(states, action, "study")
+    if has(r"여행|관광|여정") and has(r"일정|동선|코스|계획|루트|여정") and not has(r"준비물|여행지 추천"):
+        bare = re.sub(r"(?:계획|일정|코스|여행)(?:을|를)?|관광|국내|해외|가족|친구들과|떠날|짜리|혼자|당일|주말|하루|이틀|사흘|나흘|일주일|추천|짜\s*줘|동선|경로|만들어\s*줘|부탁해|세워\s*줘|해\s*줘|해주세요|\d+\s*[일박주]|[\s.!?]", "", q)
+        if len(bare) < 2:
+            return ask(states, action, "place")
+        if not has(r"\d+\s*(?:일|박|주)|당일|하루|이틀|사흘|나흘|일주일|주말|반나절|기간.{0,4}추천"):
+            return ask(states, action, "days")
 
-    state["목적"] = "있음"
-    audience = has(rules._AUDIENCE + r"|전문가|초보|교사|거래처|직원|어린이|초등|중등|고등|개발자|대표님|사장님|부모|손님|동료|경영진|입문자|일반인|센터")
-    limited = has(rules._LENGTH + "|" + rules._PRESERVE + r"|이내|금지|조건|예산|한도|만\s|정중|격식|반말|존댓말|박\s*\d|당일")
-    formatted = has(rules._FORMAT + r"|메일|편지|ppt|발표\s*자료|슬라이드|보고서|리포트|표로|목차|대본|퀴즈|문제집")
-    for axis, known in (("대상", audience), ("조건", limited), ("결과 형태", formatted)):
-        if known:
-            state[axis] = "있음"
-    source = has(r"[\n:：].{3,}|\x60|def\s|function\s|print\(|=>|\d+\s*[+\-*/=]\s*\d+|[“\"].+[”\"]")
-    if source:
-        state["자료"] = "있음"
-    create = has(rules._WRITE + r"|써[.! ]*$|짜줘|구성해|준비해|계획해|설계해|잡아|뽑아|세워")
-    edit = has(rules._EDIT + "|" + rules._SHORTEN + r"|검토|교정|수정|검사|첨삭|풀이|풀어|해결|잡아")
-    referenced = has(r"이\s*(?:코드|함수|문제|오류|버그|보고서|메일|자료|글|논문|문서|수식)|아래|다음\s*(?:코드|자료|문제)|첨부|위의|원문|기존|내가\s*쓴|지금\s*쓴")
-    plain = has(r"맞춤법|오탈자|띄어쓰기|오타|문법만|뜻이|무슨\s*뜻|뭐야|란\?|정의|방법|하는 법|차이가 뭐|어떻게\s*(?:해|하나요)")
-    if base["status"] == "tip" and base["skill"] in ("context", "constraints"):
-        return Judgment(state, "tip", reason=base["tip"])
-    if plain:
-        # Direct questions and spelling fixes do not need an audience.
-        pass
-    elif has(r"메일|편지|e-mail"):
-        purpose = has(r"문의|조율|약속|면담|일정|사과|신청|요청|취소|교환|정정|이의|환불|반품|연장|추천서|제출|부탁드|초대|감사|거절|지원|공지|항의|신고|안내|결석|불참|회신|답장|상담|변경|확인|미팅")
-        if edit and referenced and not purpose:
-            require("mail_source", source)
-        elif create:
-            require("mail", purpose or has(rules._DISPUTE))
-            if has(rules._DISPUTE) and not has(r"환불|반품|교환"):
-                require("appeal", has(rules._DETAIL))
-            if not has(r"환불|반품|교환|격식|정중|존댓말|친근|공손"):
-                require("reader", audience)
-    elif has(rules._PPT + r"|발표"):
-        if has(rules._SHORTEN):
-            require("slides", has(rules._TARGET + r"|한 장|두 장|세 장|장당|글만|시간만"))
-        elif edit and referenced:
-            require("ppt_source", source)
-        elif create:
-            bare = has(r"^(?:내일\s*)?(?:수업용?\s*)?(?:발표용?\s*)?(?:ppt|피피티|발표\s*자료|슬라이드)(?:를|가)?\s*(?:좀\s*)?(?:만들|작성|준비|구성)")
-            require("subject", not bare)
-            require("audience", audience)
-    elif has(rules._CODE + r"|자바|로그인\s*버그|스크립트|디버깅|에러"):
-        if edit or has(r"디버깅"):
-            require("change", has(r"오류|버그|에러|동작|속도|성능|가독성|리팩|예외|실패|디버깅|최적화|정렬|테스트|반환|출력"))
-            require("code_source", source)
-    elif has(r"여행|관광|여정|코스"):
-        if has(r"일정|동선|코스|계획|루트|여정") and not has(r"여행지\s*추천|어디로|준비물"):
-            # An unrecognised noun may be a destination. Ask only for clearly bare itineraries.
-            bare = re.sub(r"(?:계획|일정|코스|여행)(?:을|를)?|관광|국내|해외|가족|친구|혼자|저렴한|가성비|당일|주말|하루|이틀|사흘|나흘|일주일|추천|짜줘|동선|경로|만들어줘|부탁해|세워줘|해줘|해봐|해주세요|\d+\s*[일박주]|[\s.!?]", "", q)
-            require("place", len(bare) >= 2)
-            require("days", has(r"\d+\s*(?:일|박|주)|당일|하루|이틀|사흘|나흘|일주일|주말|반나절|기간.{0,4}추천"))
-    elif has(r"보고서|리포트|회의록|조사\s*결과|실험\s*결과"):
-        if referenced or has(r"결과로|기반으로|바탕으로|토대로"):
-            require("report_source", source)
-        elif create and not has(r"양식|예시|템플릿"):
-            require("report", not has(r"^(?:업무용?\s*)?(?:보고서|리포트)(?:를)?\s*(?:좀\s*)?(?:써|만들|작성)"))
-        if has(r"정리") and not has(r"핵심|요점|요약|결정|할 일|문단|목차|결론") and not limited:
-            require("format", has(rules._FORMAT))
-    elif has(r"공부|시험|학습|수학|문제|복습|과제|숙제|풀이"):
-        if referenced and edit:
-            require("study_source", source)
-        elif has(r"도와|하고 싶|부탁|공부해"):
-            require("study", has(r"계획|일정|암기|풀이|풀어|퀴즈|원리|설명|이해|요약|정리|문제.{0,6}(?:내|만들)"))
-
-    for axis in ("목적", "자료", "조건", "대상", "결과 형태"):
-        if axis in missing:
-            intent = missing[axis]
-            _, question, reason, choices = CARDS[intent]
-            return Judgment(state, "clarify", intent, question, reason, choices)
-    detailed = (create or edit) and (limited or audience or source) and not plain
-    return Judgment(state, "pass", pass_reason="wellSpecified" if detailed else "noCoachingNeeded")
+    if action == "새로 만들기" and has(r"일정|계획|코스|함수|코드|문제|체크리스트|제목"):
+        states["결과 형태"] = "있음"
+    if action and (source or (states["결과 형태"] == "있음" and (limited or audience))) and not has(r"이거|이걸|뭔가"):
+        return Judgment(states, "pass", action, pass_reason="wellSpecified")
+    return Judgment({}, "pass", action, pass_reason="undetermined")
 
 
 async def candidate(req):
-    return judge(req["text"], await analyze(req))
+    validate(req)
+    local = dict(req, remoteAllowed=False)
+    base = await analyze(dict(local, choiceId=None))
+    if req["mode"] == "ask" or req["context"] or req["source"] == "ocr" or _UNTRUSTED.search(req["text"]):
+        return from_base(await analyze(local) if req["choiceId"] else base, {}, "")
+    result = judge(req["text"], base)
+    choice = req["choiceId"]
+    if choice is not None and choice not in result.choice_ids and result.status != "clarify":
+        return Judgment({}, "tip", reason="글이 달라졌어. 다시 확인해 줘.")
+    if choice is None or choice not in result.choice_ids:
+        return result
+    if result.origin == "base":
+        return from_base(await analyze(local), result.states, result.action)
+    label, instruction = CARDS[result.intent][3][result.choice_ids.index(choice)]
+    follow = replace(result, question="", choices=(), choice_ids=())
+    if not instruction:
+        guidance = {"원문 제공": "개인정보를 가린 원문을 글 아래에 붙여 줘.",
+                    "일부만 제공": "확인할 부분만 골라 글 아래에 붙여 줘.",
+                    "목적지 입력": "가고 싶은 지역을 원래 글에 적어 줘."}
+        return replace(follow, status="tip", reason=guidance.get(label, "원래 글에 답을 직접 적어 줘."))
+    rewrite = rules.append(req["text"], instruction)
+    proposal = {"status": "suggest", "skill": "goal", "rewrite": rewrite, "usage": {"engine": "local"}}
+    if validation.problem(local, proposal):
+        return replace(follow, status="tip", reason="원래 조건과 길이를 확인한 뒤 직접 고쳐 줘.")
+    return replace(follow, status="suggest", rewrite=rewrite)
