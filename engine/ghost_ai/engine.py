@@ -3,7 +3,7 @@ import re
 from time import perf_counter
 from unicodedata import normalize
 
-from . import provider, rules
+from . import composite, compression, provider, rules, skill_edits, skills
 from .coach import teach
 from .protocol import Advice, SKILLS, validate
 
@@ -62,8 +62,24 @@ def _candidate(raw: dict | None, request: dict) -> Advice | None:
     return rules.suggest(rules.append(original, extra), skill, request["level"], tip.strip(), tip.strip())
 
 
+def _compact_preview(compact, mode, level):
+    """Do not require two approvals when removing filler reveals a known task."""
+    if compact.rewrite:
+        edit = (composite.propose(compact.rewrite, Advice(), None, level)
+                or skill_edits.propose(compact.rewrite, mode, level))
+        if edit:
+            return Advice("suggest", "skills", "군더더기를 덜고 작업 조건을 보완했어. " + edit.tip,
+                          rewrite=edit.rewrite)
+    return compact
+
+
 async def analyze(request: dict) -> dict:
     """Return a v1 Analysis. All calls, including follow-ups, are self-contained."""
+    return await _analyze(request, provider.complete)
+
+
+async def _analyze(request, complete):
+    """Inject the single transport to measure all coach attempts in experiments."""
     start = perf_counter()
     validate(request)
     # The caller can reuse its mutable dict as soon as we suspend for network I/O.
@@ -72,11 +88,50 @@ async def analyze(request: dict) -> dict:
     if _sensitive(text) or _sensitive(req["context"]):
         return Advice("tip", "context", "연락처나 인증 정보로 보이는 부분을 가리고 다시 확인해 줘. 외부로 보내지 않았어.").response(req, start)
 
+    # Tool questions stay read-only. Never pass the catalog to a provider.
+    safe = not _UNTRUSTED.search(text)
+    trusted = req["choiceId"] is None and safe
+    editable = safe and mode != "ask" and req["source"] != "ocr" and not req["context"]
+    if editable and trusted and (skill_edits.already_edited(text) or composite.already_edited(text)):
+        return Advice().response(req, start)
+    tool_question = mode == "ask" or re.search(
+        r"(?:스킬|\bskills?\b|도구).{0,16}(?:추천|알려|찾|뭐|어떤|있|쓸)|(?:어떤|무슨).{0,8}(?:스킬|도구)",
+        text, re.I)
+    if trusted and tool_question:
+        card = skills.recommend(text, mode, level, req["platform"])
+        if card is not None:
+            return card.response(req, start)
+
     if mode == "ask":
         skill, tip = teach(text, level, req["platform"])
         local = Advice("tip", skill, tip)
     else:
         local = rules.inspect(text, req["context"], req["choiceId"], level)
+        if local.skill == "concision" and not editable:
+            return Advice("tip", "concision", "같은 요청이 반복되는지 확인해 봐.").response(req, start)
+        if editable and not tool_question:
+            if local.skill == "concision" and local.rewrite:
+                compact = compression.propose(text, level, deduped=local.rewrite) or local
+                local = _compact_preview(compact, mode, level)
+                if local.skill == "skills":
+                    return local.response(req, start, local_model=skill_edits.VERSION)
+            combined = composite.propose(text, local, req["choiceId"], level)
+            if combined:
+                return combined.response(req, start, local_model=skill_edits.VERSION)
+        if trusted and not tool_question and local.status == "pass":
+            if editable:
+                compact = compression.propose(text, level)
+                if compact is not None:
+                    preview = _compact_preview(compact, mode, level)
+                    if preview.skill == "skills":
+                        return preview.response(req, start, local_model=skill_edits.VERSION)
+                    return preview.response(req, start)
+                edit = skill_edits.propose(text, mode, level)
+                if edit is not None:
+                    return edit.response(req, start, local_model=skill_edits.VERSION)
+            card = skills.recommend(text, mode, level, req["platform"])
+            if card is not None:
+                return card.response(req, start)
 
     # A resolved local decision costs no extra request. Never send raw OCR or context.
     try_remote = (
@@ -86,7 +141,7 @@ async def analyze(request: dict) -> dict:
         and not _UNTRUSTED.search(text) and (mode == "ask" or not _LOCKED.search(text))
     )
     if try_remote:
-        result = await provider.complete(text, mode, level)
+        result = await complete(text, mode, level)
         if result is not None:
             raw, model, counts = result
             remote = _candidate(raw, req)

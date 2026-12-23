@@ -6,6 +6,43 @@ import json
 import os
 from urllib.parse import urlsplit
 
+from .protocol import SKILLS
+
+
+OPENAI_BASE = "https://api.openai.com/v1"
+DEFAULT_MODEL = "gpt-5.4-mini"
+_SCHEMA = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "ghost_review",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "status": {"type": "string", "enum": ["suggest", "tip", "pass"]},
+                "skill": {"type": "string", "enum": sorted(SKILLS)},
+                "tip": {"type": "string"},
+                "addition": {"type": ["string", "null"]},
+            },
+            "required": ["status", "skill", "tip", "addition"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
+def configuration():
+    """Never send the platform key to a configurable or local endpoint."""
+    base = os.getenv("GHOST_LLM_BASE_URL", "").strip()
+    model = os.getenv("GHOST_LLM_MODEL", "").strip()
+    key = os.getenv("GHOST_LLM_API_KEY", "").strip()
+    if base or key:
+        return (base, model, key) if base and model and key else None
+    key = os.getenv("OPENAI_API_KEY", "").strip()
+    if key:
+        return OPENAI_BASE, model or DEFAULT_MODEL, key
+    return None
+
 
 _LIMIT = 128 * 1024
 _TIMEOUT = 5.8
@@ -32,7 +69,7 @@ def _decode(body: bytes, model: str) -> Result | None:
     measured = None
     if isinstance(usage, dict):
         counts = (usage.get("prompt_tokens"), usage.get("completion_tokens"))
-        if all(type(n) is int and n >= 0 for n in counts):
+        if all(type(n) is int and n >= 0 for n in counts) and sum(counts) > 0:
             measured = counts
     # Even a refusal, truncated answer or malformed candidate may consume tokens.
     candidate = None
@@ -50,7 +87,23 @@ def _decode(body: bytes, model: str) -> Result | None:
     return candidate, model, measured
 
 
-def _post(base: str, model: str, key: str, payload: dict) -> Result | None:
+class ResponseError(HTTPException):
+    """Only report an HTTP status or a known code. Never forward provider text."""
+
+    def __init__(self, response):
+        self.code = f"http_{response.status}" if type(response.status) is int else "http_error"
+        if response.status == 429:
+            try:
+                code = json.loads(response.read(_LIMIT)).get("error", {}).get("code")
+                if code in ("insufficient_quota", "rate_limit_exceeded"):
+                    self.code = code
+            except (ValueError, AttributeError, TypeError, RecursionError, OSError, HTTPException):
+                pass
+        super().__init__(self.code)
+
+
+def exchange(base, key, body):
+    """POST a single completion without redirecting credentials or persisting text."""
     url = urlsplit(base)
     if (not url.hostname or url.username is not None or url.password is not None
             or url.query or url.fragment or "\\" in base):
@@ -65,41 +118,56 @@ def _post(base: str, model: str, key: str, payload: dict) -> Result | None:
     path = url.path.rstrip("/")
     if not path.endswith("/chat/completions"):
         path += "/chat/completions"
-    body = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": _SYSTEM},
-            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-        ],
-        "response_format": {"type": "json_object"},
-        "max_tokens": 300,
-    }
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     try:
         connection.request("POST", path, json.dumps(body, ensure_ascii=False).encode(), headers)
         with connection.getresponse() as response:
             if response.status != 200:  # In particular, never follow a redirect with the key.
-                return None
+                raise ResponseError(response)
             data = response.read(_LIMIT + 1)
             if len(data) > _LIMIT:
                 return None
-            return _decode(data, model)
+            return data
     finally:
         connection.close()
 
 
-async def complete(text: str, mode: str, level: int) -> Result | None:
+def completion_body(base, model, messages, limit):
+    body = {"model": model, "messages": messages}
+    if urlsplit(base).hostname == "api.openai.com":
+        body.update(max_completion_tokens=limit, store=False)
+        if model.startswith("gpt-5.4-mini"):
+            body["reasoning_effort"] = "none"
+    else:
+        body["max_tokens"] = limit
+    return body
+
+
+def _post(base: str, model: str, key: str, payload: dict) -> Result | None:
+    messages = [
+        {"role": "system", "content": _SYSTEM},
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+    ]
+    body = completion_body(base, model, messages, 360)
+    body["response_format"] = (_SCHEMA if urlsplit(base).hostname == "api.openai.com"
+                               else {"type": "json_object"})
+    data = exchange(base, key, body)
+    return _decode(data, model) if data else None
+
+
+async def complete(text: str, mode: str, level: int, *, strict=False) -> Result | None:
     """Call only after per-request opt-in and local privacy checks in the engine."""
     if mode not in ("review", "ask"):
         return None
-    base = os.getenv("GHOST_LLM_BASE_URL", "").strip()
-    model = os.getenv("GHOST_LLM_MODEL", "").strip()
-    key = os.getenv("GHOST_LLM_API_KEY", "").strip()
-    if not all((base, model, key)):
+    config = configuration()
+    if config is None:
         return None
+    base, model, key = config
     payload = {"text": text, "mode": mode, "level": level}
     try:
         async with asyncio.timeout(_TIMEOUT):
             return await asyncio.to_thread(_post, base, model, key, payload)
     except (OSError, HTTPException, ValueError, OverflowError, RecursionError):
+        if strict:
+            raise
         return None

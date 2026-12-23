@@ -56,6 +56,10 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
                 self.envelope["usage"]["prompt_tokens"] = count
                 self.assertIsNone((await self.call())[2])
 
+    async def test_empty_usage_is_not_measured(self):
+        self.envelope["usage"] = {"prompt_tokens": 0, "completion_tokens": 0}
+        self.assertIsNone((await self.call())[2])
+
     async def test_no_implicit_network(self):
         self.assertIsNone(await provider.complete("요약", "auto", 1))
         for key in ("GHOST_LLM_BASE_URL", "GHOST_LLM_MODEL", "GHOST_LLM_API_KEY"):
