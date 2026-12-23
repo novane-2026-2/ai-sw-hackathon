@@ -1,0 +1,11 @@
+# 빌드 결과물 (입력창 글/비밀값과 무관하지만 저장소에 넣지 않는다)
+**/bin/
+**/obj/
+
+# Node (추후 Electron 작업용, 지금은 미사용)
+node_modules/
+dist/
+
+# 로컬 환경/비밀값
+*.env
+.env.local

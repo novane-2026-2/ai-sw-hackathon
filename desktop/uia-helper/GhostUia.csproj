@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    GHOST 2번(desktop) 담당 · 입력창 읽기/바꾸기/되돌리기 시험용 UI Automation 도우미.
+    Windows 전용. System.Windows.Automation(UIAutomationClient)을 쓰기 위해 UseWPF=true 로 둔다.
+    이 프로젝트는 전체 Electron 앱이 아니라 "입력창 직접 쓰기가 가능한지"만 시험하는 작은 도구다.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>GhostUia</AssemblyName>
+    <RootNamespace>GhostUia</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+</Project>
