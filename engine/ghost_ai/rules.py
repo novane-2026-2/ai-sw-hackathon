@@ -103,7 +103,7 @@ MAIL_DETAIL = Decision(
         ("mail_steps", "필요한 절차 안내", "필요한 절차와 제출 자료를 알려 달라고 부탁해줘."),
     ),
 )
-_DISPUTE = r"이의\s*(?:제기|신청)|항의|불만|정정|재검토|재심|재채점|환불|보상|반품|교환(?!\s*학생)|시정|소명|민원"
+_DISPUTE = r"이의\s*(?:제기|신청)|항의|불만|정정|재검토|재심|재채점|보상|시정|소명|민원"
 _DETAIL = (
     r"감점\s*(?:사유|이유|내역)|(?:채점|평가|산정|처리)\s*(?:기준|근거)|내역.{0,8}확인|"
     r"누락|미반영|잘못|오류|오배송|파손|불량|제품\s*하자|중복\s*(?:결제|청구)|미배송|"
@@ -229,6 +229,11 @@ def inspect(text: str, context: str, choice: str | None, level: int) -> Advice:
     if document and re.search(_SHORTEN, q) and not re.search(_TARGET, q):
         if not re.search(r"줄이지|줄이면\s*안|요약하지|압축하지|짧게\s*하지", q):
             decision = SLIDES
+    elif action and re.search(r"메일|편지|e-?mail", q) and re.search(
+            r"맞춤법|띄어쓰기|교정|오탈자|오타|문법|환불|반품|교환(?!\s*학생)", q):
+        # The operation is explicit. No dispute or audience question for this edit.
+        if choice is None:
+            return Advice()
     elif (action and re.search(r"메일|편지|e-?mail", q) and re.search(_DISPUTE, q)
           and re.search(_WRITE, q) and not re.search(r"다듬|교정|맞춤법|번역|요약", q)):
         if not re.search(_DETAIL, q):

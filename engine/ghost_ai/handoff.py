@@ -9,11 +9,16 @@ _FIELD = re.compile(
     r"^(목표|정한\s*것|결정\s*사항|지킬\s*조건|조건|제약\s*사항|남은\s*일|다음\s*할\s*일)"
     r"\s*(?:[:：]|은|는)\s*(.*)$"
 )
-_CHANGE = re.compile(r"^(?:이제\s*)?(?:다른\s*(?:주제|얘기|이야기)|새(?:로운)?\s*(?:주제|작업)|주제\s*(?:전환|변경)|앞.{0,8}잊고|(?:이전|앞)\s*(?:주제|작업)은?\s*그만)[\s:：,.!]*")
+_CHANGE = re.compile(
+    r"^(?:이제\s*)?(?:(?:다른\s*(?:주제|얘기|이야기)|새(?:로운)?\s*(?:주제|작업))"
+    r"(?:로\s*(?:넘어가자|바꾸자|시작하자|가자|바꿔줘))?|주제\s*(?:전환|변경)|(?:이전|앞)\s*(?:주제|작업)은?\s*그만)"
+    r"(?:$|\s*[:：,.!]\s*|\s+(?!(?:추가|넣|포함|말고|금지)))"
+)
 _DOMAINS = ("ppt|슬라이드|발표 자료", "메일|이메일|편지", "여행|관광", "엑셀|스프레드시트",
             "보고서|리포트", "파이썬|코드|프로그램")
-_TASK = re.compile(r"만들어|작성해|준비해|써\s*줘|짜\s*줘|계획해|고쳐\s*줘|정리해|요약해|계산해")
+_TASK = re.compile(r"만들어|작성해|준비해|써\s*줘|짜\s*줘|계획해|세워\s*줘|추천해|고쳐\s*줘|정리해|요약해|계산해")
 _LIMIT = re.compile(r"금지|제외|절대|하지\s*마|지\s*말|지\s*않|지\s*마[.!\s]*$|안\s*돼|유지|그대로|반드시|필수|"
+                    r"(?:\d+|[한두세네]|첫째|둘째|셋째|넷째|다섯째)\s*(?:장|쪽|페이지|문장|줄|개|자리|분|초|원|명)까지|"
                     r"이내|이하|이상(?!해|한|하)|미만|최대|최소|넘지|빼\s*줘|보존")
 _DECIDED = re.compile(r"(?:확정|결정했어|하기로\s*했어|(?:으)?로\s*(?:하자|할게|정했어))[.! ]*$")
 _UNKNOWN = {"", "미정", "모름", "확인 필요", "아직 모름", "미확정"}
@@ -22,26 +27,70 @@ _PROMPT = ("지금까지의 대화를 새 대화에서 이어갈 수 있게 요�
            "목표:\n정한 것:\n지킬 조건:\n남은 일:")
 
 
-def _domain(line):
-    matches = [i for i, pattern in enumerate(_DOMAINS) if re.search(pattern, line, re.I)]
-    return matches[0] if len(matches) == 1 else None
+def _domains(line):
+    return [i for i, pattern in enumerate(_DOMAINS) if re.search(pattern, line, re.I)]
+
+
+_NEXT = re.compile(r"^(?:다음엔|다음에는|다음으로|이제|마지막으로|그다음엔?)\s+")
+_REQUEST = re.compile(r"(?:줘|주세요|줄래|부탁해|해봐|하자|해)[.!~\s]*$")
+_SIZE = re.compile(r"(?:\d+|[한두세네]|다섯|여섯|일곱|여덟|아홉|열)\s*(장|쪽|페이지)"
+                   r"(?:으로|로|을|를|이야|만|[.!]|$)")
+_SLOTS = (
+    ("sentence_limit", r"(?:\d+|[한두세네]|다섯|여섯)\s*문장"),
+    ("tone", r"존댓말|반말|높임말|문어체|구어체|격식체"),
+    ("audience", r"(?:청중|대상|독자)(?:은|는|이|가)|(?:들이?|님이|님들이|이|가)\s*(?:듣|들으|읽|볼|보는)"),
+    ("duration", r"발표\s*시간|(?:\d+|[한두세네])\s*(?:분|초)(?:이야|으로|만|까지|짜리|입니다|$)"),
+    ("budget", r"예산(?:은|는|이|을|만|[:：])"),
+    ("opening", r"(?:첫\s*(?:장|페이지|문단|슬라이드)|도입부|시작).{0,35}시작"),
+    ("output", r"^(?:출력|결과)(?:은|는|을|를| 형식)"),
+)
+
+
+def _slot(value):
+    """Replace only a single identifiable attribute, never an entire mixed constraint."""
+    if re.search(r"[,;\n]|그리고|(?:하고|면서)\s", value):
+        return None
+    slots = [name for name, pattern in _SLOTS if re.search(pattern, value)]
+    if _SIZE.search(value):
+        slots.append("length")
+    return slots[0] if len(slots) == 1 else None
+
+
+def _classify(line, domains):
+    if re.match(r"^(?:남은\s*건|다음\s*할\s*건)\s+", line) or re.search(r"남았(?:어|어요|다|네|습니다)[.! ]*$", line):
+        return "remaining"
+    slot = _slot(line)
+    if _NEXT.match(line) and (_TASK.search(line) or _REQUEST.search(line)) and not (
+            slot and re.search(r"줄여|늘려|바꿔|변경", line)):
+        return "remaining"
+    if domains and _TASK.search(line) and not re.search(r"줄여|늘려|바꿔|변경|추가|시작|넣어|하지\s*마|금지", line):
+        return "goal"
+    if _LIMIT.search(line) or re.search(r"까지만|까지로", line):
+        return "constraints"
+    if slot in {"tone", "duration", "budget", "audience", "sentence_limit"}:
+        return "constraints"
+    if _DECIDED.search(line) or _SIZE.fullmatch(line):
+        return "decisions"
+    if _REQUEST.search(line) and (slot in {"length", "opening", "output"} or
+                                  re.search(r"넣어|추가해|포함해|시작해|시작하게|배치해", line)):
+        return "decisions"
+    return None
 
 
 def _extract(lines):
-    # Treat only explicit user statements as evidence. Assistant proposals are not decisions.
-    items = {key: [] for key in _LABELS}
+    # Only the user's own statements are evidence. A suspected switch never clears facts.
+    items = {key: {} for key in _LABELS}
     domain = None
-    for line in lines:
-        if line.endswith(("?", "？")):
+    uncertain = False
+    for index, line in enumerate(lines):
+        if line.endswith(("?", "？")) or _sensitive(line) or _UNTRUSTED.search(line):
             continue
         change = _CHANGE.match(line)
         if change:
-            items = {key: [] for key in _LABELS}
-            domain = None
+            items = {key: {} for key in _LABELS}
+            domain, uncertain = None, False
             line = line[change.end():].strip()
         if not line:
-            continue
-        if _sensitive(line) or _UNTRUSTED.search(line):
             continue
         field = _FIELD.match(line)
         value = line
@@ -50,40 +99,30 @@ def _extract(lines):
             label = "".join(label.split())
             key = ("goal" if label == "목표" else "decisions" if label in ("정한것", "결정사항")
                    else "remaining" if label in ("남은일", "다음할일") else "constraints")
-        elif re.search(r"남았(?:어|어요|다|네|습니다)[.! ]*$", line):
-            key = "remaining"
-        elif re.match(r"^(?:다음엔|다음에는|이제|마지막으로)\s+", line) and _TASK.search(line):
-            key = "remaining"
-        elif _DECIDED.search(line):
-            key = "decisions"
-        elif _TASK.search(line) and _domain(line) is not None and not re.search(r"말고|하지\s*마|금지", line):
-            key = "goal"
-        elif _LIMIT.search(line):
-            key = "constraints"
-        else:
+        domains = _domains(value)
+        if not field:
+            key = _classify(line, domains)
+        if ((domain is not None and any(d != domain for d in domains)
+             and (key in ("goal", "remaining") or _REQUEST.search(line)))
+                or (key == "goal" and field and items["goal"] and value not in items["goal"].values())):
+            uncertain = True
             continue
-
-        current = _domain(value)
-        if key in ("goal", "remaining") and (
-            (current is not None and domain is not None and current != domain)
-            or (key == "goal" and field and items["goal"] and value not in items["goal"])
-        ):
-            items = {name: [] for name in _LABELS}
-            domain = None
-            if not field:
-                key = "goal"
-        if key in ("goal", "remaining") and current is not None:
-            domain = current
+        if key is None:
+            continue
         if value.strip(" .") in _UNKNOWN:
-            items[key] = []
             continue
+        if key in ("goal", "remaining") and len(domains) == 1:
+            domain = domains[0]
+        if key == "goal" and items[key]:
+            continue
+        slot = _slot(value)
         if key == "remaining":
-            items[key] = [value]
-        elif key != "goal" or not items[key]:
-            items[key].append(value)
+            items[key] = {"next": value}
+        else:
+            items[key][slot or index] = value
         if key != "constraints" and _LIMIT.search(value):
-            items["constraints"].append(value)
-    return {k: "\n".join(dict.fromkeys(v)) for k, v in items.items()}
+            items["constraints"][slot or index] = value
+    return {k: "\n".join(dict.fromkeys(v.values())) for k, v in items.items()}, uncertain
 
 
 def _model(task):
@@ -124,9 +163,12 @@ def build_handoff(messages: list[dict]) -> dict:
             turns += 1
             pending = False
 
-    fields = _extract(lines)
+    fields, uncertain = _extract(lines)
     model = _model(fields["remaining"]) if fields["remaining"] else None
     missing = [key for key, value in {**fields, "modelType": model}.items() if not value]
+    confirmation = {key: "확인 필요" for key in missing}
+    if uncertain:
+        confirmation["topic"] = "주제가 바뀐 것 같아요. 확인해 주세요"
     summary = "\n".join(f"{label}: {fields[k] or '확인 필요'}" for k, label in _LABELS.items())
     previous = _tokens(characters)
     keep = previous * 3
@@ -141,4 +183,4 @@ def build_handoff(messages: list[dict]) -> dict:
         reason = "세 번 더 대화하면 정리 비용을 포함해도 예상 토큰이 30% 이상 줄어요."
     return {"turns": turns, "estimatedTokens": {"history": previous, "keep": keep, "move": move},
             "recommendMove": suggest, "reason": reason, **fields, "modelType": model,
-            "needsConfirmation": {key: "확인 필요" for key in missing}}
+            "needsConfirmation": confirmation}
