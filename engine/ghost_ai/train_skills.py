@@ -6,7 +6,7 @@ import json
 import math
 from random import Random
 
-from . import skill_edits as edits, skills
+from . import augmentation, skill_edits as edits, skills
 
 
 def examples(lessons, held_out=None):
@@ -26,9 +26,8 @@ def examples(lessons, held_out=None):
         for term in dict.fromkeys([*terms.split("|"), *skills._SHORTCUTS.get(lesson.slug, ())]):
             if aliases[term] <= 1 and edits.features(term):
                 yield index, term
-        for j, draft in enumerate(lesson.drafts):
-            if j != held_out:
-                yield index, draft
+        for ex in augmentation.samples((lesson,), held_out):
+            yield index, ex.text
     if topics:
         raise ValueError("Unmatched topics")
 
@@ -40,18 +39,26 @@ def fit_edits(lessons, held_out=None):
     for i, _, keys in rows:
         labels[keys].add(i)
     # Some search phrases collapse to identical stems with different labels.
-    samples = [(i, text) for i, text, keys in rows if keys and len(labels[keys]) == 1]
-    df = Counter(w for _, text in samples for w in edits.features(text))
-    idf = {w: round(math.log((len(samples) + 1) / (n + 1)), 5) for w, n in df.items()}
-    data = [(label, edits.vector(text, idf)) for label, text in samples]
+    # Deduplicate equivalent feature vectors after augmentation so inflection
+    # counts don't overwhelm the specialist vocabulary.
+    distinct = dict.fromkeys((i, keys) for i, _, keys in rows if keys and len(labels[keys]) == 1)
+    df = Counter(w for _, keys in distinct for w in keys)
+    idf = {w: round(math.log((len(distinct) + 1) / (n + 1)), 5) for w, n in df.items()}
+    data = []
+    for label, keys in distinct:
+        norm = math.sqrt(sum(idf[w] ** 2 for w in keys))
+        data.append((label, {w: idf[w] / norm for w in keys}))
     weights = {word: defaultdict(float) for word in idf}
     rng = Random(14)
     for _ in range(6):
         rng.shuffle(data)
         for label, x in data:
-            scores = dict(edits.rank(x, weights))
-            best = next((i for i in scores if i != label and scores[i] > 0), None)
-            loss = 1.0 - scores.get(label, 0.0) + scores.get(best, 0.0)
+            scores = edits.scores_for(x, weights)
+            own = scores.pop(label, 0.0)
+            best = max(scores, key=scores.get, default=None)
+            if scores.get(best, 0) <= 0:
+                best = None
+            loss = 1.0 - own + scores.get(best, 0.0)
             if loss <= 1e-5:
                 continue
             # Unit-length vector, update both labels only for a competing edit.
@@ -73,14 +80,12 @@ def fit_gate(lessons, held_out=None):
         complete[slug] = text
     for lesson in lessons:
         pairs.append((edits.edit_features(complete[lesson.slug], lesson.addition), 0))
-        for j, text in enumerate(lesson.drafts):
-            if j == held_out:
-                continue
-            pairs.append((edits.edit_features(text, lesson.addition), 1))
-            pairs.append((edits.edit_features(text + "\n" + lesson.addition, lesson.addition), 0))
+        for ex in augmentation.samples((lesson,), held_out):
+            pairs.append((edits.edit_features(ex.text, ex.addition), 1))
+            pairs.append((edits.edit_features(ex.text + "\n" + ex.addition, ex.addition), 0))
     weights = [0.0] * len(pairs[0][0])
     rng = Random(23)
-    for epoch in range(30):
+    for epoch in range(6):
         rng.shuffle(pairs)
         for x, y in pairs:
             z = sum(a * b for a, b in zip(x, weights))
@@ -95,7 +100,7 @@ def train():
     idf, weights = fit_edits(lessons)
     return {
         "version": edits.VERSION, "digest": digest, "skills": len(lessons),
-        "drafts": sum(len(lesson.drafts) for lesson in lessons),
+        "drafts": augmentation.validate(lessons),
         "gate": fit_gate(lessons),
         "features": {w: [idf[w], weights[w]] for w in sorted(idf)},
     }
@@ -105,9 +110,11 @@ def evaluate():
     """Two folds, hold out one draft per skill and rebuild both models each time."""
     lessons, _ = edits.corpus()
     hits = completed = accepted = correct = total = baseline = raw = 0
+    novel = novel_hits = 0
     for fold in (0, 1):
         idf, weights = fit_edits(lessons, fold)
         gate = fit_gate(lessons, fold)
+        seen = {tuple(edits.features(t)) for _, t in examples(lessons, fold)}
         # The lexical guard must also see only the training fold.
         visible = [replace(item, drafts=(item.drafts[1 - fold],)) for item in lessons]
         model = (visible, idf, weights, gate)
@@ -118,7 +125,11 @@ def evaluate():
             baseline += next(iter(evidence), None) == lesson.slug
             raw += bool(learned and learned[0][0] == i)
             total += 1
-            hits += bool(ranking and ranking[0][0] == i)
+            hit = bool(ranking and ranking[0][0] == i)
+            hits += hit
+            if tuple(edits.features(text)) not in seen:
+                novel += 1
+                novel_hits += hit
             selected = edits.select(text, "review", model)
             if selected:
                 accepted += 1
@@ -126,12 +137,14 @@ def evaluate():
             edited = text + "\n" + lesson.addition
             completed += edits.edit_score(edited, lesson, gate) < 1
     return {"heldOut": total, "searchOnly": baseline, "classifierOnly": raw, "top1": hits, "selected": accepted,
-            "correctSelections": correct, "gateSkippedCompleted": completed}
+            "correctSelections": correct, "gateSkippedCompleted": completed,
+            "withoutExactFeatures": novel, "top1WithoutExactFeatures": novel_hits}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evaluate", action="store_true", help="also run two-fold validation")
+    parser.add_argument("--export", action="store_true", help="write the synthetic TSV under engine/.local")
     parser.add_argument("--check", action="store_true", help="verify shipped weights without writing")
     args = parser.parse_args()
     model = train()
@@ -151,6 +164,8 @@ def main():
         temp.write_text(payload, encoding="utf-8", newline="\n")
         temp.replace(edits.MODEL)
     print(f"{model['skills']} skills, {model['drafts']} drafts, {len(rows)} features")
+    if args.export:
+        print(augmentation.export(edits.corpus()[0]))
     if args.evaluate:
         print(json.dumps(evaluate(), sort_keys=True))
 

@@ -31,6 +31,38 @@ async def demo() -> None:
         print(json.dumps(response, ensure_ascii=False, indent=2))
 
 
+async def growth() -> None:
+    """One fictional user, no telemetry or network traffic."""
+    from .personalization import analyze_personalized, display_policy, empty_profile, record
+    from .personalization import summary
+
+    profile = empty_profile()
+    for _ in range(2):
+        profile = record(profile, "goal", "missed")
+    req = sample("이 PPT 좀 줄여줘.")
+    result = await analyze_personalized(req, profile)
+    print("반복해서 놓친 항목", summary(profile)["weaknesses"], result["tip"])
+    req = sample("엑셀 지출표 만들어줘", "auto")
+    print("서로 다른 엑셀 과제에서 도움 없이 고친 횟수와 표시 정책")
+    for solved in range(9):
+        if solved:
+            profile = record(profile, "skills/xlsx", "independent")
+        if solved % 2 == 0:
+            result = await analyze_personalized(req, profile)
+            policy = display_policy(profile, result, "auto")
+            print(solved, result["status"], json.dumps(policy), result["tip"] if policy["show"] else "자동 안내 숨김")
+    for title, text, mode in (
+        ("직접 검토 요청", req["text"], "review"),
+        ("새 스킬이 포함된 요청", "엑셀 지출표를 만들고 인스타 릴스 대본도 써줘", "auto"),
+        ("여러 스킬 조합", "해외 성공 사례를 조사해서 심사위원용 PPT 만들어줘", "review"),
+        ("군더더기 압축", "어 음 일단 혹시 괜찮다면 세종대 학생회 행사 소개를 존댓말로 두 문장 써줘. 잘 부탁해.", "auto"),
+    ):
+        result = await analyze_personalized(sample(text, mode), profile)
+        print(title, json.dumps(display_policy(profile, result, mode)))
+        print(result["rewrite"] or result["status"])
+        print(result["tip"])
+
+
 async def interact() -> None:
     print("GHOST  |  로컬 전용 · Enter로 종료 · 활용법 질문은 /ask 로 시작")
     while True:
@@ -63,6 +95,7 @@ async def interact() -> None:
 
 if __name__ == "__main__":
     try:
-        asyncio.run(interact() if "--interactive" in sys.argv else demo())
+        run = interact if "--interactive" in sys.argv else growth if "--growth" in sys.argv else demo
+        asyncio.run(run())
     except (KeyboardInterrupt, EOFError):
         pass

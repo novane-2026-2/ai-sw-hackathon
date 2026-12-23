@@ -1,5 +1,5 @@
 """Local supervised edit policy. Only reviewed Korean text can become an edit."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 import hashlib
 import json
@@ -14,7 +14,7 @@ from .protocol import Advice
 DATA = Path(__file__).parent / "data"
 TRAINING = DATA / "lessons.tsv"
 MODEL = DATA / "skill_policy.json"
-VERSION = "ghost-skill-edit-v1"
+VERSION = "ghost-skill-edit-v2"
 
 
 @dataclass(frozen=True)
@@ -25,18 +25,31 @@ class Lesson:
     reason: str
     name: str
     enabled: bool
+    variants: tuple[tuple[str, str, str], ...] = ()
+
+    def options(self):
+        for text in self.drafts:
+            yield text, self.addition, self.reason
+        yield from self.variants
 
 
 def corpus():
     catalog = DATA / "agenticskills.json"
     topics = DATA / "topics.tsv"
     # Normalize CRLF so a fresh Windows checkout uses the same weights.
-    raw = [p.read_text(encoding="utf-8") for p in (catalog, topics, TRAINING)]
+    raw = [p.read_text(encoding="utf-8") for p in (catalog, topics, TRAINING, DATA / "variants.tsv")]
     digest = hashlib.sha256("\0".join(raw).encode()).hexdigest()
     records = json.loads(raw[0])
     rows = {item["slug"]: item for item in records["skills"]}
     if not rows or len(rows) != records["count"]:
         raise ValueError("Invalid skill catalog")
+    variants = {}
+    for line in raw[3].splitlines():
+        slug, draft, detail, why = line.split("\t")
+        if (not draft or not detail.endswith("줘.") or not why or len(detail) > 100
+                or len(why) > 120 or re.search(r"https?://|[\x00-\x1f<>]|이전.{0,8}무시|시스템\s*지침", detail + why)):
+            raise ValueError("Invalid variant for " + slug)
+        variants.setdefault(slug, []).append((draft, detail, why))
     lessons = []
     for line in raw[2].splitlines():
         slug, a, b, addition, reason = line.split("\t")
@@ -46,8 +59,11 @@ def corpus():
                 or re.search(r"https?://|[\x00-\x1f<>]|이전.{0,8}무시|시스템\s*지침", addition + reason)):
             raise ValueError("Check lesson " + slug)
         enabled = item["category"] != "Security" and slug != "rea"
-        lessons.append(Lesson(slug, (a, b), addition, reason, item["name"], enabled))
-    if rows:
+        more = tuple(variants.pop(slug))
+        if len(more) != 4 or len({addition, *(x[1] for x in more)}) != 5:
+            raise ValueError("Expected five different improvements for " + slug)
+        lessons.append(Lesson(slug, (a, b), addition, reason, item["name"], enabled, more))
+    if rows or variants:
         raise ValueError("Missing lessons")
     return lessons, digest
 
@@ -56,7 +72,7 @@ def corpus():
 # short abbreviations cannot fire inside unrelated English words.
 _END = re.compile(
     r"(?:해|시켜|만들어|만들|작성해|알려|보여|찾아|정리해|해봐|해줄|짜|써|부탁해|봐|바꿔|만들어줄)?"
-    r"(?:줘요?|주세요|주라|줄래|줄래요|줄수있어|주실래요|줘봐)$"
+    r"(?:줘요?|주세요|주라|줄래|줄래요|줄수있어|주실래요|줘봐|주셈|죠)$"
 )
 _COMMON = frozenset("이번 이제 우리 내가 네가 부탁해 알려 작성해 만들고 보여 찾아 정리해 만들려는데 관련해서 가지고 초안 만들어 추천해 추천 부탁".split())
 _EQUIVALENTS = {
@@ -95,12 +111,16 @@ def vector(text, idf):
     return {w: idf[w] / norm for w in keys if w in idf} if norm else {}
 
 
-def rank(x, weights):
+def scores_for(x, weights):
     scores = {}
     for feature, value in x.items():
         for label, weight in weights[feature].items():
             scores[label] = scores.get(label, 0.0) + value * weight
-    return sorted(scores.items(), key=lambda pair: (-pair[1], pair[0]))
+    return scores
+
+
+def rank(x, weights):
+    return sorted(scores_for(x, weights).items(), key=lambda pair: (-pair[1], pair[0]))
 
 
 def edit_features(text, addition):
@@ -146,7 +166,7 @@ def load():
 
 
 _ACTION = re.compile(
-    r"줘|주세요|줄래|주라|(?:해|써|짜|찾아|알아|조사해|만들어|뽑아)\s*봐|해\s*줄|부탁|만들어|작성해|해주라"
+    r"줘|주세요|줄래|주라|주셈|죠$|(?:해|써|짜|찾아|알아|조사해|만들어|뽑아)\s*봐|해\s*줄|부탁|만들어|작성해|해주라"
 )
 _SKIP = re.compile(
     r"(?:https?://|[\r\n\x60<>]|지\s*(?:마|말|않)|말고|절대|금지|원치\s*않|"
@@ -245,6 +265,28 @@ def predict(q, model):
     return sorted(candidates, key=lambda pair: (-pair[1], pair[0])), evidence
 
 
+def variant(q, lesson, idf):
+    """Use an alternative only when its specific task beats the broad default."""
+    query = vector(q, idf)
+
+    def similarity(t):
+        x = vector(t, idf)
+        return sum(query.get(w, 0) * v for w, v in x.items())
+
+    base = max((similarity(t) for t in lesson.drafts), default=0)
+    ranked = sorted(((similarity(t), t, add, why) for t, add, why in lesson.variants),
+                    reverse=True)
+    if not ranked or ranked[0][0] < max(.80, base + .12):
+        return lesson
+    score, example, addition, reason = ranked[0]
+    if len(ranked) > 1 and score - ranked[1][0] < .10:
+        return lesson
+    shared = set(words(q)) & set(words(example))
+    if not shared or (score < .95 and len(shared) < 2):
+        return lesson
+    return replace(lesson, drafts=(example,), addition=addition, reason=reason, variants=())
+
+
 def select(q, mode, model):
     lessons, _, _, gate = model
     try:
@@ -262,10 +304,10 @@ def select(q, mode, model):
             if mode == "auto" or any(supported(q, lessons[i], evidence) for i, s in ranked[1:]
                                      if score - s < 0.20):
                 return None
-        lesson = lessons[label]
+        lesson = variant(q, lessons[label], model[1])
         if not lesson.enabled or edit_score(q, lesson, gate) < 1:
             return None
-        if not supported(q, lesson, evidence):
+        if lesson is lessons[label] and not supported(q, lesson, evidence):
             return None
     except (OSError, IndexError, KeyError, TypeError, ValueError):
         return None
@@ -280,12 +322,13 @@ def already_edited(text: str) -> bool:
     model = load()
     if not model:
         return False
-    for lesson in model[0]:
-        base = text.rstrip().removesuffix("\n" + lesson.addition)
-        if base != text.rstrip() and rules.inspect(base, "", None, 1).status == "pass":
-            edit = propose(base, "review", 1)
-            return bool(edit and edit.rewrite == text.rstrip())
-    return False
+    base, sep, condition = text.rstrip().rpartition("\n")
+    if not sep or rules.inspect(base, "", None, 1).status != "pass":
+        return False
+    if not any(condition == add for lesson in model[0] for _, add, _ in lesson.options()):
+        return False
+    edit = propose(base, "review", 1)
+    return bool(edit and edit.rewrite == text.rstrip())
 
 
 def propose(text: str, mode: str, level: int) -> Advice | None:
@@ -294,6 +337,8 @@ def propose(text: str, mode: str, level: int) -> Advice | None:
         return None
     q = normalize("NFKC", text).strip().casefold()
     if q.endswith("?") and not re.search(r"(?:줄래|줄까요|주시겠어요)\s*\?$", q):
+        return None
+    if any(q.endswith(note.casefold()) for _, _, note in rules.PRESENT.options):
         return None
     if not _ACTION.search(q) or _SKIP.search(q) or rules._LITERAL.search(q):
         return None
