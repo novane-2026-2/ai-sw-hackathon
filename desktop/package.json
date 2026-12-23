@@ -9,7 +9,7 @@
     "dev:demo": "node scripts/dev.mjs --demo --fake-target",
     "dev:workspace": "node scripts/dev.mjs --workspace",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.renderer.json",
-    "test": "node scripts/build.mjs --skip-helper && node --test --test-concurrency=1 \"dist/desktop/test/*.test.js\" \"dist/desktop/src/*.test.js\" test/service.test.cjs test/pet.test.cjs",
+    "test": "node scripts/build.mjs --skip-helper && node --test --test-concurrency=1 \"dist/desktop/test/*.test.js\" \"dist/desktop/src/*.test.js\" test/service.test.cjs test/pet.test.cjs test/usageNudge.test.cjs",
     "test:real": "node scripts/build.mjs --skip-helper && node --test dist/desktop/test/realServer.check.js",
     "build": "node scripts/build.mjs",
     "smoke:pet": "electron . --real --smoke",

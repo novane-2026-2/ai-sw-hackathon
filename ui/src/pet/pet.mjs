@@ -1,7 +1,7 @@
 import { advisorName, advisorPreview, sameAdvisorPreview, canCopyAfterRefusal, levelOf, opacity,
   practicePlan, visibleAdvice } from "./policy.mjs";
 import { createTutorial } from "./tutorial.mjs";
-import { canNudge, emptyMoves, shouldNudge, trackMoves } from "./handoff.mjs";
+import { canNudge, emptyMoves, markNudged, nudgeFor, nudgeText, outdated, parseUsage, trackConversation, trackMoves } from "./handoff.mjs";
 import { clampBubble, defaultBubble, layoutBubble, TEXT_SCALE, clampTextScale, passedBySelf,
   diffSpans, hasChange, resultName, resultTally, graduationView } from "./view.mjs";
 
@@ -44,8 +44,8 @@ let advisor = null, oneWay = false, advisorRequest = 0, preview = null;
 // 적용 성공 안내. 그 적용이 그대로 있는 동안만 보여 준다.
 let applied = null;
 // 같은 대상에서 새 초안을 다룬 횟수(메모리). 길이·토큰이 아니라 횟수다.
-// 기준을 넘으면 유령이 한 대화에 한 번만 "이사"를 먼저 권한다.
-let moveState = emptyMoves, nudgeActive = false;
+// 토큰 측정값이나 횟수가 기준을 넘으면 유령이 한 대화에 한 번만 "이사"를 먼저 권한다. nudge 는 떠 있는 권유.
+let moveState = emptyMoves, nudge = null;
 // 말풍선 크기(내용 영역). 저장값을 쓰되 화면 안으로 맞춘다. resize 는 끌기 중 상태, resizeTimer 는 안전 타임아웃.
 let bubble = null, resize = null, resizeTimer;
 // 말풍선 본문 글씨 배율. 지적 뒤 "직접 고침"을 알아보려고 지적이 있었던 초안·개정을 기억한다.
@@ -502,7 +502,14 @@ function render() {
   el("review").title = oneWay ? "규칙과 스킬로 검토하고 필요하면 이 PC의 Ghost 모델로 다듬어. 입력창은 승인 후에만 바뀌어." : "기본 코치로 검토하기";
   el("handoff").hidden = !host?.handoff;
   el("handoff").disabled = !!(busy || snapshot?.busy);
-  el("moveNudge").hidden = !nudgeActive || asking || !!options?.paused || !host?.handoff;
+  el("moveNudge").hidden = !nudge || asking || !!options?.paused || !host?.handoff;
+  if (nudge) {
+    const words = nudgeText(nudge);
+    for (const [tag, text] of [["strong", words.title], ["p", words.body]]) {
+      const line = el("moveNudge").querySelector(tag);
+      if (line.textContent !== text) line.textContent = text;
+    }
+  }
   el("moveGo").disabled = !!busy;
   el("moveStay").disabled = !!busy;
   el("advise").hidden = asking || oneWay || !host?.advise;
@@ -581,13 +588,8 @@ function accept(next) {
   // 같은 대상에서 새 초안을 다룬 횟수를 센다(길이·토큰이 아니다). 대상이 바뀌면 새 대화로 보고 다시 센다.
   const beforeMove = moveState;
   moveState = trackMoves(moveState, next.draft, place());
-  if (moveState.target !== beforeMove.target) nudgeActive = false;
-  if (shouldNudge(moveState) && canNudge(next)) {
-    moveState = { ...moveState, nudged: true };
-    nudgeActive = true;
-    if (!page || page === "hello") show("editor");
-    showPose("idea", 2600);
-  }
+  if (moveState.target !== beforeMove.target) nudge = null;
+  considerMove();
   if (next.connection !== before?.connection) {
     oneWay = false;
     advisor = null;
@@ -634,6 +636,30 @@ function accept(next) {
   render();
 }
 
+// 이사를 권할지 다시 본다. 상태가 바뀔 때와 토큰 측정값이 늦게 왔을 때 부른다.
+function considerMove() {
+  const usage = parseUsage(document.documentElement.dataset.ghostUsage);
+  const was = moveState.conversation;
+  moveState = trackConversation(moveState, usage);
+  if ((was != null && moveState.conversation !== was) || outdated(nudge, moveState, usage)) nudge = null;
+  // 지금 쓰는 초안이 있을 때만 권한다(보낸 뒤나 질문 화면에서는 권하지 않는다).
+  if (snapshot?.draft?.draftId !== moveState.key || !canNudge(snapshot)) return;
+  const next = nudgeFor(moveState, usage);
+  if (!next) return;
+  moveState = markNudged(moveState);
+  nudge = next;
+  if (!page || page === "hello") show("editor");
+  showPose("idea", next.strong ? 5200 : 2600);
+}
+if (host) new MutationObserver(() => {
+  // 초안이 끝나면 값이 먼저 지워지고 상태가 뒤따른다. 그 사이에 횟수로 권하지 않도록 지금 초안의 값일 때만 본다.
+  if (parseUsage(document.documentElement.dataset.ghostUsage)?.draftId !== moveState.key) return;
+  considerMove();
+  render();
+}).observe(document.documentElement, {
+  attributes: true, attributeFilter: ["data-ghost-usage"],
+});
+
 function openRecord() {
   pendingGraduation = false;
   show("record");
@@ -672,11 +698,11 @@ el("handoff").onclick = event => {
 // 유령이 먼저 권할 때의 두 선택. 어느 쪽을 눌러도 이 대화에서는 다시 권하지 않는다.
 el("moveGo").onclick = event => {
   if (!event.isTrusted) return;
-  nudgeActive = false;
+  nudge = null;
   render();
   void openHandoff();
 };
-el("moveStay").onclick = () => { nudgeActive = false; render(); };
+el("moveStay").onclick = () => { nudge = null; render(); };
 el("askModel").onclick = askModel;
 el("askBack").onclick = askBack;
 el("quit").onclick = () => host ? host.send("quit") : show("");
