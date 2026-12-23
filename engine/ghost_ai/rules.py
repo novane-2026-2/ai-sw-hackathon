@@ -14,7 +14,7 @@ _TARGET = (
     r"용량|파일\s*크기|\d+\s*(장|분|초|자|줄|쪽|페이지|문장|mb)"
 )
 _EDIT = r"다듬|고쳐|수정|바꿔|개선|리팩[터토]링|최적화|정리|예쁘게|멋있게|깔끔|보완|손봐"
-_WRITE = r"작성|써\s*줘|써줘|만들|만드|제작|짜\s*줘|추천|기획|부탁|만\s*줘|써\s*주|써라|보낼|기안|생성|써봐"
+_WRITE = r"작성|써\s*줘|(?:메일|편지|e-?mail)(?:을|를)?\s*(?:좀\s*)?써[\s.!?~]*$|만들|만드|제작|짜\s*줘|추천|기획|부탁|만\s*줘|써\s*주|써라|보낼|기안|생성|써봐"
 _FILE = r"첨부|붙여\s*넣|이\s*(?:글|자료|파일|문서|내용)|위\s*(?:글|내용)|아래\s*(?:글|내용)"
 _AUDIENCE = r"교수|조교|고객|신입|학우|친구|팀원|수강생|선생|담당자|지원자|대학생|학부모|상사|학생|독자|대상|청중|에게|한테|께|임원|심사위원"
 _PRESERVE = r"유지|그대로|보존|건드리지|바꾸지|지켜|손대지|변경하지|제외|그\s*외|나머지|수정하지|삭제하지|추가하지"
@@ -70,7 +70,11 @@ def append(text: str, instruction: str) -> str:
     if text.count(chr(96) * 3) % 2:
         # Keep the new instruction out of an unfinished code block.
         return instruction + "\n" + text
-    return text + ("\n" if "\n" in text else " ") + instruction
+    if "\n" in text or text.endswith((" ", "\t", "\r")):
+        separator = "" if text.endswith("\n") else "\n"
+    else:
+        separator = " " if text.endswith((".", "?", "!", "…", "。", "！", "？", "~")) else ". "
+    return text + separator + instruction
 
 
 def suggest(rewrite: str, skill: str, level: int, why: str, hint: str) -> Advice:
@@ -90,6 +94,25 @@ SLIDES = Decision(
         ("time", "발표 시간", "슬라이드 내용은 유지하고 발표 대본에서 반복 설명을 덜어 발표 시간을 줄여줘."),
     ),
 )
+MAIL_DETAIL = Decision(
+    "context", "상대에게 무엇을 부탁할까요?",
+    "원하는 답을 정하면 없는 사유를 지어내지 않고 요청을 분명히 쓸 수 있어.", "원하는 답을 하나 골라 봐.",
+    (
+        ("mail_basis", "판단 근거 설명", "어떤 기준으로 판단했는지 설명을 부탁해줘. 모르는 사실은 넣지 마."),
+        ("mail_review", "다시 검토", "해당 내용을 다시 검토해 달라고 부탁해줘. 확인되지 않은 사유는 쓰지 마."),
+        ("mail_steps", "필요한 절차 안내", "필요한 절차와 제출 자료를 알려 달라고 부탁해줘."),
+    ),
+)
+_DISPUTE = r"이의\s*(?:제기|신청)|항의|불만|정정|재검토|재심|재채점|환불|보상|반품|교환(?!\s*학생)|시정|소명|민원"
+_DETAIL = (
+    r"감점\s*(?:사유|이유|내역)|(?:채점|평가|산정|처리)\s*(?:기준|근거)|내역.{0,8}확인|"
+    r"누락|미반영|잘못|오류|오배송|파손|불량|제품\s*하자|중복\s*(?:결제|청구)|미배송|"
+    r"반영.{0,5}(?:안|않)|(?:제출|출석|납부|결제)했는데|때문|(?:사유|이유|근거|기준|절차|방법|일정|기한).{0,12}(?:설명|안내|알려|문의|확인|요청)|"
+    r"(?:다시|재차)\s*(?:검토|채점|확인)|\d+\s*번\s*(?:문항|문제)|\d+\s*원.{0,10}환불|"
+    r"(?:정정|환불|교환|보상|재채점).{0,12}(?:해\s*달|해\s*주|부탁드)|첨부|아래\s*(?:내용|사유)"
+)
+
+
 MAIL_GOAL = Decision(
     "goal", "어떤 목적으로 보내는 메일이야?",
     "목적을 먼저 정하면 제목과 마지막 요청이 분명해져.", "메일의 목적을 골라 봐.",
@@ -206,6 +229,12 @@ def inspect(text: str, context: str, choice: str | None, level: int) -> Advice:
     if document and re.search(_SHORTEN, q) and not re.search(_TARGET, q):
         if not re.search(r"줄이지|줄이면\s*안|요약하지|압축하지|짧게\s*하지", q):
             decision = SLIDES
+    elif (action and re.search(r"메일|편지|e-?mail", q) and re.search(_DISPUTE, q)
+          and re.search(_WRITE, q) and not re.search(r"다듬|교정|맞춤법|번역|요약", q)):
+        if not re.search(_DETAIL, q):
+            decision = MAIL_DETAIL
+        elif not re.search(_AUDIENCE, q) and not re.search(r"센터|업체|판매자|받는 사람|존댓말|정중", q):
+            decision = MAIL_READER
     elif re.search(_CODE, q) and re.search(rf"{_EDIT}|수리|해결|디버깅", q):
         if not re.search(r"오류|에러|버그|성능|속도|가독성|리팩[터토]링|최적화|부분|만\s*고|만\s*수정|함수|exception|error|바꾸지", q):
             decision = CODE
