@@ -30,6 +30,30 @@ class AccessTest(ServerCase):
                 with self.subTest(path=path, header=header):
                     self.assertFails(self.call(method, path, headers={"Authorization": header}), 401, "UNAUTHORIZED")
 
+    def test_progress_header_is_private_and_does_not_change_v1_stats(self):
+        event = {"eventId": "synthetic-event", "draftId": "synthetic-draft", "revision": 1,
+                 "kind": "copied", "skill": "format"}
+        self.assertEqual(self.call("POST", "/v1/events", event)[0], 200)
+
+        def get_stats(authorized):
+            client = self.connect()
+            headers = {"Authorization": f"Bearer {TOKEN}"} if authorized else {}
+            client.request("GET", "/v1/stats", headers=headers)
+            response = client.getresponse()
+            return response.status, response.headers, json.loads(response.read())
+
+        status, headers, _ = get_stats(False)
+        self.assertEqual(status, 401)
+        self.assertNotIn("X-Ghost-Profile", headers)
+        status, headers, stats = get_stats(True)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(headers["X-Ghost-Profile"], '{"format":[0,0,1,0]}')
+        self.assertEqual(stats["copied"], 1)
+        self.assertNotIn("profile", stats)
+        self.assertEqual(self.call("DELETE", "/v1/history")[0], 200)
+        self.assertEqual(get_stats(True)[1]["X-Ghost-Profile"], "{}")
+
     def test_browser_and_rebound_hosts_are_rejected(self):
         for headers in ({"Origin": "http://127.0.0.1:5173"}, {"Origin": "null"}, {"Host": "evil.example"}):
             self.assertFails(self.call("GET", "/v1/stats", headers=headers), 401, "UNAUTHORIZED")

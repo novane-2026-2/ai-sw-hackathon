@@ -40,11 +40,24 @@
               <div class="actions">
                 <button id="fresh" class="plain">새 초안</button>
                 <span class="space"></span>
+                <button id="remote" hidden>외부 검토</button>
                 <button class="primary" id="review">검토하기</button>
               </div>
               <div id="reply" aria-live="polite" hidden></div>
               <div id="notice" role="status"></div>
             </div>
+            <section id="remotePage" aria-labelledby="remoteTitle" hidden>
+              <h1 id="remoteTitle">이번 한 번만 외부 검토할까?</h1>
+              <p id="remoteScope" class="note"></p>
+              <div id="remotePreview" tabindex="0" aria-label="보낼 글 전체"></div>
+              <p class="note">이 글에 개인정보가 있다면 먼저 지워 줘. 검토 비용이 발생할 수 있어.
+                로컬에서 해결되거나 외부 응답을 쓸 수 없으면 로컬 결과를 보여 줄게.</p>
+              <div class="actions">
+                <button id="remoteCancel">취소</button>
+                <span class="space"></span>
+                <button class="primary" id="remoteConfirm">이번만 전송 허용</button>
+              </div>
+            </section>
             <div id="recordPage" hidden>
               <div id="degree">
                 <div aria-hidden="true" class="ornaments">✦　✧　✦</div>
@@ -58,6 +71,7 @@
                 <div><dt>제안 적용</dt><dd id="adopted"></dd></div>
                 <div><dt>총 분석</dt><dd id="checked"></dd></div>
               </dl>
+              <section id="practice" aria-label="역량별 코칭" hidden></section>
               <p class="note">최근 과제 최대 20개 중 직접 고친 초안이 15개 이상이고 비율이 80% 이상이면 졸업해. 제안을 적용하거나 복사한 초안은 직접 개선에 포함되지 않아.</p>
               <div class="actions">
                 <button id="previewDegree">졸업식 미리보기</button>

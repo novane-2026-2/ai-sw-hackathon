@@ -147,6 +147,20 @@ class PersonalizedAnalysisTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             record(profile, "skills/not-an-id", "independent")
 
+    async def test_semantic_guidance_and_v1_fallback(self):
+        req = sample("오픈 전 사전예약 받을 랜딩페이지 만들어줘", "auto")
+        topic = "skills/landing-page-design"
+        first = await analyze_personalized(req, {})
+        self.assertEqual(feedback_keys(first), (topic,))
+        generic = history("skills", "independent", 8)
+        self.assertFalse(display_policy(generic, first, "auto")["show"])
+        self.assertNotEqual((await analyze_personalized(req, generic))["tip"], first["tip"])
+        specialized = record(generic, topic, "missed")
+        specialized = record(specialized, topic, "missed")
+        self.assertTrue(display_policy(specialized, first, "auto")["show"])
+        self.assertIn(first["tip"], (await analyze_personalized(req, specialized))["tip"])
+        self.assertEqual(summary(record(specialized, topic, "independent"))["weaknesses"], [])
+
     async def test_avoiding_repetitive_tips_is_not_a_higher_level(self):
         req = sample("parse_date 함수의 날짜 오류를 고쳐줘.", "auto")
         profile = history("preserve", "dismissed", 3)

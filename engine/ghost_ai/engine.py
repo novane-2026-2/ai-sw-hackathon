@@ -3,7 +3,7 @@ import re
 from time import perf_counter
 from unicodedata import normalize
 
-from . import composite, compression, provider, rules, skill_edits, skills
+from . import anticipation, composite, compression, intent, provider, retrieval, rules, skill_edits, skills, validation
 from .coach import teach
 from .protocol import Advice, SKILLS, validate
 
@@ -84,6 +84,16 @@ async def _analyze(request, complete):
     validate(request)
     # The caller can reuse its mutable dict as soon as we suspend for network I/O.
     req = request.copy()
+    result = await _propose(req, complete, start)
+    if validation.problem(req,result):
+        # Never leave a rejected rewrite or its application capability in a response.
+        # Retain provider usage even if the paid candidate could not be used.
+        result.update(status="tip",skill="constraints",rewrite=None,suggestionId=None,
+                      tip="원래 조건과 충돌할 수 있어 수정을 보류했어. 꼭 지킬 조건을 확인해 줘.")
+    return result
+
+
+async def _propose(req, complete, start):
     text, mode, level = req["text"], req["mode"], req["level"]
     if _sensitive(text) or _sensitive(req["context"]):
         return Advice("tip", "context", "연락처나 인증 정보로 보이는 부분을 가리고 다시 확인해 줘. 외부로 보내지 않았어.").response(req, start)
@@ -92,7 +102,7 @@ async def _analyze(request, complete):
     safe = not _UNTRUSTED.search(text)
     trusted = req["choiceId"] is None and safe
     editable = safe and mode != "ask" and req["source"] != "ocr" and not req["context"]
-    if editable and trusted and (skill_edits.already_edited(text) or composite.already_edited(text)):
+    if editable and trusted and (anticipation.completed(text) or skill_edits.already_edited(text) or composite.already_edited(text)):
         return Advice().response(req, start)
     tool_question = mode == "ask" or re.search(
         r"(?:스킬|\bskills?\b|도구).{0,16}(?:추천|알려|찾|뭐|어떤|있|쓸)|(?:어떤|무슨).{0,8}(?:스킬|도구)",
@@ -102,11 +112,33 @@ async def _analyze(request, complete):
         if card is not None:
             return card.response(req, start)
 
+    fallback_model = "ghost-rules-v1"
     if mode == "ask":
         skill, tip = teach(text, level, req["platform"])
         local = Advice("tip", skill, tip)
     else:
         local = rules.inspect(text, req["context"], req["choiceId"], level)
+        if editable and not tool_question:
+            follow = anticipation.decision(text, intent.extract(text))
+            if follow and (local.status == "pass" or req["choiceId"] is not None):
+                local = follow.resolve(text, req["choiceId"], level)
+            if trusted:
+                local = anticipation.anticipate(text, local, level)
+        if editable and trusted and not tool_question and local.status != "tip":
+            frame = intent.extract(text)
+            if frame.domain == "mail" and frame.goal and local.question == rules.MAIL_GOAL.question:
+                local = Advice() if "audience" in frame.known else rules.MAIL_READER.resolve(text, None, level)
+            hit = retrieval.specific(text, frame)
+            specific = intent.targeted(text, frame, level)
+            if hit and frame.goal == "dues" and specific and specific.rewrite:
+                condition = hit.addition.rstrip(".") + ". 그 열로 미납자만 필터링할 수 있게 해줘."
+                specific = Advice("suggest", "format", specific.tip, rewrite=rules.append(text, condition))
+                return specific.response(req, start, local_model=retrieval.VERSION)
+            if specific is not None:
+                return specific.response(req, start, local_model="ghost-intent-v1")
+            if hit and local.status == "pass":
+                return Advice("suggest", "skills", hit.reason,
+                              rewrite=text + "\n" + hit.addition).response(req, start, local_model=retrieval.VERSION)
         if local.skill == "concision" and not editable:
             return Advice("tip", "concision", "같은 요청이 반복되는지 확인해 봐.").response(req, start)
         if editable and not tool_question:
@@ -128,7 +160,13 @@ async def _analyze(request, complete):
                     return preview.response(req, start)
                 edit = skill_edits.propose(text, mode, level)
                 if edit is not None:
-                    return edit.response(req, start, local_model=skill_edits.VERSION)
+                    # A generic edit can miss the second part of a compound task.
+                    # Preserve the local suggestion when no valid refinement arrives.
+                    if not (req["remoteAllowed"] and mode == "review"
+                            and (len(text) >= 48 or re.search(r"동시에|하면서|그런데|다만|그리고|특히", text))):
+                        return edit.response(req, start, local_model=skill_edits.VERSION)
+                    local = edit
+                    fallback_model = skill_edits.VERSION
             card = skills.recommend(text, mode, level, req["platform"])
             if card is not None:
                 return card.response(req, start)
@@ -136,9 +174,10 @@ async def _analyze(request, complete):
     # A resolved local decision costs no extra request. Never send raw OCR or context.
     try_remote = (
         req["remoteAllowed"] and mode in ("review", "ask")
-        and (mode == "ask" or local.status == "pass")
+        and (mode == "ask" or local.status == "pass" or fallback_model == skill_edits.VERSION)
         and req["source"] != "ocr" and not req["context"] and req["choiceId"] is None
-        and not _UNTRUSTED.search(text) and (mode == "ask" or not _LOCKED.search(text))
+        and not _UNTRUSTED.search(text) and (mode == "ask" or not (
+            _LOCKED.search(text) or intent.extract(text).restricted))
     )
     if try_remote:
         result = await complete(text, mode, level)
@@ -148,5 +187,5 @@ async def _analyze(request, complete):
             if remote is not None:
                 return remote.response(req, start, model, counts)
             # Use the local result, retaining the provider's actual token counts.
-            return local.response(req, start, counts=counts)
-    return local.response(req, start)
+            return local.response(req, start, counts=counts, local_model=fallback_model)
+    return local.response(req, start, local_model=fallback_model)

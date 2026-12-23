@@ -9,11 +9,13 @@ from collections import OrderedDict
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import get_args
 
 from server.ghost_api.level import compute_level
-from server.ghost_api.models import Analysis, AnalyzeRequest, GhostEvent, Stats
+from server.ghost_api.models import Analysis, AnalyzeRequest, GhostEvent, Skill, Stats
 
 TOMBSTONES = 10_000
+PROFILE_SKILLS = frozenset(get_args(Skill)) - {"none"}
 
 MIGRATIONS: list[list[str]] = [
     [
@@ -61,6 +63,30 @@ INDEPENDENT_DRAFTS = """
     GROUP BY e.draft_id
 """
 
+# 같은 버전의 재검토와 선택지 클릭은 별도 시도로 세지 않는다.
+# SQLite의 단일 MAX(rowid)는 고유한 행이므로 해당 행의 skill/status를 사용한다.
+# 최근 두 버전에서 같은 문제가 수동 검토로 확인된 경우에만 한 건이 된다.
+# 자동 검토는 실패를 만들 수 없으며 뒤늦은 통과는 미해결 상태를 해제한다.
+MISSED_DRAFTS = """
+    WITH revisions AS (
+        SELECT draft_id, revision, skill, status, MAX(rowid) AS position
+        FROM requests
+        WHERE state = 'done' AND mode = 'review'
+        GROUP BY draft_id, revision
+    ), ranked AS (
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY draft_id ORDER BY revision DESC) AS rank
+        FROM revisions
+    )
+    SELECT draft_id, skill, MAX(position) AS position
+    FROM ranked r
+    WHERE rank <= 2 AND status IN ('clarify', 'suggest')
+      AND NOT EXISTS (
+        SELECT 1 FROM requests p WHERE p.draft_id = r.draft_id AND p.revision >= r.revision
+          AND p.state = 'done' AND p.mode <> 'ask' AND p.status = 'pass'
+      )
+    GROUP BY draft_id, skill HAVING COUNT(*) = 2
+"""
+
 
 class IdReused(Exception):
     pass
@@ -89,6 +115,8 @@ class Store:
     def __init__(self, path: Path):
         self._deleted_requests = Tombstones()
         self._deleted_events = Tombstones()
+        self._profile_cache: dict[str, dict[str, int]] | None = None
+        self._profile_version = -1
         self._db = sqlite3.connect(path, isolation_level=None, timeout=2, check_same_thread=False)
         try:
             self._db.row_factory = sqlite3.Row
@@ -147,6 +175,14 @@ class Store:
                     usage.outputTokens, usage.latencyMs, server_latency_ms, analysis.requestId,
                 ),
             )
+            # A draft with only automatic checks cannot affect the profile. Avoid
+            # replaying unrelated history on every typing pause.
+            if self._profile_cache is not None and db.execute(
+                "SELECT 1 FROM requests WHERE draft_id=? AND state='done' AND mode='review'"
+                " UNION ALL SELECT 1 FROM events WHERE draft_id=? AND kind='independent' LIMIT 1",
+                (analysis.draftId, analysis.draftId),
+            ).fetchone():
+                self._profile_cache = None
 
     def abandon(self, request_id: str, state: str) -> None:
         with self._write() as db:
@@ -168,8 +204,63 @@ class Store:
                     " VALUES (?, ?, ?, ?, ?, ?)",
                     (event.eventId, *values, int(time.time())),
                 )
+                self._profile_cache = None
             elif tuple(row) != values:
                 raise IdReused
+
+    def profile(self) -> dict[str, dict[str, int]]:
+        """기존 기록에서 복원한 집계의 복사본만 반환한다. 원문과 ID는 포함하지 않는다."""
+        version = self._db.execute("PRAGMA data_version").fetchone()[0]
+        if self._profile_cache is None or self._profile_version != version:
+            self._profile_cache = self._rebuild_profile()
+            self._profile_version = version
+        return {skill: values.copy() for skill, values in self._profile_cache.items()}
+
+    def _rebuild_profile(self) -> dict[str, dict[str, int]]:
+        # 같은 초안의 마지막 결정만 반영한다. 복원은 적용 직후의 새 버전에서
+        # skill=none으로 도착할 수 있으므로, 원래 적용된 제안의 분류를 사용한다.
+        decisions = {}
+        resolved = set()
+        for draft, kind, skill in self._db.execute(
+            "SELECT draft_id, kind, skill FROM events WHERE kind IN"
+            " ('applied','copied','kept','undone','completed') ORDER BY draft_id, revision, seq"
+        ):
+            resolved.add(draft)
+            if kind == "completed":
+                continue
+            if kind == "undone" and skill == "none" and draft in decisions:
+                skill = decisions[draft][0]
+            if skill in PROFILE_SKILLS:
+                decisions[draft] = (skill, "accepted" if kind in ("applied", "copied") else "dismissed")
+
+        # 두 종류의 숙련도 신호를 동일한 시간축(분석 행 순서)으로 합친다.
+        changes = []
+        for draft, skill, position in self._db.execute(f"""
+            SELECT e.draft_id, e.skill, MAX(r.rowid)
+            FROM ({INDEPENDENT_DRAFTS}) i JOIN events e ON i.seq=e.seq
+            JOIN requests r ON r.draft_id=e.draft_id AND r.revision=e.revision
+            WHERE r.state='done' AND r.status='pass' GROUP BY e.draft_id, e.skill
+        """):
+            resolved.add(draft)
+            if skill in PROFILE_SKILLS:
+                changes.append((position, skill, "independent"))
+        for draft, skill, position in self._db.execute(MISSED_DRAFTS):
+            if draft not in resolved and skill in PROFILE_SKILLS:
+                changes.append((position, skill, "missed"))
+        if not changes and not decisions:
+            return {}
+        try:
+            from engine.ghost_ai.personalization import record
+        except ModuleNotFoundError:
+            # A standalone mock deployment can run without the engine package.
+            return {}
+
+        profile = {}
+        for _, skill, kind in sorted(changes):
+            profile = record(profile, skill, kind)
+        for skill, kind in decisions.values():
+            profile = record(profile, skill, kind)
+        return profile
 
     def stats(self) -> Stats:
         self._db.execute("BEGIN")  # 한 시점의 값만 읽는다
@@ -216,6 +307,7 @@ class Store:
             db.execute("DELETE FROM requests")
             db.execute("DELETE FROM events")
             db.execute("DELETE FROM sqlite_sequence")
+            self._profile_cache = None
         self._deleted_requests.add(requests)
         self._deleted_events.add(events)
         self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)")

@@ -1,9 +1,18 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { GhostBridge, Snapshot } from "./contract";
+import type { Approval } from "./remote";
+
+// The public v1 command has no authority to manufacture a click. Capture a
+// single click on the visible preview in the isolated world, then consume it.
+let approval: Approval | undefined;
 
 const bridge: GhostBridge = {
   getState: () => ipcRenderer.invoke("state"),
-  command: cmd => ipcRenderer.invoke("command", cmd),
+  command: cmd => {
+    const current = approval;
+    approval = undefined;
+    return ipcRenderer.invoke("command", cmd, current);
+  },
   subscribe(listener) {
     const handler = (_: unknown, snapshot: Snapshot) => listener(snapshot);
     ipcRenderer.on("snapshot", handler);
@@ -14,16 +23,36 @@ contextBridge.exposeInMainWorld("ghost", bridge);
 
 // Keep the v1 API intact. Only the trusted pet document gets window controls.
 if (location.pathname.endsWith("/pet.html")) {
+  document.addEventListener("click", event => {
+    approval = undefined;
+    const button = event.target;
+    if (!event.isTrusted || !document.hasFocus() || !(button instanceof HTMLButtonElement) ||
+        button.id !== "remoteConfirm" || button.disabled || !button.getClientRects().length) return;
+    const preview = document.getElementById("remotePreview");
+    if (!preview?.getClientRects().length) return;
+    const { mode, target, seq, level } = preview.dataset;
+    if ((mode !== "ask" && mode !== "review") || (target !== "openai" && target !== "configured")) return;
+    const field = document.getElementById(mode === "ask" ? "ghost-question" : "ghost-editor");
+    if (!(field instanceof HTMLTextAreaElement) || field.value !== preview.textContent) return;
+    approval = { mode, target, text: field.value, seq: Number(seq), level: Number(level) };
+    setTimeout(() => { approval = undefined; }, 0);
+  }, true);
   contextBridge.exposeInMainWorld("ghostPet", {
     send(action: string, value?: unknown) { ipcRenderer.send("pet", action, value); },
     listen(listener: (event: string, value: unknown) => void) {
       const anchor = (_: unknown, p: unknown) => listener("anchor", p);
       const action = (_: unknown, name: unknown) => listener("action", name);
+      const remote = (_: unknown, target: unknown) => listener("remote", target);
+      const profile = (_: unknown, counts: unknown) => listener("profile", counts);
       ipcRenderer.on("pet:anchor", anchor);
       ipcRenderer.on("pet:action", action);
+      ipcRenderer.on("pet:remote", remote);
+      ipcRenderer.on("pet:profile", profile);
       return () => {
         ipcRenderer.removeListener("pet:anchor", anchor);
         ipcRenderer.removeListener("pet:action", action);
+        ipcRenderer.removeListener("pet:remote", remote);
+        ipcRenderer.removeListener("pet:profile", profile);
       };
     },
   });

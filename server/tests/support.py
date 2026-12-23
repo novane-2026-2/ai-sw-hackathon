@@ -7,10 +7,7 @@ import threading
 import unittest
 from pathlib import Path
 
-import uvicorn
-
 from server.ghost_api.config import Config
-from server.ghost_api.main import create_app
 from server.ghost_api.models import Analysis, AnalyzeRequest, GhostEvent
 
 TOKEN = "ab" * 32
@@ -57,6 +54,10 @@ class ServerCase(TempDirCase):
     """실제 uvicorn 서버를 빈 포트에 띄워 HTTP로 검증한다."""
 
     def serve(self, engine, *, timeout: float = 8.0, kind: str = "real") -> None:
+        # Database, contract and experiment tests can run without the HTTP stack.
+        import uvicorn
+        from server.ghost_api.main import create_app
+
         config = Config(TOKEN, 0, kind, self.folder if kind == "real" else None, timeout)
         self.app = create_app(config, engine)
         server = uvicorn.Server(

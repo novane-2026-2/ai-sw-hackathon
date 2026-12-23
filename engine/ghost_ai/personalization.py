@@ -1,7 +1,7 @@
 """Optional caller-owned feedback counts. No identity, drafts, persistence or hidden state."""
 from functools import lru_cache
 
-from . import skill_edits
+from . import retrieval, skill_edits
 from .engine import analyze
 from .protocol import SKILLS
 
@@ -47,7 +47,7 @@ def feedback_keys(analysis):
         return ()
     if (skill == "skills" and analysis["status"] == "suggest"
             and analysis["usage"]["engine"] == "local"
-            and analysis["usage"]["model"] == skill_edits.VERSION):
+            and analysis["usage"]["model"] in (skill_edits.VERSION, retrieval.VERSION)):
         lines = analysis["rewrite"].rstrip().split("\n")[1:]
         mapping = _topics()[0]
         if lines and all(line in mapping for line in lines):
@@ -110,10 +110,17 @@ def _protected(result):
     return result["status"] == "tip" and result["skill"] in {"context", "constraints", "goal"}
 
 
+def _history_keys(stats, result):
+    """v1 clients may only retain aggregate 'skills' events. Prefer exact topics."""
+    return tuple("skills" if (key.startswith("skills/") and key not in stats["skills"]
+                              and "skills" in stats["skills"]) else key
+                 for key in feedback_keys(result))
+
+
 def _policy(stats, result, mode, level):
     if mode not in ("auto", "review", "ask") or type(level) is not int or not 1 <= level <= 5:
         raise ValueError("Invalid coaching mode or level")
-    keys = feedback_keys(result)
+    keys = _history_keys(stats, result)
     rows = [stats["skills"].get(key, {}) for key in keys]
     # A new task in a combined preview must not inherit another task's mastery.
     least_practiced = min((r.get("level", 1) for r in rows), default=1)
@@ -144,7 +151,7 @@ async def analyze_personalized(request, profile):
     if result["status"] == "pass" or _protected(result):
         return result
     skill = result["skill"]
-    keys = feedback_keys(result)
+    keys = _history_keys(stats, result)
     if request["mode"] == "ask" or result["status"] == "tip":
         return result
     if any(k in stats["weaknesses"] for k in keys):

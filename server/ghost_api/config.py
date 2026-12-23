@@ -20,6 +20,7 @@ class Config:
     engine: Literal["real", "mock"]
     data_dir: Path | None  # None이면 실행할 때 임시 폴더를 만들고 종료할 때 지운다
     engine_timeout: float = 8.0
+    enable_remote: bool = False
 
 
 def default_data_dir(env: Mapping[str, str], platform: str = sys.platform) -> Path:
@@ -49,4 +50,5 @@ def load_config(env: Mapping[str, str] = os.environ) -> Config:
     if engine == "real":
         override = env.get("GHOST_DATA_DIR")
         data_dir = Path(override) if override else default_data_dir(env)
-    return Config(token=token, port=int(raw_port), engine=engine, data_dir=data_dir)
+    return Config(token=token, port=int(raw_port), engine=engine, data_dir=data_dir,
+                  enable_remote=engine == "real" and env.get("GHOST_ENABLE_REMOTE") == "1")

@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 import logging
 import shutil
 import sqlite3
@@ -12,6 +13,7 @@ from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 
@@ -29,6 +31,30 @@ CACHE_ENTRIES = 256
 REUSED = "이미 사용한 requestId입니다. 새 requestId로 다시 요청해 주세요."
 
 
+def _remote_target(config: Config) -> str | None:
+    """Return only a public label. Never pass the provider URL, model or key to the UI."""
+    if not config.enable_remote or config.engine != "real":
+        return None
+    try:
+        from engine.ghost_ai.provider import configuration
+
+        settings = configuration()
+        if not settings:
+            return None
+        base = settings[0]
+        url = urlsplit(base)
+        if (not url.hostname or url.username is not None or url.password is not None
+                or url.query or url.fragment or "\\" in base or url.port == 0):
+            return None
+        if url.scheme == "https":
+            return "openai" if url.hostname == "api.openai.com" else "configured"
+        if url.scheme == "http" and url.hostname in {"localhost", "127.0.0.1", "::1"}:
+            return "configured"
+    except (ImportError, ValueError):
+        pass
+    return None
+
+
 class _Entry:
     def __init__(self, fingerprint: bytes, remote: bool):
         self.fingerprint = fingerprint
@@ -43,6 +69,7 @@ class _Entry:
 class Service:
     def __init__(self, config: Config, engine: Analyze | None = None):
         self.config = config
+        self.remote_target = _remote_target(config)
         self._temp_dir: Path | None = None
         data_dir = config.data_dir
         if data_dir is None:
@@ -54,7 +81,9 @@ class Service:
             self._remove_temp_dir()
             raise
         self._db = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ghost-db")
-        self._engine = EngineRunner(engine or load_engine(config.engine), config.engine_timeout)
+        self._personalized = engine is None and config.engine == "real"
+        analyze = engine or load_engine(config.engine, personalized=self._personalized)
+        self._engine = EngineRunner(analyze, config.engine_timeout)
         self._entries: OrderedDict[str, _Entry] = OrderedDict()
 
     # --- 공개 동작 ---
@@ -88,6 +117,17 @@ class Service:
 
     async def stats(self) -> Stats:
         return await self._in_db(self._store.stats)
+
+    async def stats_with_profile(self) -> tuple[Stats, str]:
+        # 한 번의 DB 작업에서 두 값을 읽어 기록 삭제와 엇갈리지 않도록 한다.
+        def snapshot():
+            stats = self._store.stats()
+            rows = self._store.profile() if self._engine.available else {}
+            fields = ("progress", "recentMisses", "accepted", "dismissed")
+            compact = {skill: [row[key] for key in fields] for skill, row in rows.items()}
+            return stats, json.dumps(compact, separators=(",", ":"), sort_keys=True, ensure_ascii=True)
+
+        return await self._in_db(snapshot)
 
     async def clear(self) -> None:
         # 삭제 전에 끝난 결과는 캐시에서 비우고, 처리 중인 결과는 끝나도 남기지 않는다.
@@ -165,7 +205,16 @@ class Service:
             self._abandon(request.requestId, "cancelled")
             raise
         try:
-            analysis = self._check(request, await self._engine.run(request.model_dump()))
+            # Fingerprinting and retry rules above deliberately use the original consent.
+            # A missing capability or an ineligible source can only fall back to local.
+            effective = request
+            if request.remoteAllowed and not (
+                self.remote_target and request.mode in ("review", "ask")
+                and request.source != "ocr" and not request.context and request.choiceId is None
+            ):
+                effective = request.model_copy(update={"remoteAllowed": False})
+            profile = await self._in_db(self._store.profile) if self._personalized else None
+            analysis = self._check(effective, await self._engine.run(effective.model_dump(), profile))
         except asyncio.CancelledError:
             self._abandon(request.requestId, "cancelled")
             raise
@@ -176,6 +225,8 @@ class Service:
             await self._in_db(self._store.finish, analysis, round((time.monotonic() - started) * 1000))
         except ApiError:
             pass  # 결과는 유효하다. 집계 실패는 _in_db가 기록했다.
+        if analysis.usage.engine == "remote":
+            analysis = analysis.model_copy(update={"usage": analysis.usage.model_copy(update={"model": "remote"})})
         return analysis
 
     def _abandon(self, request_id: str, state: str) -> None:

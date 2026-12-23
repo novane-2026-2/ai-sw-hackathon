@@ -7,6 +7,7 @@ import os
 from urllib.parse import urlsplit
 
 from .protocol import SKILLS
+from . import intent, retrieval
 
 
 OPENAI_BASE = "https://api.openai.com/v1"
@@ -143,9 +144,28 @@ def completion_body(base, model, messages, limit):
     return body
 
 
+def guidance(payload):
+    """Ground a single review in vetted, offline lessons. No examples or history."""
+    if payload["mode"] != "review":
+        return _SYSTEM
+    text = payload["text"]
+    frame = intent.extract(text)
+    prompt = _SYSTEM + "\n사용자가 이미 밝힌 목적과 제약을 다시 묻지 마라. 예상되는 다음 수정 요청 하나를 예방해라."
+    if frame.known:
+        prompt += "\n이미 명시한 요소: " + ", ".join(sorted(frame.known))
+    if frame.domain in {"mail","meal"}:
+        return prompt
+    hits = [h for h in retrieval.hints(text) if h.score >= .47]
+    if hits:
+        # The only interpolated prose is from the checked-in Korean lesson set.
+        prompt += "\n참고용 편집 예시. 현재 목적에 맞는 경우만 응용하고 그대로 복사하지 마라.\n"
+        prompt += "\n".join(h.addition for h in hits[:2] if h.score >= hits[0].score - .085)
+    return prompt
+
+
 def _post(base: str, model: str, key: str, payload: dict) -> Result | None:
     messages = [
-        {"role": "system", "content": _SYSTEM},
+        {"role": "system", "content": guidance(payload)},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
     body = completion_body(base, model, messages, 360)

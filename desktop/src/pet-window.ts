@@ -98,6 +98,8 @@ export function attachPet(win: BrowserWindow, session: Session, root: string,
     switch (action) {
       case "ready":
         send("anchor", anchor);
+        send("remote", session.remoteTarget ?? null);
+        send("profile", session.profile);
         return;
       case "hit": {
         const next = regions(value, win.getContentBounds());

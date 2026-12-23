@@ -131,7 +131,10 @@ def create_app(config: Config | None = None, engine: Analyze | None = None) -> F
     @app.get("/v1/health")
     async def health() -> Response:
         app.state.service.health()
-        return reply(Health(ok=True, version=VERSION))
+        result = reply(Health(ok=True, version=VERSION))
+        if app.state.service.remote_target:
+            result.headers["X-Ghost-Remote"] = app.state.service.remote_target
+        return result
 
     @app.post("/v1/analyze")
     async def analyze(request: Request) -> Response:
@@ -150,7 +153,10 @@ def create_app(config: Config | None = None, engine: Analyze | None = None) -> F
 
     @app.get("/v1/stats")
     async def stats() -> Response:
-        return reply(await app.state.service.stats())
+        counters, profile = await app.state.service.stats_with_profile()
+        response = reply(counters)
+        response.headers["X-Ghost-Profile"] = profile
+        return response
 
     @app.delete("/v1/history")
     async def clear_history() -> Response:

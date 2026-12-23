@@ -13,9 +13,10 @@ from server.ghost_api.errors import ApiError, unavailable
 
 log = logging.getLogger("ghost_api")
 Analyze = Callable[[dict], Awaitable[dict]]
+Engine = Callable[..., Awaitable[dict]]
 
 
-def load_engine(kind: str) -> Analyze | None:
+def load_engine(kind: str, *, personalized: bool = False) -> Engine | None:
     """불러오지 못하면 None. 테스트 대역으로 몰래 바꾸지 않는다."""
     if kind == "mock":
         from server.ghost_api.mock_engine import analyze as mock_analyze
@@ -23,6 +24,8 @@ def load_engine(kind: str) -> Analyze | None:
         return mock_analyze
     try:
         from engine.ghost_ai.engine import analyze
+        if personalized:
+            from engine.ghost_ai.personalization import analyze_personalized as analyze
     except Exception as error:
         missing = f" ({error.name})" if isinstance(error, ModuleNotFoundError) else ""
         log.error("engine import failed: %s%s", type(error).__name__, missing)
@@ -34,7 +37,7 @@ def load_engine(kind: str) -> Analyze | None:
 
 
 class EngineRunner:
-    def __init__(self, analyze: Analyze | None, timeout: float):
+    def __init__(self, analyze: Engine | None, timeout: float):
         self._analyze = analyze
         self._timeout = timeout
         self._loop = asyncio.new_event_loop()
@@ -49,10 +52,12 @@ class EngineRunner:
         if self._analyze is None:
             raise unavailable("AI 엔진을 불러오지 못했습니다. 설치 상태를 확인해 주세요.")
 
-    async def run(self, request: dict) -> dict:
+    async def run(self, request: dict, profile: dict | None = None) -> dict:
         self.require()
 
         async def call():
+            if profile is not None:
+                return await self._analyze(request, profile)
             return await self._analyze(request)
 
         future = asyncio.wrap_future(asyncio.run_coroutine_threadsafe(call(), self._loop))

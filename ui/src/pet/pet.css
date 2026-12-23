@@ -65,6 +65,11 @@ textarea:focus { border-color:#9575ea; box-shadow:0 0 0 2px #f0eaff; }
 #reply { border-top:1px dashed #dcd6eb; margin-top:12px; padding-top:12px; }
 #reply strong { display:block; font-size:15px; margin-bottom:9px; }
 #reply p { overflow-wrap:anywhere; margin:8px 0 4px; font-size:13px; color:#564e72; user-select:text; }
+#reply p, #remotePreview { white-space:pre-wrap; }
+#remotePreview { max-height:140px; overflow:auto; overflow-wrap:anywhere; padding:10px 12px; user-select:text;
+  border:1px solid var(--line); border-radius:12px; background:#f7f6fc; scrollbar-width:thin; }
+#remotePage .note { margin:9px 0; }
+#reply .source { color:var(--purple); font-weight:700; margin:0 0 8px; font-size:12px; }
 #reply .suggestion { background:#f4f1ff; border-radius:12px; padding:11px 12px; margin-bottom:10px;
   font-size:14px; color:var(--ink); white-space:pre-wrap; max-height:116px; overflow:auto; scrollbar-width:thin; }
 #reply .choice { border:1px solid #dcd4fa; background:#f8f6ff; color:#5635b6; padding:7px 10px; }
@@ -93,6 +98,12 @@ h1 { font-size:17px; font-weight:800; letter-spacing:-.5px; margin:3px 0 10px; }
 .steps { display:flex; gap:4px; max-width:195px; margin:auto; }
 .steps i { height:7px; flex:1; border-radius:2px; background:#dcd5ed; }
 .steps i.done { background:var(--purple); }
+#practice { margin:12px 0; padding:11px 12px; background:#f7f6fc; border-radius:12px; font-size:12px; }
+#practice strong { display:block; font-size:13px; margin-bottom:5px; }
+#practice div { display:flex; align-items:center; gap:8px; padding:2px 0; }
+#practice b { color:var(--purple); }
+#practice span { margin-left:auto; color:#785437; font-size:11px; }
+#practice p { margin:7px 0 0; word-break:keep-all; color:#54448f; }
 .diploma .steps i.done { background:#e2aa32; }
 dl { display:flex; justify-content:space-evenly; margin:17px 0 8px; }
 dl div { flex:1; text-align:center; border-right:1px solid var(--line); }

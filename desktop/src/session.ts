@@ -1,10 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Analysis, AnalyzeRequest, Command, Draft, Failure, GhostEvent, Receipt, Snapshot, Stats } from "./contract";
+import type { Approval, RemoteTarget } from "./remote";
+import type { Profile } from "./profile";
 
 export interface Api {
+  readonly remoteTarget?: RemoteTarget;
   analyze(request: AnalyzeRequest, signal: AbortSignal): Promise<Analysis>;
   record(event: GhostEvent): Promise<void>;
-  stats(): Promise<Stats>;
+  stats(withProfile?: (profile: Profile) => void): Promise<Stats>;
   clear(): Promise<void>;
 }
 export interface Editor {
@@ -40,6 +43,7 @@ export class Session {
   private original?: string;
   private editorDraft: Draft | null = null;
   private statsVersion = 0;
+  private currentProfile: Profile = {};
   private editing = false;
   private clearing = false;
   private writes = new Set<Promise<void>>();
@@ -48,12 +52,24 @@ export class Session {
 
   constructor(private api: Api, private editor: Editor, private publish: (s: Snapshot) => void) {}
 
+  get remoteTarget() {
+    return this.state.connection === "online" ? this.api.remoteTarget : undefined;
+  }
+
+  get profile() {
+    return this.currentProfile;
+  }
+
   private get canAuto() {
     const { settings, stats } = this.state;
     return !this.clearing && !settings.paused && settings.autoLocal && stats.level < 5;
   }
 
   update(change: Partial<Snapshot>) {
+    if (change.connection === "offline") {
+      this.currentProfile = {};
+      this.statsVersion++;
+    }
     this.state = { ...this.state, ...change, seq: this.state.seq + 1 };
     if (!this.canAuto) {
       clearTimeout(this.timer);
@@ -108,8 +124,10 @@ export class Session {
     if (this.clearing) return;
     const version = ++this.statsVersion;
     try {
-      const stats = await this.api.stats();
+      let profile: Profile = {};
+      const stats = await this.api.stats(data => { profile = data; });
       if (version === this.statsVersion) {
+        this.currentProfile = profile;
         const mascot = stats.level > this.state.stats.level ? "fade" : this.state.mascot;
         this.update({ stats, mascot });
       }
@@ -138,6 +156,7 @@ export class Session {
       // A delayed write must finish before deletion, never after it.
       await Promise.allSettled([...this.writes]);
       await this.api.clear();
+      this.currentProfile = {};
       this.coached = undefined;
       this.creditClosed = false;
       this.update({ stats: emptyStats(), mascot: "idle" });
@@ -166,7 +185,7 @@ export class Session {
     }
   }
 
-  private async review(mode: AnalyzeRequest["mode"], choiceId: string | null) {
+  private async review(mode: AnalyzeRequest["mode"], choiceId: string | null, remote = false) {
     const draft = this.state.draft;
     if (!draft || this.clearing || this.state.settings.paused || (mode === "auto" && !this.canAuto)) return;
     this.invalidate();
@@ -175,14 +194,16 @@ export class Session {
     const request: AnalyzeRequest = {
       draftId: draft.draftId, revision: draft.revision, platform: draft.platform,
       source: draft.source, text: draft.text, requestId: randomUUID(), mode, choiceId,
-      context: "", level: this.state.stats.level, remoteAllowed: false,
+      context: "", level: this.state.stats.level, remoteAllowed: remote && mode !== "auto" && choiceId === null,
     };
     this.update({ busy: true, mascot: "reading" });
     try {
       const result = await this.api.analyze(request, controller.signal);
       if (controller.signal.aborted || this.state.draft !== draft) return;
       if (result.requestId !== request.requestId || result.draftId !== draft.draftId ||
-          result.revision !== draft.revision || result.usage.engine !== "local") throw new Error();
+          result.revision !== draft.revision ||
+          (result.usage.engine !== "local" && !(request.remoteAllowed && result.usage.engine === "remote")))
+        throw new Error();
       this.request = undefined;
       const passed = result.status === "pass";
       const independent = this.earnedSkill(draft, result, choiceId);
@@ -194,12 +215,22 @@ export class Session {
     }
   }
 
-  async command(cmd: Command): Promise<Receipt> {
+  async command(cmd: Command, approval?: Approval): Promise<Receipt> {
     const { draft, analysis, settings, undoId } = this.state;
     if (this.editing || this.clearing) return stale;
     if ((cmd.type === "apply" || cmd.type === "undo") && this.state.panel !== "overlay") return stale;
     if ("draftId" in cmd && (!draft || cmd.draftId !== draft.draftId || cmd.revision !== draft.revision)) return stale;
-    if ("remote" in cmd && cmd.remote) return failure("PERMISSION_DENIED", "로컬 분석만 지원해요.");
+    if ("remote" in cmd && cmd.remote) {
+      // Approval is bound to the exact preview and expires at the next snapshot.
+      if (!this.remoteTarget || this.state.panel !== "overlay" || this.state.busy ||
+          !approval || approval.seq !== this.state.seq || approval.target !== this.remoteTarget ||
+          approval.mode !== cmd.type || approval.level !== this.state.stats.level ||
+          (cmd.type === "ask" ? approval.text !== cmd.text :
+            cmd.choiceId !== null || !draft?.canApply || draft !== this.editorDraft ||
+            draft.source !== "accessibility" || approval.text !== draft.text)) {
+        return failure("PERMISSION_DENIED", "현재 글의 외부 검토를 다시 확인해 주세요.");
+      }
+    }
     switch (cmd.type) {
       case "panel":
         this.update({ panel: cmd.panel });
@@ -223,14 +254,14 @@ export class Session {
     if (cmd.type === "ask" || cmd.type === "manual") {
       this.update({ draft: { text: cmd.text, source: "manual", platform: "other",
         draftId: randomUUID(), revision: 1, canApply: false }, analysis: null, undoId: null });
-      void this.review(cmd.type === "ask" ? "ask" : "review", null);
+      void this.review(cmd.type === "ask" ? "ask" : "review", null, cmd.type === "ask" && cmd.remote);
       return ok;
     }
     if (!draft) return stale;
     if (cmd.type === "review") {
       if (cmd.choiceId !== null && (analysis?.status !== "clarify" ||
           !analysis.choices.some(choice => choice.id === cmd.choiceId))) return stale;
-      void this.review("review", cmd.choiceId);
+      void this.review("review", cmd.choiceId, cmd.remote);
       return ok;
     }
     const skill = analysis?.skill ?? "none";

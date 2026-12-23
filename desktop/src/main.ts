@@ -7,6 +7,8 @@ import { pathToFileURL } from "node:url";
 import { Service, validCommand } from "./service";
 import { Session, failure } from "./session";
 import { attachPet } from "./pet-window";
+import { isolateProvider, type Approval } from "./remote";
+import type { Profile } from "./profile";
 
 const root = app.isPackaged ? process.resourcesPath : resolve(__dirname, "../../../..");
 const testing = process.env.GHOST_SMOKE === "1" || process.argv.includes("--ghost-test");
@@ -21,11 +23,7 @@ const entry = pet ? "pet.html" : "index.html";
 const url = (!app.isPackaged && process.env.GHOST_DEV === "1"
   ? "http://127.0.0.1:5173/" + entry : pathToFileURL(join(root, "ui/dist", entry)).href)
   + (pet ? "" : "#workspace");
-delete process.env.OPENAI_API_KEY;
-delete process.env.GHOST_API_TOKEN;
-for (const key of Object.keys(process.env)) {
-  if (key.startsWith("GHOST_LLM_") || key.startsWith("GHOST_EXPERIMENT_")) delete process.env[key];
-}
+const provider = isolateProvider(process.env, pet);
 if (pet && !app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(async () => {
   const win = new BrowserWindow({
@@ -66,8 +64,10 @@ else app.whenReady().then(async () => {
     if (testing) console.log("service online", online);
     if (!online) session.invalidate();
     session.update({ connection: online ? "online" : "offline" });
+    if (pet && !web.isDestroyed()) web.send("pet:remote", session.remoteTarget ?? null);
     if (online) void session.refresh();
-  }, app.isPackaged);
+  }, app.isPackaged, provider);
+  let sentProfile: Profile | undefined;
   const session = new Session(service, {
     copy: text => clipboard.writeText(text),
     replace: (before, after) => new Promise<boolean>(resolveEdit => {
@@ -85,12 +85,19 @@ else app.whenReady().then(async () => {
       ipcMain.on("replaced", received);
       web.send("replace", id, before, after);
     }),
-  }, snapshot => { if (!web.isDestroyed()) web.send("snapshot", snapshot); });
+  }, snapshot => {
+    if (web.isDestroyed()) return;
+    if (pet && sentProfile !== session.profile) {
+      sentProfile = session.profile;
+      web.send("pet:profile", sentProfile);
+    }
+    web.send("snapshot", snapshot);
+  });
 
   ipcMain.handle("state", event => trusted(event) ? session.state : null);
-  ipcMain.handle("command", (event, cmd) => {
+  ipcMain.handle("command", (event, cmd, approval?: Approval) => {
     if (!trusted(event) || !validCommand(cmd)) return failure("BAD_REQUEST", "잘못된 명령이에요.");
-    return session.command(cmd);
+    return session.command(cmd, pet && win.isFocused() && win.isVisible() ? approval : undefined);
   });
   ipcMain.on("edit", (event, text, composing) => {
     if (trusted(event) && typeof text === "string") session.edit(text, composing === true);

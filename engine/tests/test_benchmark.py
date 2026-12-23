@@ -29,6 +29,24 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
         for snippet in (DRAFT, "synthetic-complete", "synthetic-partial"):
             self.assertNotIn(snippet, encoded)
 
+    def test_balanced_sampling_even_for_small_runs(self):
+        cases = b.select_cases(50)
+        self.assertEqual(set(cases), set(b.load_cases()))
+        self.assertEqual(cases[0].id, "code01")
+        for n in range(0, 50, 5):
+            self.assertEqual({b._domain(case.id) for case in cases[n:n + 5]},
+                             {"ppt", "mail", "report", "research", "code"})
+        for invalid in (True, 0, -1, 51, "5"):
+            with self.assertRaises(ValueError):
+                b.select_cases(invalid)
+
+    async def test_approved_benchmark_edits_are_stable(self):
+        from engine.ghost_ai.engine import analyze
+        for case in b.select_cases(50):
+            draft, status = await b.preview(case)
+            if status == "suggest":
+                self.assertEqual((await analyze(b.sample(draft, "auto")))["status"], "pass", case.id)
+
     async def test_offline_reports_no_measured_savings(self):
         cases = b.load_cases()
         self.assertEqual(len(cases), 50)
@@ -42,6 +60,14 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["mode"], "offline")
         self.assertEqual(report["cases"], 50)
         self.assertEqual(report["comparable"], 0)
+        self.assertEqual(len(report["byDomain"]), 5)
+        for group in report["byDomain"].values():
+            self.assertEqual(group["cases"], 10)
+            self.assertIsNone(group["savedTokens"])
+            self.assertNotIn("results", group)
+            self.assertNotIn("baseline", group)
+        self.assertIsNone(b._arm([])["firstPassPercent"])
+        self.assertEqual(b._timing([50] + list(range(19))), {"mean": 11.05, "p95": 18})
         self.assertIsNone(report["savedTokens"])
         encoded = json.dumps(report, ensure_ascii=False)
         for case in cases:
@@ -73,6 +99,12 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
 
         report = await b.run([self.case], generate)
         self.assertEqual(len(calls), 3)
+        self.assertEqual(report["followupsAvoided"], 1)
+        self.assertEqual(report["baseline"]["firstPassPercent"], 0)
+        self.assertEqual(report["baseline"]["generationCalls"], 2)
+        self.assertEqual(report["baseline"]["allTokens"], 72)
+        self.assertEqual(report["ghost"]["firstPassPercent"], 100)
+        self.assertEqual(report["byDomain"]["unit"]["savedTokens"], 46)
         retry, = [c for c in calls if any(m["role"] == "assistant" for m in c)]
         self.assertEqual([m["role"] for m in retry[-3:]], ["user", "assistant", "user"])
         self.assertEqual(retry[-3]["content"], DRAFT)
@@ -139,6 +171,8 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(report["coachApiCalls"], 1)
             self.assertEqual(report["savedTokens"], -27 if counts else None)
             self.assertEqual(report["pairedGhostTokens"], 52 if counts else None)
+            self.assertEqual(report["coachTokens"], 27 if counts else None)
+            self.assertEqual(report["ghost"]["allTokens"], 52 if counts else None)
             self.assertEqual(report["controlPairs"], 0)
 
         with self.assertRaises(ValueError):

@@ -37,7 +37,7 @@ def _write(target, report):
 async def run_verification(target: Path, *, limit=50, remote_coach=False):
     if type(limit) is not int or not 1 <= limit <= 50:
         raise ValueError("Expected 1 to 50 cases")
-    cases = benchmark.load_cases()[:limit]
+    cases = benchmark.select_cases(limit)
     rows = []
     report = {"state": "running", "check": None, "completed": 0, "requested": limit,
               "remoteCoach": remote_coach, "error": None, "summary": None}

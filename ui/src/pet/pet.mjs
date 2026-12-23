@@ -1,4 +1,4 @@
-import { levelOf, opacity, position, stages, visibleAdvice } from "./policy.mjs";
+import { levelOf, opacity, position, practicePlan, remotePreview, samePreview, stages, visibleAdvice } from "./policy.mjs";
 
 const el = id => document.getElementById(id);
 const pet = el("pet"), editor = el("ghost-editor"), question = el("ghost-question");
@@ -21,6 +21,8 @@ let anchor = { x: innerWidth - 126, y: innerHeight - 107 };
 let drag = null, manualQuestion = "", latestRegions = "", confirmErase = false;
 let degreeShown = !!get("graduated"), previewDegree = false;
 let lastResponse = "", pendingGraduation = false;
+let remoteTarget = null, preview = null;
+let profile = {};
 
 function schedule() {
   cancelAnimationFrame(layoutFrame);
@@ -63,7 +65,7 @@ function paintFace() {
   const level = levelOf(snapshot?.stats);
   const resting = !page || page === "hello";
   const result = currentAnswer();
-  const coaching = visibleAdvice(result, level, explicit, snapshot?.settings.showHints);
+  const coaching = visibleAdvice(result, level, explicit, snapshot?.settings.showHints, profile);
   const next = snapshot?.settings.paused ? "sleep"
     : drag?.moved ? "wave"
     : page === "record" && (level === 5 || previewDegree) ? "graduate"
@@ -89,6 +91,7 @@ motion.addEventListener("change", paintFace);
 
 function show(pageName, focus = false, preview = false) {
   previewDegree = preview;
+  if (pageName !== "remote") clearPreview();
   clearTimeout(greetingTimer);
   clearTimeout(eraseTimer);
   confirmErase = false;
@@ -102,6 +105,38 @@ function show(pageName, focus = false, preview = false) {
   el("scroll").scrollTop = 0;
   if (focus && page === "editor" && !snapshot?.settings.paused) (ask ? question : editor).focus();
   if (!page) pet.focus({ preventScroll: true });
+}
+
+function clearPreview() {
+  preview = null;
+  el("remotePreview").textContent = "";
+}
+function currentPreview() {
+  return remotePreview(snapshot, ask, (ask ? question : editor).value, remoteTarget);
+}
+function previewRemote() {
+  if (busy || composing || snapshot?.busy || page !== "editor") return;
+  preview = currentPreview();
+  if (!preview) return;
+  const receiver = preview.target === "openai" ? "OpenAI" : "설정된 모델 제공자";
+  const mode = ask ? "사용법 질문" : "프롬프트 검토";
+  el("remoteScope").textContent = receiver + "에게 아래 글 전체와 " + mode +
+    " 모드, 현재 레벨(" + preview.level + ")만 보낼 수 있어.";
+  const field = el("remotePreview");
+  field.textContent = preview.text;
+  Object.assign(field.dataset, { mode: preview.mode, level: preview.level, target: preview.target });
+  show("remote");
+  field.scrollTop = 0;
+  el("remoteCancel").focus({ preventScroll: true });
+}
+function confirmRemote(event) {
+  if (!event.isTrusted || page !== "remote" || busy || composing || snapshot?.busy ||
+      !samePreview(preview, currentPreview())) return;
+  const { command } = preview;
+  explicit = true;
+  if (ask) manualQuestion = command.text;
+  show("editor");
+  void send(command);
 }
 
 function greet(message, duration = 5200) {
@@ -166,16 +201,36 @@ function action(parent, label, fn, kind = "") {
   button.disabled = busy;
 }
 
+function updateProfile(data) {
+  profile = data || {};
+  const area = el("practice");
+  const rows = practicePlan(profile);
+  area.replaceChildren();
+  area.hidden = rows.length === 0;
+  if (!rows.length) return;
+  add(area, "strong", "역량별 연습");
+  for (const row of rows) {
+    const line = add(area, "div", row.label);
+    add(line, "b", "Lv. " + row.level);
+    if (row.misses >= 2) add(line, "span", "자주 놓침 · " + row.misses + "회");
+  }
+  add(area, "p", "다음 목표 · " + rows[0].goal);
+}
+
 function renderReply(level) {
   const area = el("reply"), d = snapshot?.draft;
   const a = currentAnswer();
   const undo = !ask && snapshot?.undoId;
-  const visible = visibleAdvice(a, level, explicit, snapshot?.settings.showHints);
+  const visible = visibleAdvice(a, level, explicit, snapshot?.settings.showHints, profile);
   const id = [a?.requestId, visible, undo, busy, ask, d?.revision, snapshot?.error?.code, snapshot?.settings.paused].join("|");
   if (lastResponse === id) return;
   lastResponse = id;
   area.replaceChildren();
   area.hidden = false;
+  if (visible && a?.usage?.engine === "remote") add(area, "p", "외부 검토 결과", "source");
+  else if (visible && a?.usage?.basis === "measured")
+    add(area, "p", "로컬 결과 · 외부 사용량 집계됨", "source");
+  else if (visible && remoteTarget) add(area, "p", "로컬 검토 결과", "source");
   if (snapshot?.settings.paused) {
     action(area, "코칭 다시 시작", () => changeSetting("paused", false), "primary wide");
   } else if (snapshot?.error) {
@@ -187,6 +242,7 @@ function renderReply(level) {
     area.hidden = true;
   } else if (a.status === "pass") {
     add(area, "strong", "좋아, 이대로 물어봐도 돼!");
+    if (a.tip) add(area, "p", a.tip);
     add(area, "p", "다음 작업을 시작할 땐 새 초안을 눌러 줘.");
   } else if (a.status === "clarify") {
     add(area, "strong", a.question);
@@ -217,12 +273,22 @@ function render() {
   const level = levelOf(snapshot?.stats);
   const options = snapshot?.settings;
   const connected = snapshot && snapshot.connection !== "offline";
+  if (page === "remote") {
+    if (!samePreview(preview, currentPreview())) {
+      clearPreview();
+      page = "editor";
+    } else {
+      el("remotePreview").dataset.seq = String(snapshot.seq);
+      el("remoteConfirm").disabled = !!(busy || composing || snapshot.busy);
+    }
+  }
   el("speech").hidden = !page;
   el("greeting").hidden = page !== "hello";
   el("panel").hidden = !page || page === "hello";
   el("helloText").textContent = greeting;
   pet.setAttribute("aria-expanded", String(!!page && page !== "hello"));
   el("editorPage").hidden = page !== "editor";
+  el("remotePage").hidden = page !== "remote";
   el("recordPage").hidden = page !== "record";
   el("settingsPage").hidden = page !== "settings";
   el("progress").setAttribute("aria-pressed", String(page === "record"));
@@ -231,6 +297,7 @@ function render() {
   el("status").textContent = snapshot?.connection === "demo" ? "로컬 데모" : !connected ? "로컬 코치 연결 중"
     : options.paused ? "잠시 쉬는 중" : level === 5 ? "요청할 때만 코칭" : "로컬 코치 연결됨";
   el("lamp").className = connected && !options.paused ? "online" : "offline";
+  el("detail").textContent = remoteTarget ? "외부 검토는 매번 동의" : "외부 전송 꺼짐";
   el("reviewMode").setAttribute("aria-pressed", String(!ask));
   el("askMode").setAttribute("aria-pressed", String(ask));
   editor.hidden = ask;
@@ -240,6 +307,8 @@ function render() {
   el("review").disabled = !!(busy || composing || !inSync || snapshot?.busy || !connected || options.paused ||
     !field.value.trim() || [...field.value].length > 16000);
   el("review").textContent = snapshot?.busy ? "읽는 중…" : ask ? "물어보기" : "검토하기";
+  el("remote").hidden = !remoteTarget;
+  el("remote").disabled = el("review").disabled || !currentPreview();
   el("fresh").textContent = ask ? "새 질문" : "새 초안";
   el("fresh").disabled = busy;
   renderReply(level);
@@ -262,6 +331,7 @@ function render() {
   el("reduce").checked = reduced || motion.matches;
   el("reduce").disabled = motion.matches;
   el("preferenceNote").textContent = level === 5 ? "졸업 후에는 검토하기를 누를 때만 도와줄게."
+    : remoteTarget ? "외부 검토를 매번 직접 허용할 때만 이 글을 보낼 수 있어. 자동 검토는 항상 로컬에서 해."
     : "여기 적은 초안만 확인해. 다른 앱의 화면을 읽거나 메시지를 보내지 않아.";
   el("erase").textContent = confirmErase ? "삭제 확정" : "기록 삭제";
   el("erase").classList.toggle("confirm", confirmErase);
@@ -337,6 +407,9 @@ el("reviewMode").onclick = () => switchMode(false);
 el("askMode").onclick = () => switchMode(true);
 el("fresh").onclick = newDraft;
 el("review").onclick = () => review();
+el("remote").onclick = previewRemote;
+el("remoteCancel").onclick = () => show("editor", true);
+el("remoteConfirm").onclick = confirmRemote;
 el("quit").onclick = () => host ? host.send("quit") : show("");
 el("position").onclick = () => {
   if (host) host.send("home");
@@ -380,7 +453,7 @@ for (const field of [editor, question]) {
 document.addEventListener("keydown", event => {
   wake();
   if (event.isComposing || composing) return;
-  if (event.key === "Escape") show("");
+  if (event.key === "Escape") page === "remote" ? show("editor", true) : show("");
   if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && page === "editor") {
     event.preventDefault();
     if (!el("review").disabled) void review();
@@ -441,6 +514,14 @@ window.addEventListener("blur", () => {
 });
 
 host?.listen((event, value) => {
+  if (event === "profile") {
+    updateProfile(value);
+    render();
+  }
+  if (event === "remote") {
+    remoteTarget = value === "openai" || value === "configured" ? value : null;
+    render();
+  }
   if (event === "anchor") { anchor = value; schedule(); }
   if (event === "action") {
     if (value === "open") show("editor", true);

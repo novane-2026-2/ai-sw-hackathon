@@ -4,6 +4,7 @@ import asyncio
 from collections import Counter
 from dataclasses import dataclass
 import json
+from math import ceil
 from pathlib import Path
 import re
 from time import perf_counter
@@ -38,6 +39,20 @@ def load_cases():
             ("ppt", "mail", "code", "report", "research"), 10):
         raise ValueError("Expected ten unique tasks in each of five domains")
     return cases
+
+
+def _domain(case_id):
+    return re.sub(r"\d+$", "", case_id)
+
+
+def select_cases(limit):
+    """Each successive block of five contains each task type exactly once."""
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("Expected 1 to 50 cases")
+    groups = {}
+    for case in load_cases():
+        groups.setdefault(_domain(case.id), []).append(case)
+    return [case for block in zip(*groups.values(), strict=True) for case in block][:limit]
 
 
 async def preview(case, *, coach=None):
@@ -162,7 +177,32 @@ async def run(cases, generate=None, *, coach=None, on_pair=None):
     return summarize(results, paired=generate is not None)
 
 
-def summarize(results, *, paired):
+def _timing(samples):
+    if not samples:
+        return None
+    return {"mean": round(sum(samples) / len(samples), 2),
+            "p95": sorted(samples)[ceil(.95 * len(samples)) - 1]}
+
+
+def _arm(runs):
+    measured = [r for r in runs if r["inputTokens"] is not None]
+    first = sum(r["passed"] and not r["followups"] for r in runs)
+    retries = sum(r["followups"] for r in runs)
+    delays = [r["latencyMs"] for r in runs]
+    return {
+        "passed": sum(r["passed"] for r in runs),
+        "firstPass": first,
+        "firstPassPercent": round(100 * first / len(runs), 2) if runs else None,
+        "followups": retries, "generationCalls": len(runs) + retries,
+        "errors": sum(bool(r["error"]) for r in runs),
+        "measuredRuns": len(measured),
+        "measuredInput": sum(r["inputTokens"] for r in measured) if measured else None,
+        "measuredOutput": sum(r["outputTokens"] for r in measured) if measured else None,
+        "latencyMs": round(sum(delays), 2), "latencyStatsMs": _timing(delays),
+    }
+
+
+def _summary(results, paired):
     """Also used for checkpoints after complete pairs, without any draft or answer."""
     comparable = saved = base_total = ghost_total = controls = control_delta = 0
     for row in results if paired else ():
@@ -189,19 +229,35 @@ def summarize(results, *, paired):
         "pairedGhostTokens": ghost_total if comparable else None,
         "results": results,
     }
+    summary["coachLatencyMs"] = _timing([r["coachMs"] for r in results])
+    summary["inputCharsBefore"] = sum(r["beforeChars"] for r in results)
+    summary["inputCharsAfter"] = sum(r["afterChars"] for r in results)
+    summary["coachTokens"] = (sum(r["coachInput"] + r["coachOutput"] for r in results)
+                              if all(r["coachInput"] is not None for r in results) else None)
     if paired:
         for side in ("baseline", "ghost"):
-            runs = [row[side] for row in results]
-            measured = [r for r in runs if r["inputTokens"] is not None]
-            summary[side] = {
-                "passed": sum(r["passed"] for r in runs),
-                "followups": sum(r["followups"] for r in runs),
-                "errors": sum(bool(r["error"]) for r in runs),
-                "measuredRuns": len(measured),
-                "measuredInput": sum(r["inputTokens"] for r in measured),
-                "measuredOutput": sum(r["outputTokens"] for r in measured),
-                "latencyMs": round(sum(r["latencyMs"] for r in runs), 2),
-            }
+            summary[side] = _arm([row[side] for row in results])
+        summary["followupsAvoided"] = summary["baseline"]["followups"] - summary["ghost"]["followups"]
+        # Show total usage even for unsuccessful arms. Never treat missing usage as zero.
+        measured_all = results and all(summary[s]["measuredRuns"] == len(results)
+                                       for s in ("baseline", "ghost"))
+        for side in ("baseline", "ghost"):
+            data = summary[side]
+            data["allTokens"] = data["measuredInput"] + data["measuredOutput"] if measured_all else None
+    return summary
+
+
+def summarize(results, *, paired):
+    """Stable rollup for full runs and partial checkpoints. No drafts or completions."""
+    summary = _summary(results, paired)
+    groups = {}
+    for row in results:
+        groups.setdefault(_domain(row["id"]), []).append(row)
+    summary["byDomain"] = {}
+    for domain, rows in groups.items():
+        data = _summary(rows, paired)
+        data.pop("results")
+        summary["byDomain"][domain] = data
     return summary
 
 
@@ -241,7 +297,7 @@ async def main():
                     OverflowError, RecursionError, provider.HTTPException):
                 raise SystemExit("Request failed. Stopped to avoid more calls.") from None
 
-    report = await run(load_cases()[:args.limit], generate,
+    report = await run(select_cases(args.limit), generate,
                        coach=provider.complete if args.remote_coach else None)
     if not args.details:
         report.pop("results")

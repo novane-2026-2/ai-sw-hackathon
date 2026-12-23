@@ -1,6 +1,50 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { opacity, position, levelOf, visibleAdvice } from "../src/pet/policy.mjs";
+import { opacity, position, levelOf, practicePlan, remotePreview, samePreview, visibleAdvice } from "../src/pet/policy.mjs";
+
+test("growth prioritizes repeated misses and caps the plan at three topics", () => {
+  const rows = practicePlan({
+    goal:[4,0,1,0], format:[0,3,0,1], preserve:[6,0,0,0], audience:[1,2,0,0], mcp:[8,0,2,0],
+  });
+  assert.deepEqual(rows.map(r => [r.label, r.level, r.misses]),
+    [["결과 형식", 1, 3], ["독자", 1, 2], ["목표", 3, 0]]);
+  assert.ok(rows[0].goal.includes("형식"));
+  assert.deepEqual(practicePlan(null), []);
+});
+
+test("personal coaching limits only automatic feedback for that skill", () => {
+  const profile = { goal:[8,0,0,0], format:[0,0,1,3], preserve:[0,2,0,4] };
+  const show = (skill, status = "suggest", explicit = false, level = 1) =>
+    visibleAdvice({skill, status}, level, explicit, true, profile);
+  assert.equal(show("goal"), false);
+  assert.equal(show("goal", "tip"), true);
+  assert.equal(show("goal", "suggest", true), true);
+  assert.equal(show("audience"), true);
+  assert.equal(show("format"), false);
+  assert.equal(show("format", "clarify"), true);
+  assert.equal(show("preserve", "suggest", false, 4), true);
+  assert.equal(show("preserve", "suggest", false, 5), false);
+  assert.equal(show("preserve", "suggest", true, 5), true);
+  assert.equal(visibleAdvice({skill:"preserve",status:"suggest"},1,false,false,profile), false);
+});
+
+test("external preview binds the exact draft, mode, provider and level", () => {
+  const draft = { text: "첫 줄\n둘째 줄 ", source: "accessibility", canApply: true, draftId: "d", revision: 4 };
+  const snapshot = { draft, connection: "online", settings: { paused: false }, stats: {level: 5} };
+  const preview = remotePreview(snapshot, false, draft.text, "openai");
+  assert.equal(preview.text, draft.text);
+  assert.deepEqual(preview.command, { type: "review", draftId: "d", revision: 4, remote: true, choiceId: null });
+  const ask = remotePreview(snapshot, true, "도움", "configured");
+  assert.deepEqual(ask.command, { type: "ask", text: "도움", remote: true });
+  assert.ok(!samePreview(preview, ask));
+  for (const target of [null, "unknown"]) assert.equal(remotePreview(snapshot, true, "도움", target), null);
+  for (const update of [
+    {connection:"demo"}, {settings:{paused:true}}, {stats:{level:3}},
+    {draft:{...draft, revision:5}}, {draft:{...draft, source:"ocr"}},
+  ]) assert.ok(!samePreview(preview, remotePreview({...snapshot,...update}, false, draft.text, "openai")));
+  assert.equal(remotePreview(snapshot, false, draft.text.trim(), "openai"), null);
+  assert.ok(!samePreview(preview, remotePreview(snapshot, false, draft.text, "configured")));
+});
 
 test("speech stays above the head, with the tail centred on the sprite", () => {
   for (const [width, height] of [[396,640],[360,480],[1280,800]]) {

@@ -1,7 +1,7 @@
-"""Offline Windows companion for PCs without the Electron toolchain.
+"""Local-first Windows companion for PCs without the Electron toolchain.
 
-The local editor owns its own text. No desktop capture, key hooks, web requests,
-external input control, or chat submission. This profile is separate from Electron.
+The editor owns its text. External coaching requires one-time approval per request.
+No desktop capture, key hooks, external input control, or chat submission.
 """
 import asyncio
 import ctypes as ct
@@ -14,9 +14,10 @@ from pathlib import Path
 import sys
 import time
 import tkinter as tk
+from urllib.parse import urlsplit
 from uuid import uuid4
 
-from engine.ghost_ai.engine import analyze
+from engine.ghost_ai import personalization, provider
 from server.ghost_api.level import WINDOW, compute_level
 
 
@@ -27,11 +28,24 @@ KEY, WHITE, INK, MUTED = "#00fa03", "#ffffff", "#221f45", "#666181"
 VIOLET, PALE, MINT, BORDER = "#6844d8", "#f2efff", "#21b392", "#d4c9ff"
 
 
+SKILL_NAMES = {
+    "goal": "목표", "audience": "독자", "format": "출력 형식", "constraints": "조건",
+    "preserve": "원문 보존", "concision": "간결한 표현", "context": "배경 설명",
+    "model": "모델 선택", "mcp": "MCP", "skills": "작업 도구", "search": "자료 조사",
+    "automation": "자동화", "skills/xlsx": "엑셀", "skills/pptx": "슬라이드", "skills/docx": "문서",
+}
+
+
+def skill_name(key):
+    return SKILL_NAMES.get(key, key.removeprefix("skills/"))
+
+
 @dataclass
 class Profile:
     position: tuple[int, int] | None = None
     outcomes: list[bool] = field(default_factory=list)
     celebrated: bool = False
+    skills: dict = field(default_factory=personalization.empty_profile)
 
     @classmethod
     def load(cls, path):
@@ -42,7 +56,12 @@ class Profile:
                                         all(type(n) is int and abs(n) < 1_000_000 for n in pos)):
                 return cls()
             if type(scores) is list and all(type(ok) is bool for ok in scores) and type(seen) is bool:
-                return cls(tuple(pos) if pos else None, scores[-WINDOW:], seen)
+                skills = raw.get("skills", {})
+                try:
+                    personalization.summary(skills)  # Allow only catalog keys and numeric counters.
+                except ValueError:
+                    skills = {}
+                return cls(tuple(pos) if pos else None, scores[-WINDOW:], seen, skills)
         except (OSError, KeyError, TypeError, ValueError, RecursionError):
             pass
         return cls()
@@ -51,9 +70,25 @@ class Profile:
     def level(self):
         return compute_level(self.outcomes)
 
+    def next_goal(self):
+        """Simulate a streak so the rolling window and ratio stay identical to the server."""
+        level = self.level
+        if level < 5:
+            for n in range(1, WINDOW + 1):
+                if compute_level(self.outcomes + [True] * n) > level:
+                    return n
+        return None
+
+    def record(self, keys, event):
+        for key in keys:
+            self.skills = personalization.record(self.skills, key, event)
+
     def save(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
         safe = dict(position=self.position, outcomes=self.outcomes[-WINDOW:], celebrated=self.celebrated)
+        if self.skills:
+            personalization.summary(self.skills)
+            safe["skills"] = self.skills
         temp = path.with_name(uuid4().hex + ".tmp")
         temp.write_text(json.dumps(safe), encoding="utf-8")
         temp.replace(path)
@@ -75,7 +110,12 @@ class Task:
         self.request_id = None
         self.text = ""
         self.answer = None
+        self.external_review = self.manual_review = False
         self.issue = 0
+        self.topics = ()
+        self.preferences = {}
+        self.missed = set()
+        self.undo_topics = ()
         # In-memory only, scoped to this draft. Never write the text or hashes to disk.
         self.excluded = set()
         self.counted = False
@@ -83,6 +123,7 @@ class Task:
 
     def change(self, text):
         self.request_id = self.answer = self.undo = None
+        self.undo_topics = ()
         self.revision += 1
         self.text = text
 
@@ -92,13 +133,24 @@ class Task:
                     text=self.text, platform="other", source="accessibility", context="",
                     mode=mode, choiceId=choice, level=level, remoteAllowed=False)
 
-    def receive(self, request, result):
+    def receive(self, request, result, profile=None, *, visible=True):
         if (request["requestId"] != self.request_id or result["requestId"] != self.request_id
                 or result["draftId"] != self.id or result["revision"] != self.revision):
             return False
         self.request_id = None
-        self.answer = result
-        if request["mode"] != "ask" and result["status"] in ("clarify", "suggest"):
+        self.answer = result if visible else None
+        self.external_review = request["remoteAllowed"]
+        self.manual_review = request["mode"] == "review"
+        if visible and request["mode"] != "ask" and result["status"] in ("clarify", "suggest"):
+            topics = personalization.feedback_keys(result)
+            if (profile is not None and not self.counted and request["mode"] == "review"
+                    and request["choiceId"] is None and self.independently_revised()):
+                # A deliberate revision still missed the same point. Typing, dismissing,
+                # undoing and simply clicking review again are never evidence of a miss.
+                missed = set(self.topics).intersection(topics) - self.missed
+                profile.record(missed, "missed")
+                self.missed.update(missed)
+            self.topics = topics
             self.issue = self.revision
             self.excluded.add(hash("".join(self.text.split())))
             if result.get("rewrite"):
@@ -109,14 +161,35 @@ class Task:
         normalized = "".join(self.text.split())
         return bool(0 < self.issue < self.revision and normalized and hash(normalized) not in self.excluded)
 
+    def preference(self, profile, topics, event):
+        """Keep one current decision per topic per task. Undo replaces the acceptance."""
+        changed = False
+        for topic in topics:
+            previous = self.preferences.get(topic)
+            if previous == event:
+                continue
+            profile.record((topic,), event)
+            if previous:
+                profile.skills[topic][previous] -= 1
+            self.preferences[topic] = event
+            changed = True
+        return changed
+
     def finish(self, profile, independent):
-        if self.counted or not self.answer:
+        if not self.answer:
             return None
-        if independent and not (self.answer["status"] == "pass" and self.independently_revised()):
+        if independent:
+            if not (self.manual_review and self.answer["status"] == "pass" and self.independently_revised()):
+                return None
+        elif self.answer["status"] == "suggest":
+            self.preference(profile, self.topics, "accepted")
+        else:
             return None
-        if not independent and self.answer["status"] != "suggest":
+        if self.counted:
             return None
         self.counted = True
+        if independent:
+            profile.record(self.topics, "independent")
         return profile.add(independent)
 
 
@@ -161,8 +234,35 @@ def auto_hint(level, answer):
     return level == 1 or status in ("tip", "clarify") or (level == 2 and status != "pass")
 
 
-def run_engine(request):
-    return asyncio.run(analyze(request))
+def remote_host():
+    """Show only the configured origin. Never retain credentials or display the URL path."""
+    if os.getenv("GHOST_ENABLE_REMOTE") != "1":
+        return None
+    config = provider.configuration()
+    if not config:
+        return None
+    try:
+        base = config[0]
+        url = urlsplit(base)
+        host = url.hostname
+        if (not host or not host.isascii() or url.username is not None or url.password is not None
+                or url.query or url.fragment or "\\" in base or not all(
+                    c.isalnum() or c in ".-:" for c in host)):
+            return None
+        if url.scheme != "https" and not (url.scheme == "http" and host in ("localhost", "127.0.0.1", "::1")):
+            return None
+        address = f"[{host}]" if ":" in host else host
+        return f"{url.scheme}://{address}" + (f":{url.port}" if url.port is not None else "")
+    except ValueError:
+        return None
+
+
+def run_engine(request, destination=None, skills=None):
+    # Recheck after queuing. An external approval never carries over to a different target.
+    if request["remoteAllowed"] and (not destination or request["mode"] not in ("ask", "review")
+                                     or request["choiceId"] is not None or remote_host() != destination):
+        request = dict(request, remoteAllowed=False)
+    return asyncio.run(personalization.analyze_personalized(request, skills or {}))
 
 
 class Pet:
@@ -174,6 +274,7 @@ class Pet:
         self.reduced = self.paused = self.dragged = False
         self.drag = self.animation = self.close_timer = self.review_timer = None
         self.pool = ThreadPoolExecutor(max_workers=1)
+        self.pending_consent = self.job = None
         self.faces = {}
         self.face = ""
         self.mode = ""
@@ -200,8 +301,13 @@ class Pet:
         self.pet.bind("<Leave>", lambda _: self.opacity())
         self.paper = tk.Canvas(self.bubble, bg=KEY, highlightthickness=0)
         self.paper.pack(fill="both", expand=True)
-        self.body = tk.Frame(self.paper, bg=WHITE)
-        self.body.place(x=self.p(20), y=self.p(15))
+        self.viewport = tk.Canvas(self.paper, bg=WHITE, highlightthickness=0)
+        self.outer_scroll = tk.Scrollbar(self.paper, command=self.viewport.yview, bd=0, highlightthickness=0)
+        self.viewport.configure(yscrollcommand=self.outer_scroll.set)
+        self.body = tk.Frame(self.viewport, bg=WHITE)
+        self.body_item = self.viewport.create_window(0, 0, window=self.body, anchor="nw")
+        self.bubble.bind("<MouseWheel>", self.wheel)
+        self.bubble.bind("<FocusIn>", self.reveal_focus)
         self.bw = self.bh = 0
         self.point = self.profile.position
         _, _, right, bottom = work_area(root)
@@ -267,6 +373,21 @@ class Pet:
     def place(self, monitor=None):
         mid = self.size // 2
         area = monitor or work_area(self.root, (self.point[0] + mid, self.point[1] + mid))
+        if self.mode:
+            capacity = max(self.p(50), area[3] - area[1] - self.size - self.p(54))
+            height = min(self.content_height, capacity)
+            if self.bh != height + self.p(54):
+                self.bh = height + self.p(54)
+                width = self.bw - self.p(40)
+                self.viewport.place(x=self.p(20), y=self.p(15), width=width, height=height)
+                self.viewport.itemconfigure(self.body_item, width=width)
+                self.viewport.configure(scrollregion=(0, 0, width, self.content_height))
+                if height < self.content_height:
+                    self.outer_scroll.place(x=self.bw - self.p(18), y=self.p(20),
+                                            width=self.p(11), height=height - self.p(10))
+                else:
+                    self.outer_scroll.place_forget()
+                self.tail = None
         x, y, bx, by, tip = layout(area, self.point, self.size, self.bw, self.bh)
         self.x, self.y = x, y
         self.root.geometry(f"{self.size}x{self.size}+{x}+{y}")
@@ -341,7 +462,13 @@ class Pet:
             if job:
                 self.root.after_cancel(job)
         self.close_timer = self.review_timer = None
+        self.pending_consent = None
+        if self.job is not None:
+            self.job.cancel()
+            self.job = None
         self.task.request_id = None
+        if getattr(self, "ask", False):
+            self.question.request_id = None
 
     def close_card(self):
         self.cancel()
@@ -396,9 +523,26 @@ class Pet:
         self.badge.pack(side="left", padx=self.p(3))
         self.button(head, " ✕ ", self.close_card, plain=True).pack(side="right")
 
+    def wheel(self, event):
+        if isinstance(event.widget, tk.Text):
+            low, high = event.widget.yview()
+            if (event.delta > 0 and low > 0) or (event.delta < 0 and high < 1):
+                return
+        self.viewport.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+    def reveal_focus(self, event):
+        if self.mode and isinstance(event.widget, (tk.Text, tk.Canvas)) and event.widget != self.viewport:
+            top = event.widget.winfo_rooty() - self.body.winfo_rooty()
+            offset = self.viewport.canvasy(0)
+            bottom = top + event.widget.winfo_height()
+            if top < offset or bottom > offset + self.viewport.winfo_height():
+                self.viewport.yview_moveto(max(0, top - self.p(6)) / self.content_height)
+
     def fit(self):
         self.body.update_idletasks()
-        self.bh = self.body.winfo_reqheight() + self.p(54)
+        self.content_height = self.body.winfo_reqheight()
+        self.bh = 0
+        self.viewport.yview_moveto(0)
         self.tail = None
         self.place()
         self.opacity()
@@ -467,12 +611,20 @@ class Pet:
         self.label(self.body, f"최근 {total}건 중 혼자 고친 초안 {count}건  ·  {ratio}%",
                    color=MUTED).pack(fill="x", pady=p(3))
         if level < 5:
-            text = "직접 고쳐 통과하면 한 걸음 자라요.\n최근 20건 중 15건 이상, 독립 작성 비율 80% 이상이면 졸업해요."
+            text = (f"연속으로 {profile.next_goal()}건을 직접 고쳐 통과하면 Lv. {level + 1}이 돼요.\n"
+                    "최근 20건 중 직접 개선이 15건 이상이고 비율이 80% 이상이면 졸업해요.")
         else:
             text = "이제 혼자서도 잘할 수 있어요!\n필요할 때 클릭하면 다시 도와줄게요."
         self.label(self.body, text, wraplength=p(292)).pack(fill="x", pady=p(6))
+        weak = personalization.summary(profile.skills)["weaknesses"]
+        if weak:
+            self.label(self.body, f"다음 연습  ·  {skill_name(weak[0])}", 13, VIOLET, True,
+                       wraplength=p(292)).pack(fill="x", pady=p(4))
+        links = tk.Frame(self.body, bg=WHITE)
+        links.pack(fill="x", pady=p(4))
+        self.button(links, "역량별 기록", self.skill_report).pack(side="left")
         if level < 5 and not self.paused:
-            self.button(self.body, "졸업식 미리보기", self.preview_degree).pack(anchor="w", pady=p(4))
+            self.button(links, "졸업식 미리보기", self.preview_degree).pack(side="right")
         if getattr(self, "unsaved", False):
             self.label(self.body, "이 기기에 기록을 저장하지 못했어요.", color=MUTED).pack(fill="x")
         row = tk.Frame(self.body, bg=WHITE)
@@ -480,6 +632,28 @@ class Pet:
         self.button(row, "기록 초기화", self.confirm_reset, plain=True).pack(side="left")
         self.button(row, "닫기" if self.paused else "코칭으로", self.close_card if self.paused else self.editor,
                     primary=True).pack(side="right")
+        self.fit()
+
+    def skill_report(self):
+        self.card("skills")
+        self.pose("idle")
+        p = self.p
+        self.label(self.body, "역량별 기록", 18, INK, True).pack(fill="x", pady=p(4))
+        self.label(self.body, "직접 고치면 역량이 자라요. 거절하거나 되돌린 제안은 다음부터 줄여요.",
+                   color=MUTED, wraplength=p(292)).pack(fill="x", pady=p(4))
+        stats = personalization.summary(self.profile.skills)
+        if not stats["skills"]:
+            self.label(self.body, "코칭을 받고 초안을 다듬어 보세요.", color=VIOLET).pack(fill="x", pady=p(10))
+        entries = sorted(stats["skills"].items(), key=lambda item: (-item[1]["recentMisses"], item[0]))
+        for key, row in entries:
+            title = f"{skill_name(key)}   Lv. {row['level']}"
+            if key in stats["weaknesses"]:
+                title += "   ·   연습 추천"
+            self.label(self.body, title, 14, VIOLET, True, wraplength=p(292)).pack(fill="x", pady=(p(8), 0))
+            detail = (f"직접 {row['independent']}  ·  수락 {row['accepted']}  ·  "
+                      f"거절 {row['dismissed']}  ·  놓침 {row['missed']}")
+            self.label(self.body, detail, color=MUTED, wraplength=p(292)).pack(fill="x")
+        self.button(self.body, "성장 기록으로", self.progress, primary=True).pack(pady=(p(12), 0))
         self.fit()
 
     def confirm_reset(self):
@@ -493,6 +667,9 @@ class Pet:
         self.fit()
 
     def clear(self):
+        self.cancel()
+        self.ask = False
+        self.question = Task()
         self.task = Task()
         self.profile = Profile()
         self.persist()
@@ -503,6 +680,8 @@ class Pet:
             return
         self.card("editor")
         self.ask = ask
+        if remote_host():
+            self.button(self.head, "외부 코칭", self.confirm_remote).pack(side="right", padx=self.p(5))
         p = self.p
         self.pose("idle")
         self.label(self.body, "무엇이 궁금해?" if ask else "초안을 같이 다듬어 볼까?",
@@ -577,25 +756,77 @@ class Pet:
         if self.mode == "editor" and not self.ask and not self.value():
             self.task = Task()
 
-    def review(self, choice=None, *, auto=False):
-        if self.mode != "editor" or self.paused or (auto and self.profile.level >= 5):
-            return
+    def prepare_review(self):
         self.cancel()
         task = self.question if self.ask else self.task
         text = self.value()
         if text != task.text:
             task.change(text)
-            if choice:
-                return
         self.clear_feedback()
         if not text.strip() or len(text) > 16000:
             self.note("먼저 한 줄 적어 줘." if not text.strip() else "16,000자 이내로 적어 줘.")
             self.fit()
+            return None
+        return task
+
+    def confirm_remote(self):
+        if self.mode != "editor" or self.paused:
             return
+        task = self.prepare_review()
+        if not task:
+            return
+        destination = remote_host()
+        if not destination:
+            self.note("외부 코칭을 사용할 수 없어요. 기기에서 검토해 주세요.")
+            self.fit()
+            return
+        permit = (task.id, task.revision, self.ask, self.profile.level, destination)
+        self.pending_consent = permit
+        self.pose("idea")
+        self.note("이번 한 번만 외부 코칭을 허용할까요?", accent=True)
+        self.note(destination)
+        kind = "질문" if self.ask else "초안"
+        self.note(f"필요하면 위 {kind} 전체와 코칭 종류, Lv. {self.profile.level}을 전송해요. "
+                  "비용이 발생할 수 있어요. 민감한 정보는 먼저 지워 주세요.")
+        row = tk.Frame(self.feedback, bg=WHITE)
+        row.pack(fill="x", pady=(self.p(9), 0))
+        self.button(row, "취소", self.decline_remote).pack(side="left")
+        self.button(row, "이번 한 번 허용", lambda: self.review(approval=permit), primary=True).pack(side="right")
+        self.fit()
+
+    def decline_remote(self):
+        self.cancel()
+        self.clear_feedback()
+        self.pose("idle")
+        self.fit()
+        self.input.focus_set()
+
+    def review(self, choice=None, *, auto=False, approval=None):
+        if self.mode != "editor" or self.paused or (auto and self.profile.level >= 5):
+            return
+        if approval is not None and approval is not self.pending_consent:
+            return
+        current = self.question if self.ask else self.task
+        stale_choice = choice is not None and self.value() != current.text
+        task = self.prepare_review()
+        if not task or stale_choice:
+            return
+        destination = None
+        if approval is not None:
+            destination = remote_host()
+            if auto or choice is not None or not destination or approval != (
+                    task.id, task.revision, self.ask, self.profile.level, destination):
+                self.note("요청이 바뀌었어요. 다시 허용해 주세요.")
+                self.fit()
+                return
+            self.note("외부 코칭 가능 여부를 확인하고 있어요.")
+            self.fit()
         mode = "auto" if auto else "ask" if self.ask else "review"
         request = task.request(self.profile.level, mode, choice)
+        request["remoteAllowed"] = approval is not None
+        text = task.text
         self.pose("reading")
-        future = self.pool.submit(run_engine, request)
+        self.job = future = self.pool.submit(run_engine, request, destination, self.profile.skills)
 
         def ready():
             if self.mode != "editor" or request["requestId"] != task.request_id or text != self.value():
@@ -606,12 +837,22 @@ class Pet:
             try:
                 result = future.result()
             except Exception:
-                self.note("로컬 분석에 실패했어요. 다시 검토해 주세요.")
+                self.note("분석에 실패했어요. 다시 검토해 주세요.")
                 self.pose("idle")
                 self.fit()
                 return
-            if not task.receive(request, result):
+            status, level = result["status"], self.profile.level
+            personal = personalization.display_policy(self.profile.skills, result, mode, level)
+            quiet = status != "pass" and not personal["show"]
+            if auto and status in ("clarify", "suggest"):
+                topics = personalization.feedback_keys(result)
+                quiet = quiet or (bool(topics) and all(task.preferences.get(k) == "dismissed" for k in topics))
+            visible = not auto or (auto_hint(level, result) and not quiet)
+            skills = self.profile.skills
+            if not task.receive(request, result, self.profile, visible=visible):
                 return
+            if skills is not self.profile.skills:
+                self.persist()
             if not auto and not self.ask and result["status"] == "pass":
                 before = task.counted
                 reward = task.finish(self.profile, True)
@@ -619,25 +860,36 @@ class Pet:
                     self.persist()
                     self.display(result, reward or "independent")
                     return
-            status, level = result["status"], self.profile.level
-            if auto and not auto_hint(level, result):
-                task.answer = None
-                self.pose("idle" if level >= 4 else "thumbs-up" if status == "pass" else "idea")
+            if not visible:
+                self.pose("idle" if level >= 4 or quiet else "thumbs-up" if status == "pass" else "idea")
                 self.fit()
                 return
             self.display(result)
         self.review_timer = self.root.after(80, ready)
 
     def read_only(self, text, lines):
-        box = tk.Text(self.feedback, height=lines, width=1, wrap="char", font=self.font(),
+        frame = tk.Frame(self.feedback, bg=PALE)
+        frame.pack(fill="x", pady=(self.p(9), 0))
+        box = tk.Text(frame, height=lines, width=1, wrap="char", font=self.font(),
                       fg=INK, bg=PALE, bd=0, padx=self.p(9), pady=self.p(7),
                       relief="flat", highlightthickness=0)
         box.insert("1.0", text)
-        box.configure(state="disabled")
-        box.pack(fill="x", pady=(self.p(9), 0))
+        scroll = tk.Scrollbar(frame, command=box.yview, width=self.p(11), highlightthickness=0, bd=0)
+        box.configure(state="disabled", yscrollcommand=scroll.set)
+        box.pack(side="left", fill="x", expand=True)
+
+        box.update_idletasks()
+        if (box.count("1.0", "end-1c", "displaylines") or (0,))[0] >= lines:
+            scroll.pack(side="right", fill="y", before=box)
 
     def display(self, answer, reward=None):
         self.clear_feedback()
+        if (self.question if self.ask else self.task).external_review:
+            usage = answer["usage"]
+            origin = "외부 코칭 결과" if usage["engine"] == "remote" else "로컬 검토 결과"
+            if usage["basis"] == "measured":
+                origin += f"  ·  외부 입력 {usage['inputTokens']} / 출력 {usage['outputTokens']} 토큰"
+            self.note(origin)
         if reward == "graduate":
             self.pose("graduate")
             self.note("축하해! 고스트 졸업생이야.", accent=True)
@@ -652,17 +904,21 @@ class Pet:
                 self.note("직접 고친 초안이라면 검토하기로 확인해 줘.")
         else:
             self.pose("idea")
+            tip = answer["tip"]
             if answer["question"]:
                 self.note(answer["question"], accent=True)
+                if "예상 후속 요청" in tip and "\n" in tip:
+                    prediction, tip = tip.split("\n", 1)
+                    self.note(prediction)
                 for option in answer["choices"]:
                     self.button(self.feedback, option["label"],
                                 lambda i=option["id"]: self.review(i)).pack(anchor="w", pady=self.p(2))
             if answer["rewrite"]:
                 self.read_only(answer["rewrite"], 4)
-            if len(answer["tip"]) > 84:
-                self.read_only(answer["tip"], 3)
+            if len(tip) > 84 or tip.count("\n") >= 3:
+                self.read_only(tip, 3)
             else:
-                self.note(answer["tip"])
+                self.note(tip)
             if answer["rewrite"]:
                 row = tk.Frame(self.feedback, bg=WHITE)
                 row.pack(fill="x", pady=(self.p(10), 0))
@@ -680,6 +936,11 @@ class Pet:
         self.badge.pack(side="left", padx=self.p(3))
 
     def diy(self):
+        if (self.mode != "editor" or self.ask or not self.task.answer
+                or self.value() != self.task.text or self.task.answer["status"] != "suggest"):
+            return
+        if self.task.preference(self.profile, self.task.topics, "dismissed"):
+            self.persist()
         self.task.answer = None
         self.clear_feedback()
         self.note("직접 고친 다음 검토하기를 눌러 줘.")
@@ -720,6 +981,7 @@ class Pet:
         else:
             self.replace(replacement)
             self.task.undo = previous
+            self.task.undo_topics = self.task.topics
             self.applied()
         if len(replacement) < len(previous):
             self.pose("sparkle")
@@ -735,6 +997,8 @@ class Pet:
     def undo(self):
         if (self.mode == "editor" and not self.ask and self.task.undo and
                 self.task.text == self.value()):
+            if self.task.preference(self.profile, self.task.undo_topics, "dismissed"):
+                self.persist()
             self.replace(self.task.undo)
             self.clear_feedback()
             self.pose("idle")

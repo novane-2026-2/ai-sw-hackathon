@@ -11,11 +11,63 @@ export function levelOf(stats) {
   return Number.isInteger(value) && value >= 1 && value <= 5 ? value : 1;
 }
 
-export function visibleAdvice(result, level, explicit, hints) {
+// A preview lives only while it is open. Ask uses its own text and never
+// acquires edit rights to the prompt editor.
+export function remotePreview(snapshot, ask, text, target) {
+  const d = snapshot?.draft;
+  if ((target !== "configured" && target !== "openai") || snapshot?.connection !== "online" ||
+      snapshot.settings.paused || !text.trim() || [...text].length > 16000 ||
+      (!ask && (!d?.canApply || d.source !== "accessibility" || text !== d.text))) return null;
+  const command = ask ? { type: "ask", text, remote: true }
+    : { type: "review", draftId: d.draftId, revision: d.revision, choiceId: null, remote: true };
+  return { text, target, mode: command.type, level: levelOf(snapshot.stats), command };
+}
+
+export function samePreview(a, b) {
+  return !!a && !!b && a.mode === b.mode && a.target === b.target && a.level === b.level &&
+    a.text === b.text && a.command.draftId === b.command.draftId && a.command.revision === b.command.revision;
+}
+
+const practice = {
+  goal: ["목표", "바꿀 대상과 원하는 결과를 한 문장에 담아 봐."],
+  audience: ["독자", "누가 읽을지 한 단어로 적어 봐."],
+  format: ["결과 형식", "표, 목록, 문단 중 필요한 형식을 골라 봐."],
+  constraints: ["제약 조건", "분량이나 기한처럼 꼭 지킬 조건을 적어 봐."],
+  preserve: ["원문 보존", "바꿀 부분과 반드시 남길 부분을 구분해 봐."],
+  concision: ["간결함", "같은 뜻으로 반복한 부탁을 하나 줄여 봐."],
+  context: ["맥락", "참고 자료와 요청을 구분해서 적어 봐."],
+  model: ["모델 선택", "속도와 검토 깊이 중 중요한 쪽을 골라 봐."],
+  mcp: ["MCP", "읽기와 쓰기 중 필요한 권한만 골라 봐."],
+  skills: ["스킬 활용", "완성된 결과를 판단할 기준을 먼저 정해 봐."],
+  search: ["검색", "확인할 출처와 기준일을 정해 봐."],
+  automation: ["자동화", "반복할 일과 직접 승인할 일을 나눠 봐."],
+};
+
+function skillLevel(progress) {
+  return 1 + Math.floor(progress / 2);
+}
+
+export function practicePlan(profile) {
+  const rows = [];
+  for (const [key, [label, goal]] of Object.entries(practice)) {
+    const counts = profile?.[key];
+    if (!counts) continue;
+    const [progress, misses, accepted, dismissed] = counts;
+    rows.push({ label, goal, level: skillLevel(progress), misses, decisions: accepted + dismissed });
+  }
+  rows.sort((a,b) => b.misses - a.misses || a.level - b.level || b.decisions - a.decisions);
+  return rows.slice(0, 3);
+}
+
+export function visibleAdvice(result, level, explicit, hints, profile = {}) {
   if (!result) return false;
-  if (explicit || (result.status === "tip" && ["context", "constraints"].includes(result.skill))) return true;
-  if (!hints || level >= 5) return false;
-  return level < 3 || result.status === "clarify" || (level === 3 && result.status !== "pass");
+  if (explicit || (result.status === "tip" && ["context", "constraints", "goal"].includes(result.skill))) return true;
+  const [progress, misses, accepted, dismissed] = profile[result.skill] ?? [0, 0, 0, 0];
+  const effective = Math.max(level, skillLevel(progress));
+  if (!hints || effective >= 5) return false;
+  if (result.status === "clarify" || misses >= 2) return true;
+  if (dismissed >= 3 && accepted / (accepted + dismissed) <= .25) return false;
+  return effective < 3 || (effective === 3 && result.status !== "pass");
 }
 
 export function opacity(level, active) {
