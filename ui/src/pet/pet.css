@@ -47,11 +47,11 @@ button:focus-visible,input:focus-visible { outline:3px solid #9273ee; outline-of
 .icon svg { width:20px; height:20px; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round; }
 .close { font:21px/1 Arial,sans-serif; }
 /* 말풍선 크기: layout 이 유령 위치의 남은 공간에 맞춰 정한 --bubble-w/h 를 그대로 쓴다(이미 화면 안). */
+/* 높이를 항상 정해 둔다 — 내용이 짧은 화면(설정·성장 등)에서도 손잡이로 높이가 바뀌고, 버튼이 아래에 고정된다. */
 #panel { position:relative; width:var(--bubble-w,400px);
-  display:flex; flex-direction:column; max-height:var(--bubble-h,456px); }
-/* 에디터에서는 높이를 정해 두어 제안문 칸이 공간을 채우며 커지고, 버튼이 아래에 고정된다. */
-#panel.tall { height:var(--bubble-h,456px); }
-header { flex:none; padding:11px 11px 8px 19px; gap:3px; }
+  display:flex; flex-direction:column; height:var(--bubble-h,456px); max-height:var(--bubble-h,456px); }
+/* 헤더 양쪽 끝은 손잡이 자리로 비워 둔다(손잡이가 실제 모서리에 와도 닫기·뒤로 버튼을 가리지 않게). */
+header { flex:none; padding:11px 42px 8px 42px; gap:3px; }
 .brand { padding:5px; font:bold 16px/1 var(--mono); letter-spacing:1px; }
 #level { padding:2px 8px; margin-left:2px; border-radius:6px; color:var(--purple); font:bold 12px/1.5 var(--mono); }
 .space { flex:1; }
@@ -114,8 +114,9 @@ header { flex:none; padding:11px 11px 8px 19px; gap:3px; }
 #editorPage > .actions button { padding-inline:9px; }
 #editorPage > .actions #askModel { padding-inline:3px; }
 #reply .tip { border-left:2px solid #8e72de; padding-left:9px; }
+/* 푸터 양쪽 끝도 손잡이 자리로 비워 둔다(아래로 열린 말풍선은 손잡이가 푸터 모서리에 온다). */
 footer { flex:none; font-size:11px; font-weight:600; color:var(--muted); border-top:1px solid var(--line);
-  padding:10px 17px 14px; gap:6px; }
+  padding:10px 42px 14px; gap:6px; }
 #lamp { width:7px; height:7px; background:#d9a354; border-radius:50%; }
 #lamp.online { background:#2eb887; }
 #lamp.offline { background:#da7a69; }
@@ -172,17 +173,20 @@ dt { font-size:12px; color:var(--muted); } dd { margin:4px 0; font:bold 19px/1.2
 .scale-ctl { display:flex; align-items:center; gap:8px; }
 .scale-ctl button { min-width:34px; padding:5px 10px; }
 .scale-ctl b { min-width:42px; text-align:center; color:var(--purple); font:bold 13px/1 var(--mono); }
-/* 말풍선 크기 조절 손잡이: 유령에서 먼 모서리(layout 이 위치를 정한다). 창은 활성화되지 않아 포커스를 안 뺏는다. */
-#resizer { position:absolute; width:22px; height:22px; padding:3px; z-index:3;
-  display:flex; color:#b4a9d6; touch-action:none; }
-#resizer:hover { color:var(--purple); }
-#resizer svg { width:11px; height:11px; stroke:currentColor; stroke-width:1.5; fill:none; stroke-linecap:round; }
+/* 말풍선 크기 조절 손잡이: 유령에서 먼 실제 모서리(layout 이 위치를 정한다). 창은 활성화되지 않아 포커스를 안 뺏는다.
+   잘 보이도록 테두리·그림자가 있는 34px 원형 손잡이. 헤더·푸터 끝을 비워 두어 버튼을 가리지 않는다. */
+#resizer { position:absolute; width:34px; height:34px; padding:0; z-index:6;
+  display:flex; align-items:center; justify-content:center; color:var(--purple);
+  background:var(--paper); border:2px solid var(--ink); border-radius:50%;
+  box-shadow:0 2px 6px rgba(55,39,98,.3); touch-action:none; }
+#resizer:hover { background:#efecfc; }
+#resizer:active, body.resizing #resizer { background:#e1dafa; }
+#resizer svg { width:17px; height:17px; stroke:currentColor; stroke-width:2; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+/* 대각선 양방향 화살표를 손잡이가 놓인 모서리 쪽으로 돌려 "끌어서 크기 조절"임을 알린다. */
 #resizer[data-corner="br"], #resizer[data-corner="tl"] { cursor:nwse-resize; }
 #resizer[data-corner="bl"], #resizer[data-corner="tr"] { cursor:nesw-resize; }
-#resizer[data-corner="tl"], #resizer[data-corner="tr"] { align-items:flex-start; }
-#resizer[data-corner="bl"], #resizer[data-corner="br"] { align-items:flex-end; }
-#resizer[data-corner="tl"], #resizer[data-corner="bl"] { justify-content:flex-start; }
-#resizer[data-corner="tr"], #resizer[data-corner="br"] { justify-content:flex-end; }
+#resizer[data-corner="tr"] svg, #resizer[data-corner="bl"] svg { transform:rotate(90deg); }
+#resizer[data-corner="tl"] svg { transform:rotate(180deg); }
 .resizing, .resizing * { user-select:none !important; }
 body.resizing #surface { transition:none; }
 label { justify-content:space-between; padding-block:9px; border-bottom:1px solid var(--line); cursor:pointer; }

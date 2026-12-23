@@ -120,12 +120,13 @@ function layout() {
   const next = JSON.stringify(rects);
   if (next !== latestRegions) { host?.send("hit", rects); latestRegions = next; }
 }
-// 크기 손잡이를 유령에서 먼 모서리에 둔다(헤더·푸터 버튼은 피해 안쪽으로 살짝 들인다).
+// 크기 손잡이를 유령에서 먼 "실제" 모서리에 둔다. 헤더·푸터 양끝을 비워 두었으므로(pet.css)
+// 모서리에 붙여도 버튼을 가리지 않는다. 34px 손잡이는 둥근 모서리(21px) 안에 다 들어온다.
 function placeResizer(dir, farRight) {
   const r = el("resizer");
   const up = dir !== "down";
-  r.style.top = up ? "46px" : "auto";
-  r.style.bottom = up ? "auto" : "48px";
+  r.style.top = up ? "2px" : "auto";
+  r.style.bottom = up ? "auto" : "2px";
   r.style.left = farRight ? "auto" : "2px";
   r.style.right = farRight ? "2px" : "auto";
   r.dataset.corner = (up ? "t" : "b") + (farRight ? "r" : "l");
@@ -687,14 +688,39 @@ el("position").onclick = () => {
 el("resetSize").onclick = () => applyBubble(defaultBubble());
 
 // 모서리 손잡이로 말풍선 폭·높이 조절. 창은 활성화되지 않아 입력창 포커스를 뺏지 않는다.
+// 끌기 중에는 window 에서 move·up 을 듣는다 — 포인터 캡처가 끊겨도(끌다 손잡이 밖으로 나가도)
+// 끝맺음을 놓치지 않아 "resize 상태가 남아 다음 끌기를 막는" 문제를 피한다.
 const resizer = el("resizer");
+function onResizeMove(event) {
+  if (!resize || resize.id !== event.pointerId) return;
+  // 유령에서 먼 쪽으로 끌면 커진다. 유령은 그대로 있고 말풍선만 커진다.
+  const dw = resize.farRight ? event.screenX - resize.x : resize.x - event.screenX;
+  const dh = resize.up ? resize.y - event.screenY : event.screenY - resize.y;
+  applyBubble({ width: resize.w + dw, height: resize.h + dh });
+}
+function endResize() {
+  if (!resize) return;
+  clearTimeout(resizeTimer);
+  const id = resize.id;
+  resize = null;
+  document.body.classList.remove("resizing");
+  if (resizer.hasPointerCapture(id)) resizer.releasePointerCapture(id);
+  window.removeEventListener("pointermove", onResizeMove);
+  window.removeEventListener("pointerup", endResize);
+  window.removeEventListener("pointercancel", endResize);
+  latestRegions = "";       // 정상 받기 영역(캐릭터·말풍선)으로 복구
+  schedule();
+}
 resizer.onpointerdown = event => {
   if (event.button !== 0 || !event.isPrimary || resize || !lastLayout) return;
   event.preventDefault();
   const b = bubble ?? defaultBubble();
   resize = { id: event.pointerId, x: event.screenX, y: event.screenY, w: b.width, h: b.height,
     up: lastLayout.dir !== "down", farRight: anchor.x <= innerWidth / 2 };
-  resizer.setPointerCapture(event.pointerId);
+  try { resizer.setPointerCapture(event.pointerId); } catch { /* 캡처는 선택 사항 */ }
+  window.addEventListener("pointermove", onResizeMove);
+  window.addEventListener("pointerup", endResize);
+  window.addEventListener("pointercancel", endResize);
   document.body.classList.add("resizing");
   latestRegions = "";       // 다음 layout 에서 "창 전체 받기"를 다시 보낸다
   // 마우스를 놓치거나 15초가 지나면 끌기를 끝내고 유령·말풍선만 눌리는 상태로 돌아온다.
@@ -702,24 +728,7 @@ resizer.onpointerdown = event => {
   resizeTimer = setTimeout(endResize, 15000);
   schedule();
 };
-resizer.onpointermove = event => {
-  if (!resize || resize.id !== event.pointerId) return;
-  // 유령에서 먼 쪽으로 끌면 커진다. 유령은 그대로 있고 말풍선만 커진다.
-  const dw = resize.farRight ? event.screenX - resize.x : resize.x - event.screenX;
-  const dh = resize.up ? resize.y - event.screenY : event.screenY - resize.y;
-  applyBubble({ width: resize.w + dw, height: resize.h + dh });
-};
-function endResize(event) {
-  if (!resize || (event && resize.id !== event.pointerId)) return;
-  clearTimeout(resizeTimer);
-  const id = resize.id;
-  resize = null;
-  document.body.classList.remove("resizing");
-  if (resizer.hasPointerCapture(id)) resizer.releasePointerCapture(id);
-  latestRegions = "";       // 정상 받기 영역(캐릭터·말풍선)으로 복구
-  schedule();
-}
-resizer.onpointerup = resizer.onpointercancel = resizer.onlostpointercapture = endResize;
+resizer.onlostpointercapture = endResize;
 el("erase").onclick = async () => {
   if (!confirmErase) {
     confirmErase = true;
