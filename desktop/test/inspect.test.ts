@@ -11,7 +11,7 @@ const helperDir = path.join(desktopRoot, 'uia-helper')
 const source = (name: string) => readFileSync(path.join(helperDir, name), 'utf8')
 
 test('inspect 코드에는 쓰기·포커스 이동·키 입력·클립보드 호출이 없다', () => {
-  assert.doesNotMatch(source('Inspect.cs') + source('InputClues.cs'), /SetValue|GuardedWrite|SetFocus|SendKeys|SendInput|keybd_event|PostMessage|SendMessage|Clipboard|\.Invoke\(|\.Select\(|File\.(Write|Append)|ScrollIntoView/)
+  assert.doesNotMatch(source('Inspect.cs') + source('InputClues.cs') + source('Composer.cs'), /SetValue|GuardedWrite|SetFocus|SendKeys|SendInput|keybd_event|PostMessage|SendMessage|Clipboard|\.Invoke\(|\.Select\(|File\.(Write|Append)|ScrollIntoView/)
 })
 
 test('쓰기는 GuardedWrite 한 곳뿐이고 직접 적용이 열린 대상은 확인을 마친 네 곳뿐이다', () => {
@@ -56,6 +56,7 @@ test('주변 구조는 종류·식별자·클래스·버튼 뜻만 보여 주고
 test('안내 문구는 같은지만 표시한다', { skip }, () => {
   const line = (name: string) => clues(name, [])[0]!
   assert.match(line('무엇이든 요청하세요'), /쓰기를 허용한 문구와 같음/)
+  assert.ok(clues('', [], 0, -1).includes('ProseMirror 편집 칸: 셀 수 없음 (문서에서 지금 입력창을 찾지 못함)'), '못 찾았으면 0개라고 하지 않는다')
   assert.match(line('Ask anything…'), /알려진 다른 안내 문구와 같음/)
   assert.match(line(''), /비어 있음/)
   assert.match(line('무엇이든 요청하세요. 수정'), /안내 문구와 다름/)

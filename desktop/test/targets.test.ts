@@ -3,18 +3,18 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdtempSync, openSync, closeSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs'
 import os from 'node:os'
-import path from 'node:path'
+import nodePath from 'node:path'
 import { test } from 'node:test'
 import { asciiJson, resolveHelperPath } from '../src/main/helperClient'
 import { KNOWN_PLACEHOLDERS, isBlankOrPlaceholder } from '../src/main/session'
 import { pollAndSettle, run, setup } from './helpers'
 
-const desktopRoot = path.resolve(__dirname, '..', '..', '..')
+const desktopRoot = nodePath.resolve(__dirname, '..', '..', '..')
 const exe = process.platform === 'win32' ? resolveHelperPath(desktopRoot) : null
 const skip = exe === null ? 'GhostUia.exe 없음(npm run build 필요)' : false
 
-type Case = Record<string, string>
-type Judged = { target?: string | null; platform?: string; mayWrite?: boolean; reason?: string; empty?: boolean; placeholder?: boolean }
+type Case = Record<string, unknown>
+type Judged = { reuse?: boolean; verdict?: string; target?: string | null; platform?: string; mayWrite?: boolean; reason?: string; empty?: boolean; placeholder?: boolean }
 function classify(cases: Case[]): Judged[] {
   const r = spawnSync(exe!, ['classify'], { input: cases.map((c) => asciiJson(c) + '\n').join(''), encoding: 'utf8', timeout: 60_000, windowsHide: true })
   assert.equal(r.status, 0)
@@ -34,10 +34,69 @@ test('허용 대상 네 곳은 모두 직접 적용할 수 있다', { skip }, ()
   ])
 })
 
-test('ChatGPT 앱은 이름이 확인된 안내 문구와 같을 때만 쓰고, 아니면 읽기와 복사만 된다', { skip }, () => {
+test('ChatGPT 앱은 구조를 못 읽으면 이름이 확인된 안내 문구와 같을 때만 쓰고, 아니면 읽기와 복사만 된다', { skip }, () => {
   const named = (name: string): Case => ({ ...chatgptApp, name })
   const r = classify([without(chatgptApp, 'name'), named(''), named('메시지 편집'), named('무엇이든 물어보세요'), named('무엇이든 요청하세요. 수정'), named('무엇이든\u00A0요청하세요 ')])
   assert.deepEqual(r.map((x) => [x.target, x.mayWrite]), [...Array(5).fill(['chatgpt-app', false]), ['chatgpt-app', true]])
+})
+
+// 사용자가 실제 앱에서 본 대화 아래 입력창(B)의 단서로 만든 합성 구조. 단계 수는 실제와 다를 수 있다.
+const EDIT_RULE = 'has-[.user-message-edit]:hidden'
+const layout = (over: Case = {}): Case => ({
+  path: [{ c: 'ProseMirror' }, { c: 'relative' }, { c: `flex ComposerLayoutBody-uBBf1A ${EDIT_RULE}` }, { c: 'footer-A8ZvKV' }, { c: `thread ${EDIT_RULE}` }],
+  complete: true, box: ['파일 추가 및 기타', '받아쓰기', '보내기'], around: ['파일 추가 및 기타', '받아쓰기', '보내기'], ...over,
+})
+const path = (...classes: string[]) => layout({ path: [{ c: 'ProseMirror' }, ...classes.map((c) => ({ c }))] })
+const inTalk = (structure: Case): Case => ({ ...chatgptApp, name: 'ChatGPT와 채팅', ...structure })
+const mayWrite = (cases: Case[]) => classify(cases).map((r) => r.mayWrite)
+
+test('ChatGPT 앱: 구조가 모두 확인된 대화 아래 입력창은 이름이 달라도 쓸 수 있다', { skip }, () => {
+  assert.deepEqual(mayWrite([
+    inTalk(layout()), inTalk({ ...layout(), name: '' }),
+    inTalk(path('ComposerLayoutBody-zzz999', 'footer-zzz999')), // 뒤의 무작위 글자는 비교하지 않는다
+    inTalk(layout({ box: ['Add files and more', 'Send prompt'], around: [] })),
+  ]), [true, true, true, true])
+})
+
+test('ChatGPT 앱: 조건이 하나라도 없거나 못 읽으면 복사만 된다', { skip }, () => {
+  const cases = [
+    inTalk({}), inTalk(layout({ complete: false })),
+    inTalk(path('footer-a')), inTalk(path('ComposerLayoutBody-a')), inTalk(path('footer-a', 'ComposerLayoutBody-a')), // 아래 영역이 상자 밖에 있어야 한다
+    inTalk(path('MyComposerLayoutBody-a', 'footer-a')), inTalk(path('ComposerLayoutBody-a', 'page-footer-a')),
+    inTalk(path('has-[.ComposerLayoutBody-a]', 'footer-a')), inTalk(path('ComposerLayoutBody-a', 'hover:footer-a')),
+    inTalk(path(...Array<string>(10).fill('x'), 'ComposerLayoutBody-a', 'footer-a')), // 가까운 부모가 아니다
+    inTalk(path('ComposerLayoutBody-a', 'footer-a', 'transcriptContent-a')), // 대화 안의 편집 칸
+    inTalk(layout({ box: [] })), inTalk(layout({ box: ['보내기'] })), // 버튼이 없는 칸
+    inTalk(layout({ box: ['파일 추가', '음성 모드 시작'] })), inTalk(layout({ box: ['파일 추가', '응답 중지'] })), // 빈 칸, 답변 생성 중
+    inTalk(layout({ box: ['파일 추가', '보내기.pdf'] })), inTalk(layout({ box: ['파일 추가', '보내기 자료 제거'] })), // 첨부 파일 이름
+  ]
+  assert.deepEqual(mayWrite(cases), cases.map(() => false))
+})
+
+test('ChatGPT 앱: 수정 칸 표시가 보이면 새 채팅 문구와 같아도 거부하고, 조건식 클래스는 무시한다', { skip }, () => {
+  const edits = [
+    layout({ around: ['취소'] }), layout({ box: ['파일 추가', '보내기', '저장'] }), layout({ around: ['Cancel'] }), layout({ around: ['Save'] }),
+    path('ComposerLayoutBody-a', 'footer-a', 'user-message-edit'), path('ComposerLayoutBody-a user-message-edit-x', 'footer-a'),
+  ]
+  assert.deepEqual(classify(edits.map((e) => ({ kind: 'composer', ...e }))).map((r) => r.verdict), edits.map(() => 'Edit'))
+  assert.deepEqual(mayWrite([...edits.map(inTalk), ...edits.map((e) => ({ ...chatgptApp, ...e }))]), Array(edits.length * 2).fill(false))
+  // 새 채팅: 문구가 같으면 구조를 못 읽거나 조건이 없어도 지금처럼 된다.
+  assert.deepEqual(mayWrite([chatgptApp, { ...chatgptApp, ...path(EDIT_RULE) }, { ...chatgptApp, ...layout({ box: [], around: [] }) }]), [true, true, true])
+})
+
+test('구조는 입력창이 바뀔 때만 다시 읽고, 쓰기 직전에는 항상 새로 읽는다', { skip }, () => {
+  const c = (sameName: boolean, sameEmpty: boolean, allowed: boolean, age: number): Case => ({ kind: 'reuse', sameName, sameEmpty, allowed, age })
+  assert.deepEqual(classify([c(true, true, true, 60_000), c(true, true, false, 250), c(true, true, false, 1000), c(false, true, true, 0), c(true, false, true, 0)]).map((r) => r.reuse),
+    [true, true, false, false, false])
+  const uia = readFileSync(nodePath.join(desktopRoot, 'uia-helper', 'Uia.cs'), 'utf8')
+  const guarded = uia.slice(uia.indexOf('WriteOutcome GuardedWrite('), uia.indexOf('DraftRead ReadDraft('))
+  assert.match(guarded, /t\.MayWrite\(out string denied\)/)
+  assert.doesNotMatch(guarded, /MayShowApply|_shown/)
+})
+
+test('ChatGPT 앱: 구조가 맞아도 서명과 입력창 종류가 다르면 거부한다', { skip }, () => {
+  const good = inTalk(layout())
+  assert.deepEqual(classify([{ ...good, signer: 'Someone' }, without(good, 'signer'), { ...good, process: 'other' }, { ...good, className: 'x' }]).map((r) => r.target), [null, null, null, null])
 })
 
 test('하나라도 다르거나 확인할 수 없으면 거부한다', { skip }, () => {
@@ -60,13 +119,13 @@ test('하나라도 다르거나 확인할 수 없으면 거부한다', { skip },
 })
 
 test('이름만 같은 다른 프로그램은 실제 파일 서명으로 거부한다', { skip }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'ghost-sign-'))
+  const dir = mkdtempSync(nodePath.join(os.tmpdir(), 'ghost-sign-'))
   try {
-    const unsigned = path.join(dir, 'claude.exe')
+    const unsigned = nodePath.join(dir, 'claude.exe')
     copyFileSync(exe!, unsigned) // 서명 없는 프로그램
-    const other = path.join(dir, 'ChatGPT.exe')
+    const other = nodePath.join(dir, 'ChatGPT.exe')
     copyFileSync(process.execPath, other) // 다른 회사가 서명한 프로그램
-    const tampered = path.join(dir, 'tampered.exe')
+    const tampered = nodePath.join(dir, 'tampered.exe')
     copyFileSync(process.execPath, tampered) // 서명은 붙어 있지만 내용이 바뀐 프로그램
     const fd = openSync(tampered, 'r+')
     const b = Buffer.alloc(1)
@@ -75,7 +134,7 @@ test('이름만 같은 다른 프로그램은 실제 파일 서명으로 거부�
     closeSync(fd)
     const r = classify([
       { ...without(claudeApp, 'signer'), file: unsigned }, { ...without(chatgptApp, 'signer'), file: other },
-      { ...without(chatgptApp, 'signer'), file: tampered }, { ...without(claudeApp, 'signer'), file: path.join(dir, 'none.exe') },
+      { ...without(chatgptApp, 'signer'), file: tampered }, { ...without(claudeApp, 'signer'), file: nodePath.join(dir, 'none.exe') },
     ])
     assert.deepEqual(r.map((x) => x.target), [null, null, null, null])
     assert.match(r[0]!.reason!, /서명을 확인할 수 없습니다/)
@@ -87,7 +146,7 @@ test('이름만 같은 다른 프로그램은 실제 파일 서명으로 거부�
 })
 
 test('빈 입력창 안내 문구는 도우미와 main 모두 빈 글로 본다', { skip }, () => {
-  const src = readFileSync(path.join(desktopRoot, 'uia-helper', 'Targets.cs'), 'utf8')
+  const src = readFileSync(nodePath.join(desktopRoot, 'uia-helper', 'Targets.cs'), 'utf8')
   const block = /Placeholders =\s*\{([\s\S]*?)\};/.exec(src)![1]!
   assert.deepEqual([...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]), [...KNOWN_PLACEHOLDERS], '두 목록이 같아야 한다')
   const shown = [...KNOWN_PLACEHOLDERS, 'Reply to Claude...', 'Reply to Claude…', '\u200B메시지를 입력하세요…\n']

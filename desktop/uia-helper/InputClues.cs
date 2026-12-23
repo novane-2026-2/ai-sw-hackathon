@@ -10,7 +10,7 @@ namespace GhostUia
     //
     //  - 부모·형제의 종류, AutomationId, ClassName 과 주변 버튼의 뜻(전송·저장·취소 등)만 보여 준다.
     //  - 이름(Name)은 입력창과 버튼만 읽는다. 알려진 문구와 비교만 하고 밖으로 내보내지 않는다.
-    //  - 조사 결과일 뿐이다. 쓰기 허용은 Targets.cs 만 정한다.
+    //  - 조사 결과일 뿐이다. 쓰기 허용은 Targets.cs 와 Composer.cs 가 정한다. 버튼 뜻(Meaning)은 Composer.cs 도 쓴다.
     internal static class InputClues
     {
         private const int MaxLevels = 14, MaxSiblings = 6, MaxButtons = 60;
@@ -18,7 +18,7 @@ namespace GhostUia
         internal sealed record Item(string Type, string Kind, string Id, string Class, string Name);
         // Buttons: 이 부모까지 올라왔을 때 새로 보이는 버튼
         internal sealed record Level(Item Parent, IReadOnlyList<Item> Before, IReadOnlyList<Item> After, IReadOnlyList<Item> Buttons);
-        // Edits·Index: 같은 문서의 ProseMirror 편집 칸 수와 이 입력창의 순서(0부터, 못 찾으면 -1)
+        // Edits·Index: 같은 문서의 ProseMirror 편집 칸 수와 이 입력창의 순서(0부터). 이 입력창을 못 찾았으면 -1 이고 수도 믿지 않는다
         internal sealed record Surroundings(string Name, int Edits, int Index, IReadOnlyList<Level> Levels);
 
         // 문구는 후보이며 실제 화면에서 확인해야 한다. 앞에 있는 것이 먼저다.
@@ -33,8 +33,12 @@ namespace GhostUia
         };
         private static Regex Words(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+        // 첨부 파일 버튼에는 파일 이름이 들어 있어("보내기.pdf 제거") 뜻으로 읽지 않는다.
+        private static readonly Regex FileButton = Words(@"\.[a-z0-9]{1,5}\b|\b(remove|delete)\b|제거|삭제");
+
         internal static string? Meaning(string buttonName)
         {
+            if (FileButton.IsMatch(buttonName)) return null;
             foreach ((string meaning, Regex words) in Meanings)
                 if (words.IsMatch(buttonName.Trim())) return meaning;
             return null;
@@ -74,6 +78,15 @@ namespace GhostUia
                 child = parent;
             }
 
+            // 표시는 MaxLevels 까지만 하지만 문서는 더 위에 있을 수 있다.
+            for (int i = 0; i < 80 && document is null; i++)
+            {
+                AutomationElement? up = TreeWalker.RawViewWalker.GetParent(child);
+                if (up is null || Automation.Compare(up, root)) break;
+                if (up.Current.ControlType.Id == ControlType.Document.Id) document = up;
+                child = up;
+            }
+
             int edits = 0, index = -1;
             if (document is not null)
                 foreach (AutomationElement e in Find(document, TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit), names: false))
@@ -106,7 +119,7 @@ namespace GhostUia
         internal static IEnumerable<string> Describe(Surroundings s)
         {
             yield return "안내 문구: " + Phrase(s.Name);
-            yield return "ProseMirror 편집 칸: " + (s.Index < 0 ? "이 입력창의 순서를 모름, 전체 " + s.Edits + "개" : (s.Index + 1) + "번째 / 전체 " + s.Edits + "개");
+            yield return "ProseMirror 편집 칸: " + (s.Index < 0 ? "셀 수 없음 (문서에서 지금 입력창을 찾지 못함)" : (s.Index + 1) + "번째 / 전체 " + s.Edits + "개");
             for (int i = 0; i < s.Levels.Count; i++)
             {
                 Level l = s.Levels[i];

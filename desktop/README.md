@@ -78,12 +78,18 @@ npm.cmd --prefix desktop run dev:demo                 # 합성 입력창과 가�
   | `chatgpt-web` | chrome | https, chatgpt.com | - | 편집 요소 | 가능 |
   | `claude-web` | chrome | https, claude.ai | - | Edit, `box`, ProseMirror | 가능 |
   | `claude-app` | claude | https, claude.ai | Anthropic, PBC | Edit, `box`, ProseMirror | 가능 |
-  | `chatgpt-app` | ChatGPT | 안 읽힘(읽히면 chatgpt.com) | OpenAI OpCo, LLC | Edit, ProseMirror | **이름이 "무엇이든 요청하세요"일 때만** |
+  | `chatgpt-app` | ChatGPT | 안 읽힘(읽히면 chatgpt.com) | OpenAI OpCo, LLC | Edit, ProseMirror | **새 채팅 문구이거나 대화 아래 입력창이 확실할 때만** |
 
   크롬 **주소창·검색창·브라우저 UI**는 웹 문서 밖이라 주소가 없어 걸러진다.
-- ChatGPT 앱에는 메시지 입력창과 수정 칸을 가르는 AutomationId 가 없다. 그래서 요소 이름(Name)이 확인된 안내
-  문구("무엇이든 요청하세요")와 같을 때만 쓴다. 다르거나 비어 있으면 `canApply=false`로 복사만 된다.
-  앱 언어를 바꾸거나 문구가 바뀌면 복사만 되므로, 새 문구를 확인한 뒤 `Targets.cs`의 `WriteNames`에 더한다.
+- ChatGPT 앱에는 메시지 입력창과 수정 칸을 가르는 AutomationId 가 없다. 그래서 둘 중 하나일 때만 쓴다.
+  ① 요소 이름이 새 채팅 안내 문구("무엇이든 요청하세요")와 같다. ② 구조로 대화 아래 입력창이 확실하다(`Composer.cs`):
+  가까운 부모의 클래스가 `ComposerLayoutBody`로 시작하고, 그 상자 안에 파일 추가와 전송 버튼이 있고, `footer-`로 시작하는
+  영역 안이며, `transcriptContent` 밖이다. 하나라도 없거나 못 읽으면 `canApply=false`로 복사만 된다.
+  빈 칸이거나 답변 생성 중이라 전송 버튼이 음성·중지로 바뀌어 있으면 그동안 복사만 된다.
+  취소·저장 버튼이나 조상의 `user-message-edit`가 보이면 ①이어도 거부한다. `has-[...]` 같은 조건식 클래스는 보지 않는다.
+- 구조 읽기는 합성 창에서 중앙값 약 20ms, p95 약 26~37ms였다(기존 읽기 약 35ms에 더해짐). 그래서 250ms마다 읽지 않고
+  입력창·이름·빈 칸 여부가 바뀔 때만 읽는다. 허용되지 않은 동안은 최대 1초에 한 번 다시 본다. **쓰기 직전에는 항상 새로 읽는다.**
+  화면에 "적용 가능"이 보여도 그사이 구조가 달라졌으면 적용이 거부된다.
 - `roundtrip`·`replace`에 `--target <이름>`을 적으면 그 대상이 아닐 때 거부한다. 새 대상을 더할 때는 `Verified`를
   빼 두면 복사만 되고, `--target`을 직접 적었을 때만 써 볼 수 있다.
 - 다음도 만족해야 한다.

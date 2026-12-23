@@ -8,7 +8,8 @@ namespace GhostUia
     //
     //  - 브라우저는 주소(https + 호스트)로, 앱은 프로세스 이름 + 유효한 서명자로 확인한다.
     //  - 값이 하나라도 다르거나 확인할 수 없으면 거부한다.
-    //  - WriteNames 가 있으면 요소 이름(Name)이 그 안내 문구와 같을 때만 쓴다. 다르거나 비어 있으면 읽기와 복사만 된다.
+    //  - WriteNames 가 있으면 요소 이름(Name)이 그 안내 문구와 같거나, 구조로 대화 아래의 입력창이 확실할 때만 쓴다(Composer.cs).
+    //    수정 칸 표시가 보이면 이름이 같아도 쓰지 않는다. 확인하지 못하면 읽기와 복사만 된다.
     //  - Verified=false 는 읽기와 복사만 된다(canApply=false). 사용자가 실제 앱에서 확인한 뒤에만 true 로 바꾼다.
     internal sealed record AllowedTarget(string Id, string Platform, string Process)
     {
@@ -22,12 +23,16 @@ namespace GhostUia
         public bool Verified { get; init; }
 
         // trial: 사용자가 --target 으로 이 대상을 직접 적었다. 이름 조건은 이때도 지킨다.
-        internal bool MayWrite(string elementName, bool trial, out string reason)
+        // composer: 입력창 주변 구조를 지금 읽어 판정한다. WriteNames 가 있는 대상에서만 부른다.
+        internal bool MayWrite(string elementName, bool trial, Func<(Composer.Verdict verdict, string reason)> composer, out string reason)
         {
             reason = "";
             if (!Verified && !trial) { reason = "아직 직접 적용을 확인하지 않은 앱입니다(복사만 가능)."; return false; }
-            if (WriteNames is null || WriteNames.Contains(Uia.NormalizeForEmpty(elementName))) return true;
-            reason = "메시지 입력창인지 확인할 수 없습니다(복사만 가능).";
+            if (WriteNames is null) return true;
+            (Composer.Verdict verdict, string why) = composer();
+            if (verdict == Composer.Verdict.Yes) return true;
+            if (verdict == Composer.Verdict.Unknown && WriteNames.Contains(Uia.NormalizeForEmpty(elementName))) return true;
+            reason = "메시지 입력창인지 확인할 수 없습니다(복사만 가능): " + why + ".";
             return false;
         }
     }
@@ -43,7 +48,7 @@ namespace GhostUia
             new("chatgpt-web", "chatgpt", "chrome") { Host = "chatgpt.com", Verified = true },
             new("claude-web", "claude", "chrome") { Host = "claude.ai", ControlType = Edit, AutomationId = "box", ClassToken = ProseMirror, Verified = true },
             new("claude-app", "claude", "claude") { Host = "claude.ai", Signer = "Anthropic, PBC", ControlType = Edit, AutomationId = "box", ClassToken = ProseMirror, Verified = true },
-            // 메시지 입력창과 수정 칸을 가르는 AutomationId 가 없어 이름으로 구분한다.
+            // 메시지 입력창과 수정 칸을 가르는 AutomationId 가 없어 이름(새 채팅)이나 구조(대화 중)로 구분한다.
             new("chatgpt-app", "chatgpt", "ChatGPT")
             {
                 HostIfRead = "chatgpt.com", Signer = "OpenAI OpCo, LLC", ControlType = Edit, ClassToken = ProseMirror,

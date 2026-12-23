@@ -115,8 +115,8 @@ namespace GhostUia
             Target t = Uia.ResolveFocused();
             DraftRead d = Uia.ReadDraft(t.Element);
             if (!d.Ok) return Fail(id, "READ_FAILED", "입력창 내용을 읽을 수 없습니다(빈 글과 다름).");
-            bool canApply = Uia.CanWrite(t, out _);
             string targetId = FindOrAdd(t);
+            bool canApply = FindTarget(targetId)!.MayShowApply(d.Empty) && Uia.CanWrite(t.Element, out _);
             return Ok(id, new()
             {
                 ["targetId"] = targetId,
@@ -139,6 +139,7 @@ namespace GhostUia
             if (t is null) return Fail(id, "TARGET_CHANGED", "원래 입력창 정보가 없습니다. 입력창을 다시 클릭하세요.");
 
             WriteOutcome w = Uia.GuardedWrite(t, expect, to);
+            t.ForgetShown();
             if (w.Code != WriteCode.Ok) return Fail(id, CodeOf(w.Code), w.Message);
 
             var u = new UndoEntry
@@ -162,6 +163,7 @@ namespace GhostUia
             if (t is null) { u.Done = true; return Fail(id, "TARGET_CHANGED", "원래 입력창 정보가 없습니다. 원문은 복사할 수 있습니다."); }
 
             WriteOutcome w = Uia.GuardedWrite(t, u.Applied, u.Original);
+            t.ForgetShown();
             switch (w.Code)
             {
                 case WriteCode.Ok:
