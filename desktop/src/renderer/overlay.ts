@@ -9,9 +9,14 @@ const $ = <T extends HTMLElement>(id: string): T => {
   return el as T
 }
 
+const llmMode = location.hash === '#llm=local' ? 'local' : location.hash === '#llm=remote' ? 'remote' : 'off'
+
 const ui = {
   conn: $('conn'), mascot: $('mascot'), status: $('status'), draft: $('draft'), draftMeta: $('draftMeta'),
-  review: $<HTMLButtonElement>('review'), analysisBox: $('analysisBox'), question: $('question'), choices: $('choices'),
+  review: $<HTMLButtonElement>('review'), advise: $<HTMLButtonElement>('advise'),
+  adviseConfirm: $('adviseConfirm'), adviseConfirmOk: $<HTMLButtonElement>('adviseConfirmOk'),
+  adviseConfirmCancel: $<HTMLButtonElement>('adviseConfirmCancel'),
+  analysisBox: $('analysisBox'), question: $('question'), choices: $('choices'),
   rewriteWrap: $('rewriteWrap'), rewrite: $('rewrite'), tip: $('tip'),
   apply: $<HTMLButtonElement>('apply'), copy: $<HTMLButtonElement>('copy'), keep: $<HTMLButtonElement>('keep'),
   undo: $<HTMLButtonElement>('undo'), notice: $('notice'), draftLabel: $('draftLabel'),
@@ -27,6 +32,7 @@ const CONN: Record<Snapshot['connection'], string> = { online: '로컬 분석', 
 let state: Snapshot | null = null
 let lastSeq = -1
 let localError = ''
+let confirmDraftKey = ''
 /** 적용 성공 안내. 그 글이 그대로 있는 동안만 보여 준다. */
 let applied: { undoId: string; draftId: string; revision: number } | null = null
 
@@ -74,6 +80,8 @@ function render(s: Snapshot): void {
   ui.status.textContent = statusText(s)
 
   const d = s.draft
+  const draftKey = d ? `${d.draftId}:${d.revision}` : ''
+  if (confirmDraftKey && confirmDraftKey !== draftKey) confirmDraftKey = ''
   ui.draft.textContent = d ? d.text : '(없음)'
   const asking = d?.source === 'manual'
   ui.draftMeta.textContent = d ? `· ${d.draftId} rev${d.revision} · ${codeLen(d.text)}자 · ${asking ? '질문' : d.canApply ? `${place()}에 적용` : `${place()} (복사만)`}` : ''
@@ -84,6 +92,10 @@ function render(s: Snapshot): void {
   ui.askModel.disabled = s.busy || s.settings.paused
   ui.askBack.hidden = !asking
   ui.review.disabled = !d || s.busy || s.settings.paused
+  ui.advise.hidden = llmMode === 'off'
+  ui.advise.disabled = !d || s.busy || s.settings.paused || s.connection !== 'online'
+  ui.adviseConfirm.hidden = llmMode !== 'remote' || !d || confirmDraftKey !== draftKey
+  ui.adviseConfirmOk.disabled = s.busy || s.connection !== 'online'
 
   const a = s.analysis && d && s.analysis.draftId === d.draftId && s.analysis.revision === d.revision ? s.analysis : null
   ui.analysisBox.hidden = a === null
@@ -103,7 +115,7 @@ function render(s: Snapshot): void {
   const suggest = a?.status === 'suggest' && a.rewrite !== null && a.suggestionId !== null
   ui.rewriteWrap.hidden = !suggest
   ui.rewrite.textContent = suggest ? a.rewrite : ''
-  ui.tip.textContent = a?.tip ?? ''
+  ui.tip.textContent = a?.tip ? (a.usage.engine === 'remote' ? `[프롬프트 조언 · ${a.usage.model}] ${a.tip}` : a.tip) : ''
   ui.apply.hidden = !suggest
   ui.apply.textContent = d?.canApply ? `Allow · ${place()}에 적용` : `${place()}: 복사만 가능`
   ui.copy.hidden = !suggest
@@ -130,8 +142,29 @@ async function send(cmd: Command): Promise<void> {
 }
 
 ui.review.addEventListener('click', () => {
+  confirmDraftKey = ''
   const d = state?.draft
   if (d) void send({ type: 'review', draftId: d.draftId, revision: d.revision, choiceId: null, remote: false })
+})
+ui.advise.addEventListener('click', () => {
+  const d = state?.draft
+  if (!d) return
+  if (llmMode === 'local') {
+    void send({ type: 'review', draftId: d.draftId, revision: d.revision, choiceId: null, remote: true })
+  } else if (llmMode === 'remote') {
+    const k = `${d.draftId}:${d.revision}`
+    confirmDraftKey = confirmDraftKey === k ? '' : k
+    if (state) render(state)
+  }
+})
+ui.adviseConfirmOk.addEventListener('click', () => {
+  confirmDraftKey = ''
+  const d = state?.draft
+  if (d) void send({ type: 'review', draftId: d.draftId, revision: d.revision, choiceId: null, remote: true })
+})
+ui.adviseConfirmCancel.addEventListener('click', () => {
+  confirmDraftKey = ''
+  if (state) render(state)
 })
 ui.apply.addEventListener('click', () => {
   const a = state?.analysis

@@ -121,6 +121,14 @@ export class ApiClient implements Analyzer, HistoryPort {
     return a
   }
 
+  async advise(req: AnalyzeRequest, signal?: AbortSignal): Promise<Analysis> {
+    const r = await this.call('POST', '/v1/advise', req, this.analyzeTimeoutMs, signal)
+    this.onConnection?.(r.status !== 503)
+    const a = this.unwrap(r)
+    if (!isValidAnalysis(a, req)) throw new AnalyzeError(fail('INTERNAL', '프롬프트 조언 결과를 읽지 못했어요. 다시 눌러 주세요.', true))
+    return a
+  }
+
   async sendEvent(e: GhostEvent): Promise<void> {
     // 정해진 필드만 옮겨 담는다(다른 값이 섞여 나가지 않게).
     const body: GhostEvent = { eventId: e.eventId, draftId: e.draftId, revision: e.revision, kind: e.kind, skill: e.skill }

@@ -24,7 +24,17 @@
     <pre id="draft" class="text"></pre>
   </section>
 
-  <button id="review" type="button" data-ghost-interactive>분석</button>
+  <div class="row">
+    <button id="review" type="button" data-ghost-interactive>분석</button>
+    <button id="advise" type="button" data-ghost-interactive hidden>프롬프트 조언</button>
+  </div>
+  <div id="adviseConfirm" class="box" hidden>
+    <p class="tip">이 초안을 외부 모델(Google AI Studio)로 보내 조언을 받을까요?</p>
+    <div class="row">
+      <button id="adviseConfirmOk" type="button">이번 한 번 전송 동의</button>
+      <button id="adviseConfirmCancel" type="button">취소</button>
+    </div>
+  </div>
 
   <section id="analysisBox" class="box" hidden>
     <p id="question" class="question"></p>
