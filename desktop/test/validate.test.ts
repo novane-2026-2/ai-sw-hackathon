@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { sameDrive } from '../src/main/fileUrl'
 import { MockAnalyzer } from '../src/main/analyzer'
 import { isValidAnalysis, parseCommand } from '../src/main/validate'
 import type { AnalyzeRequest } from '../src/contract'
@@ -61,4 +62,11 @@ test('isValidAnalysis: ID 불일치·불변식 위반을 거부', async () => {
   assert.equal(isValidAnalysis({ ...a, question: '왜?' }, r), false)
   assert.equal(isValidAnalysis({ ...a, extra: 1 }, r), false)
   assert.equal(isValidAnalysis({ ...a, usage: { ...a.usage, inputTokens: 5 } }, r), false)
+})
+
+test('화면 주소 비교는 드라이브 문자 대소문자만 같게 보고 나머지는 그대로 본다', () => {
+  assert.equal(sameDrive('file:///c:/a/overlay.html'), sameDrive('file:///C:/a/overlay.html'))
+  assert.notEqual(sameDrive('file:///c:/a/overlay.html'), sameDrive('file:///c:/A/overlay.html'))
+  assert.notEqual(sameDrive('file:///c:/a/overlay.html'), sameDrive('file:///d:/a/overlay.html'))
+  assert.equal(sameDrive('https://c:/a'), 'https://c:/a')
 })

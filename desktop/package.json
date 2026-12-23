@@ -12,12 +12,15 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
     "test": "node scripts/build.mjs --skip-helper && node --test --test-concurrency=1 \"dist/test/*.test.js\"",
     "dev": "node scripts/build.mjs && electron .",
+    "dev:real": "node scripts/build.mjs && electron . --real",
     "dev:demo": "node scripts/build.mjs && electron . --demo",
     "dev:demo:fake": "node scripts/build.mjs && electron . --demo --fake-target",
     "dev:fakeapi": "node scripts/build.mjs && electron . --fake-api",
     "smoke": "node scripts/build.mjs && electron . --demo --smoke",
     "smoke:api": "node scripts/build.mjs && electron . --fake-api --smoke",
-    "smoke:offline": "node scripts/build.mjs --skip-helper && electron . --smoke"
+    "smoke:offline": "node scripts/build.mjs --skip-helper && electron . --smoke --no-server",
+    "smoke:real": "node scripts/build.mjs && electron . --real --smoke",
+    "test:real": "node scripts/build.mjs --skip-helper && node --test --test-concurrency=1 dist/test/realServer.check.js"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

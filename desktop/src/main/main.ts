@@ -5,17 +5,22 @@
 // 유령 창: 투명·항상 위·테두리 없음·활성화되지 않음(focusable:false). 투명 영역은 클릭 통과,
 // data-ghost-interactive 위에서만 마우스를 받는다. 드래그는 커서를 따라 main 이 창을 옮긴다.
 // 트레이: 상태·일시정지·보이기/숨기기·원문 복사(되돌리기 실패 시)·종료. 단축키 Ctrl+Alt+G = 일시정지 전환.
-//   electron .                    실사용: 루트 .venv Python 으로 `python -m server.ghost_api` 를 띄워 연결
+//   electron . --real             실사용: 실제 도우미 + 실제 서버·엔진. 가짜 관련 옵션은 모두 무시한다
+//   electron .                    위와 같지만 아래 개발용 옵션을 함께 쓸 수 있다
+//   GHOST_SERVER_ROOT             server/ 와 engine/ 이 있는 폴더(기본: desktop 의 상위 폴더)
 //   electron . --fake-api         실사용 경로를 desktop/test 의 가짜 서버로 시험(3번 서버가 없을 때)
 //   GHOST_API_EXTERNAL=1          이미 떠 있는 개발 서버에 GHOST_API_TOKEN·GHOST_PORT 로 연결
 // 서버 연결에 실패하면 "연결 안 됨"으로 표시한다. 몰래 데모로 바꾸지 않는다.
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { mkdtempSync, rmSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { Snapshot } from '../contract'
+import type { Failure, Snapshot } from '../contract'
 import { MockAnalyzer, type Analyzer } from './analyzer'
-import { ApiServer, DEFAULT_PORT, defaultPython, parsePort, type ServerSpec } from './apiServer'
+import { ApiServer, DEFAULT_PORT, parsePort, realServerSpec, resolveServerRoot, type ServerSpec } from './apiServer'
 import { HelperClient, resolveHelperPath } from './helperClient'
+import { sameDrive } from './fileUrl'
 import { clampToArea, dragPosition, initialPosition, type Point } from './overlayGeometry'
 import { Session } from './session'
 import { FakeTarget, UnavailableTarget, type TargetPort } from './target'
@@ -23,19 +28,25 @@ import { trayPng } from './trayIcon'
 import { fail, parseCommand } from './validate'
 
 const argv = process.argv
-const DEMO = argv.includes('--demo')
+const REAL = argv.includes('--real')
+const DEMO = !REAL && argv.includes('--demo')
 const SMOKE = argv.includes('--smoke')
 // 자동 검사(--smoke)는 사용자의 실제 입력창을 읽지 않도록 항상 가짜 입력창을 쓴다.
-const FAKE_TARGET = argv.includes('--fake-target') || SMOKE
-const FAKE_API = argv.includes('--fake-api')
-const EXTERNAL_API = process.env['GHOST_API_EXTERNAL'] === '1'
+const FAKE_TARGET = (!REAL && argv.includes('--fake-target')) || SMOKE
+const FAKE_API = !REAL && argv.includes('--fake-api')
+const EXTERNAL_API = !REAL && process.env['GHOST_API_EXTERNAL'] === '1'
+// 자동 검사용: 서버 폴더가 없는 상황을 만든다.
+const NO_SERVER = SMOKE && argv.includes('--no-server')
+// 자동 검사는 사용자의 실제 기록 DB 를 열지 않는다.
+const smokeDataDir = SMOKE && !DEMO ? mkdtempSync(path.join(os.tmpdir(), 'ghost-smoke-')) : null
 const POLL_MS = 250
 const OVERLAY_SIZE = { width: 360, height: 540 }
 const PAUSE_SHORTCUT = 'CommandOrControl+Alt+G'
+const CONNECTED_LABEL = '로컬 분석'
 
 const desktopRoot = app.getAppPath()
 const overlayHtml = path.join(desktopRoot, 'dist', 'ui', 'renderer', 'overlay.html')
-const overlayUrl = pathToFileURL(overlayHtml).href
+const overlayUrl = sameDrive(pathToFileURL(overlayHtml).href)
 const preloadJs = path.join(desktopRoot, 'dist', 'src', 'preload', 'preload.js')
 
 let overlay: BrowserWindow | null = null
@@ -79,8 +90,7 @@ function makeAnalyzer(): { analyzer: Analyzer | null; connection: Snapshot['conn
   return { analyzer: null, connection: 'offline' } // 서버가 health 를 통과한 뒤에만 붙인다
 }
 
-function serverSpec(): ServerSpec {
-  const repoRoot = path.resolve(desktopRoot, '..')
+function serverSpec(): ServerSpec | Failure {
   const preferredPort = parsePort(process.env['GHOST_PORT']) ?? DEFAULT_PORT
   if (FAKE_API) {
     // Electron 실행 파일을 Node 로 써서 가짜 서버를 띄운다.
@@ -89,7 +99,9 @@ function serverSpec(): ServerSpec {
       env: { ELECTRON_RUN_AS_NODE: '1' }, preferredPort,
     }
   }
-  return { command: defaultPython(repoRoot), args: ['-m', 'server.ghost_api'], cwd: repoRoot, preferredPort }
+  const spec = realServerSpec(NO_SERVER ? path.join(desktopRoot, 'no-such-server') : resolveServerRoot(desktopRoot))
+  if ('code' in spec || !smokeDataDir) return spec
+  return { ...spec, env: { ...spec.env, GHOST_DATA_DIR: smokeDataDir } }
 }
 
 async function connectApi(): Promise<void> {
@@ -107,18 +119,29 @@ async function connectApi(): Promise<void> {
       apiServer.onExit = () => {
         log('분석 서버가 종료되었습니다. 연결 안 됨으로 표시합니다(데모로 바꾸지 않음).')
         s.setAnalyzer(null)
+        s.setHistory(null)
         s.setConnection('offline')
         s.notice({ code: 'UNAVAILABLE', message: '분석 서버가 종료되었습니다. 트레이에서 다시 연결할 수 있습니다.', retryable: true })
       }
-      r = await apiServer.start(serverSpec())
+      const spec = serverSpec()
+      r = 'code' in spec ? spec : await apiServer.start(spec)
     }
-    if ('ok' in r) {
+    if ('ok' in r && r.engineError) {
+      // 서버는 떴지만 엔진이 없다(503). 다시 띄우지 않는다. 통계·이벤트·삭제만 쓴다.
+      s.setAnalyzer(null)
+      s.setHistory(r.client)
+      s.setConnection('offline')
+      s.notice(r.engineError)
+      log('분석 엔진을 불러오지 못했습니다(503). 서버를 다시 띄우지 않고 연결 안 됨으로 표시합니다.')
+    } else if ('ok' in r) {
       r.client.onConnection = (online) => s.setConnection(online ? 'online' : 'offline')
       s.setAnalyzer(r.client)
       s.setConnection('online')
+      s.setHistory(r.client)
       log(`분석 서버 연결됨(127.0.0.1:${r.port}${r.external ? ', 외부' : ''}).`)
     } else {
       s.setAnalyzer(null)
+      s.setHistory(null)
       s.setConnection('offline')
       s.notice(r)
       log(`분석 서버 연결 실패(${r.code}). 연결 안 됨으로 표시합니다.`)
@@ -129,7 +152,7 @@ async function connectApi(): Promise<void> {
 }
 
 function trusted(e: IpcMainInvokeEvent | IpcMainEvent): boolean {
-  return overlay !== null && e.sender === overlay.webContents && e.senderFrame?.url === overlayUrl
+  return overlay !== null && e.sender === overlay.webContents && sameDrive(e.senderFrame?.url ?? '') === overlayUrl
 }
 
 function createOverlay(): BrowserWindow {
@@ -233,7 +256,7 @@ function toggleOverlay(): void {
 function updateTray(s: Snapshot): void {
   if (!tray) return
   const status = s.settings.paused ? '일시정지 중' : s.draft ? `초안 읽는 중(${s.draft.canApply ? '직접 적용 가능' : '복사만'})` : '대기 중'
-  const conn = s.connection === 'demo' ? '데모(가짜 분석)' : s.connection === 'online' ? '연결됨' : '연결 안 됨'
+  const conn = s.connection === 'demo' ? '데모(가짜 분석)' : s.connection === 'online' ? CONNECTED_LABEL : '연결 안 됨'
   tray.setToolTip(`GHOST · ${status} · ${conn}`)
   tray.setImage(nativeImage.createFromBuffer(trayPng(s.settings.paused)))
   tray.setContextMenu(Menu.buildFromTemplate([
@@ -336,9 +359,11 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     s = await wait((s) => s.undoId !== null && !s.busy)
     const second = await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision })
     const appliedText = s.draft.text
+    const appliedMessage = document.getElementById('notice').textContent
+    if (s.connection !== 'demo') s = await wait((s) => s.stats.applied === 1)
     await g.command({ type: 'undo', undoId: s.undoId })
     s = await wait((s) => s.undoId === null && !s.busy && s.stats.undone === 1)
-    return { forged: forged.code, second: second.code, appliedText, restored: s.draft.text }
+    return { forged: forged.code, second: second.code, appliedText, appliedMessage, engine: a.usage.engine, model: a.usage.model, stats: s.stats, restored: s.draft.text }
   })()`)
   // 클릭 통과: 처음엔 통과 → 카드 위 포인터면 받음 → 투명 모서리면 다시 통과. 일시정지 왕복.
   const readStyle = async (): Promise<Record<string, unknown>> => (helper ? await helper.windowStyle(hwndOf(win)) : {})
@@ -374,6 +399,8 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
   const flow = checks['flow'] as Record<string, unknown>
   const flowOk = flow['forged'] === 'BAD_REQUEST' && flow['second'] === 'STALE'
     && typeof flow['appliedText'] === 'string' && (flow['appliedText'] as string).startsWith('슬라이드 수와 순서를 유지')
+    && flow['appliedMessage'] === '적용했어요! 확인하고 직접 전송하세요.'
+    && (!REAL || flow['engine'] === 'local')
     && flow['restored'] === '이 PPT 좀 줄여줘.' && fakeTarget?.textOf('fake-1') === '이 PPT 좀 줄여줘.'
   checks['flowOk'] = flowOk
   const style = checks['windowStyle'] as Record<string, unknown> | undefined
@@ -445,7 +472,7 @@ if (!app.requestSingleInstanceLock()) {
     }
   }).catch(() => {
     console.error('[ghost] 시작 실패')
-    app.exit(1)
+    void stopServer().finally(() => app.exit(1))
   })
   app.on('before-quit', (e) => {
     if (quitting) return
@@ -456,6 +483,11 @@ if (!app.requestSingleInstanceLock()) {
       void stopServer().finally(() => app.exit(0))
     }
   })
+  if (smokeDataDir) {
+    process.on('exit', () => {
+      try { rmSync(smokeDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) } catch { /* 임시 폴더라 남아도 된다 */ }
+    })
+  }
   // 유령 창을 숨기거나 닫아도 트레이에 남는다. 종료는 트레이 메뉴에서.
   app.on('window-all-closed', () => { /* 트레이 유지 */ })
 }

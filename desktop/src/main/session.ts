@@ -12,8 +12,11 @@
 //  - Undo 는 undoId 로 한 번만. 되돌리지 못해도 원문은 메모리에 남겨 복사할 수 있다.
 //  - 자동 분석(autoLocal)은 글이 700ms 동안 그대로이고 한글 조합 중이 아닐 때만, revision 마다 한 번.
 //    조합 여부를 알 수 없으면(null) 700ms 안정만 본다. main 이 직접 쓴 글(적용·되돌리기)은 자동 분석하지 않는다.
-import type { AnalyzeRequest, Analysis, Command, Draft, Failure, Panel, Platform, Receipt, Settings, Snapshot, Stats } from '../contract'
-import { AnalyzeError, type Analyzer } from './analyzer'
+//  - 통계와 레벨은 서버 값만 쓴다. 이벤트는 ID·종류·분류만 보내고, 보내지 못하면 같은 eventId 로 메모리에
+//    남겼다가 다음 기회에 보낸다. 데모(connection='demo')만 메모리에서 따로 센다.
+import { randomUUID } from 'node:crypto'
+import type { AnalyzeRequest, Analysis, Command, Draft, Failure, GhostEvent, Panel, Platform, Receipt, Ref, Settings, Skill, Snapshot, Stats } from '../contract'
+import { AnalyzeError, type Analyzer, type HistoryPort } from './analyzer'
 import type { CaptureResult, TargetPort } from './target'
 import { codePoints, fail, isValidAnalysis, MAX_TEXT } from './validate'
 
@@ -41,11 +44,16 @@ type Bound = {
   targetId: string; draftId: string; revision: number; text: string; canApply: boolean
   changedAt: number    // 마지막으로 글이 바뀐(또는 조합 중이던) 시각
   autoDone: boolean    // 이 revision 은 자동 분석을 했거나 하지 않기로 함
+  skill: Skill         // 이 초안에서 마지막으로 받은 분석의 분류(이벤트용)
+  coachedRev: number | null // 처음으로 통과하지 못한 revision
+  helped: boolean      // 제안을 적용하거나 복사했다(독립 작성이 아님)
+  independentSent: boolean
 }
-type Suggestion = { suggestionId: string; rewrite: string; targetId: string; draftId: string; revision: number; consumed: boolean }
-type UndoEntry = { undoId: string; helperUndoId: string; targetId: string; draftId: string; original: string }
+type Suggestion = { suggestionId: string; rewrite: string; targetId: string; draftId: string; revision: number; skill: Skill; consumed: boolean }
+type UndoEntry = { undoId: string; helperUndoId: string; targetId: string; draftId: string; revision: number; skill: Skill; original: string }
 
 export const STABLE_MS = 700
+const MAX_PENDING_EVENTS = 200
 
 const DEFAULT_SETTINGS: Settings = { paused: false, showHints: true, startAtLogin: false, autoLocal: true }
 const INITIAL_STATS: Stats = {
@@ -69,11 +77,15 @@ export class Session {
   private activeRequest: { requestId: string; abort: AbortController } | null = null
   private writing = false
   private polling = false
+  private helperDown = false
+  private history: HistoryPort | null = null
+  private pendingEvents: GhostEvent[] = []
+  /** 서버 기록 호출은 한 줄로 세운다(이벤트 → 통계, 삭제 순서가 섞이지 않게). */
+  private historyChain: Promise<void> = Promise.resolve()
   private lostPolls = 0
   private error: Failure | null = null
   private listeners = new Set<(s: Snapshot) => void>()
   private inflight = new Set<Promise<void>>()
-  private counter = 0
   private snapshot: Snapshot
 
   constructor(private readonly deps: SessionDeps) {
@@ -101,7 +113,14 @@ export class Session {
   setConnection(c: Snapshot['connection']): void {
     if (this.connection === c) return
     this.connection = c
+    if (c === 'online' && this.error?.code === 'UNAVAILABLE' && !this.helperDown) this.error = null
     this.publish()
+  }
+
+  /** 서버 기록을 붙이거나 뗀다. 붙으면 밀린 이벤트를 보내고 서버 통계를 받는다. */
+  setHistory(h: HistoryPort | null): void {
+    this.history = h
+    if (h) this.syncHistory()
   }
 
   /** 분석기를 붙이거나 뗀다(서버 연결·끊김). 끊기면 진행 중 분석을 취소한다. 데모로 바꾸지 않는다. */
@@ -154,11 +173,17 @@ export class Session {
       case 'retry':
       case 'completed': {
         if (!this.matches(cmd.draftId, cmd.revision)) return this.reject(fail('STALE', '초안이 바뀌었습니다.', true))
-        if (cmd.type === 'retry') this.stats.retries++
-        else this.stats.completed++
+        this.record(cmd.type, cmd, this.bound?.skill ?? 'none')
         this.publish()
         return { ok: true }
       }
+      case 'refreshStats':
+        if (this.demo) return { ok: true }
+        if (!this.history) return this.reject(fail('UNAVAILABLE', '분석 서버에 연결되어 있지 않아 통계를 새로 받을 수 없어요.', true))
+        this.syncHistory(true)
+        return { ok: true }
+      case 'clearHistory':
+        return this.clearHistory()
       case 'panel':
         this.panel = cmd.panel
         this.publish()
@@ -169,8 +194,6 @@ export class Session {
       case 'manual':
       case 'startCapture':
       case 'stopCapture':
-      case 'refreshStats':
-      case 'clearHistory':
         return this.reject(fail('BAD_REQUEST', '이번 단계에서는 아직 지원하지 않는 명령입니다.'))
     }
   }
@@ -183,12 +206,96 @@ export class Session {
     return { ok: true }
   }
 
+  // ---- 서버 기록(이벤트·통계·삭제) ------------------------------------------
+
+  private get demo(): boolean {
+    return this.connection === 'demo'
+  }
+
+  /** 사용자의 선택을 기록한다. 데모는 메모리에서만 세고 서버 집계와 섞지 않는다. */
+  private record(kind: GhostEvent['kind'], ref: Ref, skill: Skill): void {
+    if (this.demo) {
+      const key = kind === 'retry' ? 'retries' : kind
+      this.stats[key]++
+      return
+    }
+    this.pendingEvents.push({ eventId: this.id('evt'), draftId: ref.draftId, revision: ref.revision, kind, skill })
+    if (this.pendingEvents.length > MAX_PENDING_EVENTS) this.pendingEvents.shift()
+    this.syncHistory()
+  }
+
+  private chain(work: (h: HistoryPort) => Promise<void>): void {
+    this.historyChain = this.historyChain.then(async () => {
+      const h = this.history
+      if (h) await work(h)
+    })
+    this.track(this.historyChain)
+  }
+
+  /** 밀린 이벤트를 차례로 보내고 서버 통계를 받는다. report 면 실패를 화면에 알린다. */
+  private syncHistory(report = false): void {
+    if (!this.history) return
+    this.chain(async (h) => {
+      try {
+        while (this.pendingEvents[0]) {
+          const e = this.pendingEvents[0]
+          try {
+            await h.sendEvent(e)
+          } catch (err) {
+            // 거절된 이벤트(400)만 버린다. 그 밖에는 같은 eventId 로 다음에 다시 보낸다(서버가 한 번만 센다).
+            if (!(err instanceof AnalyzeError) || err.failure.code !== 'BAD_REQUEST') throw err
+            this.log(`이벤트 거절됨(${e.kind})`)
+          }
+          if (this.pendingEvents[0] === e) this.pendingEvents.shift()
+        }
+        await this.loadStats(h)
+      } catch (err) {
+        const f = this.historyFailure(err)
+        this.log(`기록 동기화 실패(${f.code})`)
+        if (report) this.notice({ ...f, message: '통계를 새로 받지 못했어요. 잠시 뒤 다시 눌러 주세요.' })
+      }
+    })
+  }
+
+  private async loadStats(h: HistoryPort): Promise<void> {
+    const s = await h.stats()
+    if (this.history !== h) return
+    this.stats = s
+    this.publishIfChanged()
+  }
+
+  private clearHistory(): Receipt {
+    if (this.demo) {
+      this.stats = { ...INITIAL_STATS }
+      this.publish()
+      return { ok: true }
+    }
+    if (!this.history) return this.reject(fail('UNAVAILABLE', '분석 서버에 연결되어 있지 않아 기록을 지울 수 없어요.', true))
+    this.chain(async (h) => {
+      const before = this.pendingEvents.length
+      try {
+        await h.clearHistory()
+        this.pendingEvents.splice(0, before) // 지우기 전의 기록은 나중에도 보내지 않는다
+        if (this.bound) this.bound.coachedRev = null
+        await this.loadStats(h)
+      } catch (err) {
+        this.notice({ ...this.historyFailure(err), message: '기록을 지웠는지 확인하지 못했어요. 다시 눌러 주세요.' })
+      }
+    })
+    return { ok: true }
+  }
+
+  private historyFailure(err: unknown): Failure {
+    return err instanceof AnalyzeError ? err.failure : fail('INTERNAL', '기록 처리 중 오류입니다.', true)
+  }
+
   // ---- 입력창 읽기 --------------------------------------------------------
 
   private onCapture(r: CaptureResult): void {
     if (!r.ok) {
       if (r.code === 'UNAVAILABLE') {
         if (this.error?.code !== 'UNAVAILABLE') {
+          this.helperDown = true
           this.error = fail('UNAVAILABLE', '입력창 도우미를 사용할 수 없습니다: ' + r.message, true)
           this.publish()
         }
@@ -198,7 +305,11 @@ export class Session {
       return
     }
     this.lostPolls = 0
-    if (this.error?.code === 'UNAVAILABLE') this.error = null
+    // 도우미가 되살아났을 때만 지운다. 서버 연결 실패 안내는 남겨 둔다.
+    if (this.helperDown) {
+      this.helperDown = false
+      if (this.error?.code === 'UNAVAILABLE') this.error = null
+    }
 
     if (r.empty || r.placeholder || isBlankOrPlaceholder(r.text)) {
       // 빈 입력창(안내 문구 포함)은 초안이 아니다. 같은 입력창이라도 작성 세션을 끝낸다.
@@ -213,6 +324,7 @@ export class Session {
       this.bound = {
         targetId: r.targetId, draftId: this.id('draft'), revision: 1, text: r.text, canApply: r.canApply,
         changedAt: this.now(), autoDone: false,
+        skill: 'none', coachedRev: null, helped: false, independentSent: false,
       }
       this.log(`초안 시작 ${this.bound.draftId} rev1 (${codePoints(r.text)}자, ${r.canApply ? '직접 적용 가능' : '복사만'})`)
       this.publish()
@@ -266,7 +378,7 @@ export class Session {
     const requestId = this.id('req')
     const abort = new AbortController()
     this.activeRequest = { requestId, abort }
-    this.stats.analyzed++
+    if (this.demo) this.stats.analyzed++
     b.autoDone = true
     const req: AnalyzeRequest = {
       requestId, draftId: b.draftId, revision: b.revision,
@@ -292,7 +404,7 @@ export class Session {
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             abort.abort()
-            reject(new AnalyzeError(fail('TIMEOUT', '분석 응답이 10초 안에 오지 않았습니다.', true)))
+            reject(new AnalyzeError(fail('TIMEOUT', '분석 서버가 시간 안에 답하지 않았어요. 다시 눌러 주세요.', true)))
           }, timeoutMs)
         }),
       ])
@@ -313,15 +425,23 @@ export class Session {
     if (failure) {
       if (failure.code !== 'CANCELLED') this.error = failure
     } else if (!isValidAnalysis(result, req)) {
-      this.error = fail('INTERNAL', '분석 응답 형식이 규격과 다릅니다.', true)
+      this.error = fail('INTERNAL', '분석 결과를 읽지 못했어요. 다시 눌러 주세요.', true)
     } else {
       this.analysis = result
+      b.skill = result.skill
       if (result.status === 'suggest' && result.suggestionId && result.rewrite) {
         this.suggestion = {
           suggestionId: result.suggestionId, rewrite: result.rewrite,
-          targetId, draftId: req.draftId, revision: req.revision, consumed: false,
+          targetId, draftId: req.draftId, revision: req.revision, skill: result.skill, consumed: false,
         }
       }
+      if (result.status !== 'pass') b.coachedRev ??= req.revision
+      else if (b.coachedRev !== null && b.coachedRev < req.revision && !b.helped && !b.independentSent) {
+        // 코칭을 받은 뒤 제안을 쓰지 않고 직접 고쳐 통과했다. 초안마다 한 번. 인정 여부는 서버가 정한다.
+        b.independentSent = true
+        this.record('independent', req, result.skill)
+      }
+      this.syncHistory()
     }
     this.publish()
   }
@@ -359,7 +479,7 @@ export class Session {
       this.writing = false
       if (r.ok) {
         const after = r.text ?? s.rewrite
-        this.undo = { undoId: this.id('undo'), helperUndoId: r.undoId, targetId: b.targetId, draftId: b.draftId, original }
+        this.undo = { undoId: this.id('undo'), helperUndoId: r.undoId, targetId: b.targetId, draftId: b.draftId, revision: s.revision, skill: s.skill, original }
         this.recoverable = null
         b.text = after
         b.revision++
@@ -367,7 +487,8 @@ export class Session {
         b.autoDone = true // 우리가 쓴 글은 자동 분석하지 않는다
         this.analysis = null
         this.suggestion = null
-        this.stats.applied++
+        b.helped = true
+        this.record('applied', s, s.skill)
         this.log(`적용 ${b.draftId} → rev${b.revision}${r.matched ? '' : ' (읽은 값이 미리 본 문장과 다름)'}`)
         if (!r.matched) this.error = fail('INTERNAL', '적용했지만 입력창 내용이 미리 본 문장과 다릅니다. 확인 후 필요하면 되돌리세요.')
       } else {
@@ -399,7 +520,8 @@ export class Session {
     const s = this.liveSuggestion(suggestionId, draftId, revision)
     if ('code' in s) return this.reject(s)
     this.deps.clipboard.writeText(s.rewrite) // 복사만. 붙여 넣기는 사용자가 한다.
-    this.stats.copied++
+    if (this.bound) this.bound.helped = true
+    this.record('copied', s, s.skill)
     this.publish()
     return { ok: true }
   }
@@ -410,7 +532,7 @@ export class Session {
     this.activeRequest = null
     this.analysis = null
     this.suggestion = null
-    this.stats.kept++
+    this.record('kept', { draftId, revision }, this.bound?.skill ?? 'none')
     this.publish()
     return { ok: true }
   }
@@ -436,7 +558,7 @@ export class Session {
         }
         this.analysis = null
         this.suggestion = null
-        this.stats.undone++
+        this.record('undone', u, u.skill)
         this.log('되돌리기 완료')
         if (!r.matched) this.error = fail('INTERNAL', '되돌렸지만 내용이 원문과 다릅니다. 확인하세요.')
       } else if (r.code === 'TARGET_CHANGED' || r.code === 'NOT_TARGET') {
@@ -492,8 +614,7 @@ export class Session {
 
   private id(prefix: string): string {
     if (this.deps.newId) return this.deps.newId(prefix)
-    this.counter++
-    return `${prefix}-${Date.now().toString(36)}-${this.counter}`
+    return `${prefix}-${randomUUID()}` // 서버 DB 에 남으므로 실행이 달라도 겹치지 않아야 한다
   }
 
   private now(): number {

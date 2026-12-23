@@ -1,6 +1,6 @@
 // renderer 에서 온 명령과 분석기에서 온 응답을 main 에서 검증한다.
 // 정해진 키 외의 값(예: apply 에 끼워 넣은 새 문자열)은 받지 않는다.
-import type { AnalyzeRequest, Analysis, Command, Failure, Panel, Settings, Skill } from '../contract'
+import type { AnalyzeRequest, Analysis, Command, Failure, Panel, Settings, Skill, Stats } from '../contract'
 
 type Obj = Record<string, unknown>
 
@@ -80,6 +80,17 @@ export function parseCommand(raw: unknown): Command | null {
     default:
       return null
   }
+}
+
+const STAT_KEYS: readonly (keyof Stats)[] = [
+  'analyzed', 'applied', 'copied', 'kept', 'undone', 'independent', 'retries', 'completed',
+  'measuredCoachTokens', 'estimatedCoachTokens', 'level',
+]
+
+export function isValidStats(v: unknown): v is Stats {
+  if (!isObj(v) || !hasExactly(v, STAT_KEYS) || !STAT_KEYS.every((k) => isUint(v[k]))) return false
+  const level = v['level'] as number
+  return level >= 1 && level <= 5
 }
 
 /** 분석 응답이 규격의 불변식을 지키고, 보낸 요청과 같은 ID 를 돌려줬는지 확인한다. */

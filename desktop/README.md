@@ -18,8 +18,11 @@ npm test              # 자동 테스트(가짜 입력창·가짜 도우미·실
 npm run build         # dist/ 생성 + UIA 도우미 Release 빌드
 npm run smoke         # 실제 Electron 창을 띄워 브리지·창 속성·흐름을 스스로 검사하고 종료(가짜 입력창 사용)
 npm run smoke:api     # 같은 검사를 가짜 분석 서버(HTTP·토큰)로. 직접 띄운 서버가 종료됐는지도 확인
-npm run smoke:offline # 실사용 경로(python -m server.ghost_api). 서버가 없으면 "연결 안 됨"인지 확인
-npm run dev           # 실사용: 루트 .venv Python 으로 분석 서버를 띄워 연결 + 실제 UIA 도우미
+npm run smoke:offline # 서버 폴더가 없을 때 "연결 안 됨"이고 데모로 바뀌지 않는지 확인
+npm run test:real     # 실제 서버 + 엔진 자동 시험(GHOST_SERVER_ROOT 필요, 가짜 입력창·임시 DB)
+npm run smoke:real    # 실제 Electron 창 + 실제 서버 + 엔진(GHOST_SERVER_ROOT 필요, 가짜 입력창·임시 DB)
+npm run dev:real      # 실사용: 실제 UIA 도우미 + 실제 서버 + 엔진(GHOST_SERVER_ROOT 필요)
+npm run dev           # dev:real 과 같지만 GHOST_API_EXTERNAL 등 개발용 옵션을 쓸 수 있다
 npm run dev:fakeapi   # 실사용 경로를 desktop/test 의 가짜 서버로 + 실제 UIA 도우미
 npm run dev:demo      # 가짜 분석기(서버 없이) + 실제 UIA 도우미(실제 ChatGPT 입력창)
 npm run dev:demo:fake # 가짜 분석기 + 가짜 입력창(Chrome 없이 화면만)
@@ -28,7 +31,7 @@ npm run dev:demo:fake # 가짜 분석기 + 가짜 입력창(Chrome 없이 화면
 ### 구조
 
 `시험 화면(renderer) → window.ghost → preload → main(Session) → UIA 도우미(serve)`.
-분석은 지금 `MockAnalyzer`(dev:demo 전용, `connection='demo'`, `usage.engine='mock'`)다.
+분석은 실제 서버(`dev:real`)가 한다. `MockAnalyzer`는 `dev:demo` 전용이다(`connection='demo'`, `usage.engine='mock'`).
 
 - **preload**: `contextIsolation`·`sandbox`·`nodeIntegration=false`. `window.ghost`에는
   `getState`·`subscribe`·`command`만 공개한다.
@@ -185,27 +188,65 @@ dotnet build desktop/uia-helper -c Release
   - `replace` 성공. 한글·이모지·줄바꿈 유지.
   - **바꾼 글이 ChatGPT에 실제로 전송되는 것까지 확인됨(2026-12-23).** (전송은 사용자가 직접 했다.
     도구는 전송을 절대 하지 않는다.)
-- **미확인:** 이번에 고친 도우미(순서 변경·안내 문구 판정·serve 모드)를 실제 ChatGPT에서 다시 돌려 보지 않았다.
+- **앱에서 확인됨(2026-12-23):** 실제 ChatGPT 일반 채팅에서 읽기, 질문 선택, Allow 적용. (실제 서버를 연결하기 전이라 분석 결과는 가짜였다.)
+- **미확인:** `dev:real`(실제 서버·엔진)로 실제 ChatGPT에서 하는 전체 흐름.
   빈 입력창에서 안내 문구가 실제로 접근성 텍스트에 나오는지도 아직 모른다(`probe`·`read`로 확인).
 
 ## 분석 서버 연결 (명세서 [Electron main ↔ FastAPI])
 
-3번 서버가 아직 없어서 `desktop/test/fakeApiServer.ts`(가짜 서버)로 시험한다.
+실제 3번 서버와 1번 엔진에 연결한다. 서버와 엔진 코드는 이 폴더에 없으므로 위치를 `GHOST_SERVER_ROOT`로 알려 준다.
 
-- **기동:** `npm run dev`는 루트 `.venv`의 Python 으로 `python -m server.ghost_api`를 자식 프로세스로 띄운다
-  (cwd = 저장소 루트). 포트는 `GHOST_PORT` 또는 47831, **사용 중이면 빈 포트를 다시 고른다.**
-- **토큰:** 실행마다 새 32바이트 hex(`crypto.randomBytes(32)`)를 만들어 **자식 환경변수로만** 넘긴다.
-  모든 호출은 `Authorization: Bearer …`. URL·로그·renderer 에는 넣지 않는다(테스트로 URL 확인).
-- **연결 확인:** `GET /v1/health`가 `{ok:true, version:"1.0.0"}`일 때만 연결한다. 토큰이 틀리면(401)이나
-  버전이 다르면 바로 실패, 아직 안 떴으면 최대 20초 기다린다. 시작 중에 죽으면 바로 실패.
-- **분석:** `POST /v1/analyze`, main 쪽 **10초 시간 제한**(넘으면 `TIMEOUT`). 다시 시도하지 않는다.
-  응답은 규격 불변식과 requestId·draftId·revision 일치를 검사하고, 어긋나면 `INTERNAL`로 거부한다.
-- **실패:** 400/401/503/504/500 → `BAD_REQUEST`/`UNAUTHORIZED`/`UNAVAILABLE`/`TIMEOUT`/`INTERNAL`.
-  서버가 보낸 상세 문구는 화면에 내지 않는다. 연결이 끊기면 `connection='offline'` + `UNAVAILABLE`.
-  **어떤 실패에서도 몰래 데모로 바꾸지 않는다.** 트레이의 "분석 서버 다시 연결"로 다시 시도한다.
-- **종료:** 직접 띄운 서버 프로세스만 끝낸다(먼저 종료 요청, 2초 뒤에도 남으면 그 PID 트리만 강제 종료).
-- **외부 서버:** `GHOST_API_EXTERNAL=1`이면 이미 떠 있는 개발 서버에 `GHOST_API_TOKEN`·`GHOST_PORT`로 붙고,
-  프로세스를 띄우거나 끄지 않는다.
+```powershell
+# 서버 폴더에서 한 번만: Python 3.12 가상환경 만들기
+cd C:\dev\ghost-int
+py -3.12 -m venv server\.venv
+server\.venv\Scripts\python.exe -m pip install -r server\requirements.txt
+
+# desktop 폴더에서
+$env:GHOST_SERVER_ROOT = "C:\dev\ghost-int"
+npm run dev:real
+```
+
+- **기동:** `<GHOST_SERVER_ROOT>/server/.venv`의 Python 으로 `python -m server.ghost_api`를 자식 프로세스로 띄운다.
+  엔진은 서버가 같은 프로세스에서 불러온다. 값이 없으면 desktop 의 상위 폴더를 본다(네 파트를 합친 뒤의 위치).
+  포트는 `GHOST_PORT` 또는 47831이고, **사용 중이면 빈 포트를 고른다.** 서버 폴더에 `__pycache__`를 만들지 않는다.
+- **원격 호출 없음:** `remoteAllowed`는 항상 `false`다. 자식에게 `OPENAI_*`, `GHOST_LLM_*`, `GHOST_EXPERIMENT_*`,
+  `GHOST_ENGINE`을 넘기지 않으므로, 키가 설정된 PC 에서도 원격 모델이나 mock 엔진을 쓰지 않는다.
+- **토큰:** 실행마다 새 32바이트 hex 를 만들어 **자식 환경변수로만** 넘긴다. URL·로그·renderer 에는 넣지 않는다.
+  호출은 main 의 `fetch`로만 한다(`Origin`이 붙으면 서버가 401).
+- **연결 확인:** `GET /v1/health`가 `{ok:true, version:"1.0.0"}`일 때만 "로컬 분석"으로 표시한다. 아직 안 떴으면 최대 20초 기다린다.
+- **health 503:** 서버는 떴지만 엔진을 못 불러온 상태다. **다시 띄우지 않고** "연결 안 됨"과 이유를 보여 준다.
+  서버는 그대로 두므로 통계·기록 지우기는 된다. 사용자가 트레이의 "분석 서버 다시 연결"을 누를 때만 다시 띄운다.
+- **분석:** `POST /v1/analyze`, main 쪽 10초 제한. 자동으로 다시 시도하지 않는다. 사용자가 다시 누르면 새 `requestId`를 쓴다.
+  글이 바뀌면 진행 중인 요청의 **연결을 끊어** 서버가 분석을 멈추게 한다.
+- **실패:** 서버가 보낸 상세 문구 대신 앱의 쉬운 문구를 보여 준다. **어떤 실패에서도 데모로 바꾸지 않는다.**
+- **종료:** 직접 띄운 서버 프로세스만 끝낸다.
+
+### 이벤트·통계·기록 지우기
+
+- `applied`·`copied`·`kept`·`undone`·`retry`·`completed`·`independent`를 `POST /v1/events`로 보낸다.
+  본문은 `eventId`·`draftId`·`revision`·`kind`·`skill`뿐이다. **원문과 개선문은 보내지 않는다.**
+- `independent`는 코칭을 받은 초안을 제안 없이 직접 고쳐 통과했을 때 초안마다 한 번 보낸다. 인정 여부는 서버가 정한다.
+- 화면의 통계와 레벨, 분석 요청의 `level`은 `GET /v1/stats` 값이다. 데모만 메모리에서 따로 센다.
+- 이벤트를 못 보내면 메모리에 최대 200개까지 두었다가 같은 `eventId`로 다시 보낸다. 앱을 끄면 남은 것은 사라진다.
+- "기록 지우기"는 두 번 눌러야 `DELETE /v1/history`를 보낸다.
+- 실제 기록은 서버가 `%LOCALAPPDATA%\GHOST`에 둔다(글 없음). 자동 시험은 임시 폴더를 쓰고 지운다.
+
+### 실제 서버·엔진 시험 결과 (2026-12-23, integration/ghost 606fdd5)
+
+`npm run test:real` 9/9, `npm run smoke:real` 통과. 가짜 입력창과 합성 문장으로 했다. 분석은 한 번에 약 5~10ms 걸렸다.
+
+| 입력 | 결과 |
+|---|---|
+| 이 PPT 좀 줄여줘. → `body` | 질문 "PPT에서 뭘 줄일까?" → 제안(`preserve`) |
+| 동아리 환영 문자 두 문장(auto) | `pass` |
+| MCP는 언제 쓰면 좋아?(ask) | `tip` |
+| 발표 PPT 만들어줘 | 질문 "이 발표를 누가 들어?" → 제안 |
+| 교수님께 메일 써줘 | 질문 "어떤 목적으로 보내는 메일이야?" → 제안 |
+| 이 코드 고쳐줘 | 질문 "코드에서 어떤 부분을 개선할까?" → 제안 |
+| 17 곱하기 25는? | `pass` |
+
+엔진 파일을 일부러 망가뜨린 복사본으로 503 도 확인했다. `ask`는 서버 호출만 시험했고 앱 화면에서는 아직 쓸 수 없다.
 
 ### 환경변수
 
@@ -214,16 +255,17 @@ dotnet build desktop/uia-helper -c Release
 | `GHOST_PORT` | 분석 서버 포트(기본 47831). 사용 중이면 다른 포트를 고른다 |
 | `GHOST_API_TOKEN` | main 이 만들어 자식에게만 넘김. `GHOST_API_EXTERNAL=1`일 때만 사용자가 지정 |
 | `GHOST_API_EXTERNAL` | `1`이면 실행 중인 개발 서버에 연결 |
-| `GHOST_PYTHON` | 루트 `.venv` 대신 쓸 Python 경로 |
+| `GHOST_SERVER_ROOT` | `server/`와 `engine/`이 있는 폴더. 기본은 desktop 의 상위 폴더 |
+| `GHOST_PYTHON` | `<서버 폴더>/server/.venv` 대신 쓸 Python 경로 |
+| `GHOST_DATA_DIR` | 서버 기록 DB 폴더(서버가 읽음). 기본 `%LOCALAPPDATA%\GHOST` |
 | `GHOST_UIA_HELPER` | 빌드된 `GhostUia.exe` 대신 쓸 도우미 경로 |
 
-가짜 서버 전용: `FAKE_API_MODE`(normal·slow·wrong-version·bad-analysis·error-503·exit-on-analyze·exit-now·never-listen),
+가짜 서버 전용: `FAKE_API_MODE`(normal·slow·wrong-version·bad-analysis·error-503·no-engine·events-503-once·exit-on-analyze·exit-now·never-listen),
 `FAKE_API_READY_MS`. 가짜 서버의 분석 결과는 `usage.engine='mock'`이다. `dev:fakeapi`에서는 화면에
-"연결됨"이 보이지만 결과는 가짜다.
+"로컬 분석"이 보이지만 결과는 가짜다.
 
 ## 아직 안 만든 것 / 남은 연결 지점
 
-- 3번 실제 서버(`server.ghost_api`)와의 연결은 **미검증**(서버가 아직 없음). 루트 `.venv`도 없다.
-- `/v1/events`·`/v1/stats`·`/v1/history` 호출, 통계의 서버 집계(지금 통계는 main 메모리의 로컬 값).
+- 재시도(`retry`)·완료(`completed`) 표시는 명령만 받는다. 누르는 버튼은 4번 화면에서 만든다.
 - 4번 `ui/`와의 연결(지금은 desktop 안의 시험용 간단 화면). 끌기 방식 차이는 `HANDOFF.md`.
 - `ask`·`manual`·원격 분석(동의 화면), 화면 인식·OCR, macOS, 다른 AI 사이트, 부팅 시 실행, 설치 패키지는 이번 범위 밖.

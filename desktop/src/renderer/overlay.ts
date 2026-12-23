@@ -13,17 +13,20 @@ const ui = {
   review: $<HTMLButtonElement>('review'), analysisBox: $('analysisBox'), question: $('question'), choices: $('choices'),
   rewriteWrap: $('rewriteWrap'), rewrite: $('rewrite'), tip: $('tip'),
   apply: $<HTMLButtonElement>('apply'), copy: $<HTMLButtonElement>('copy'), keep: $<HTMLButtonElement>('keep'),
-  undo: $<HTMLButtonElement>('undo'), error: $('error'), pause: $<HTMLButtonElement>('pause'), card: $('card'),
+  undo: $<HTMLButtonElement>('undo'), notice: $('notice'), stats: $('stats'),
+  refreshStats: $<HTMLButtonElement>('refreshStats'), clearHistory: $<HTMLButtonElement>('clearHistory'), error: $('error'), pause: $<HTMLButtonElement>('pause'), card: $('card'),
 }
 
 const MASCOT: Record<Snapshot['mascot'], string> = {
   idle: '👻', wave: '👋', reading: '👀', idea: '💡', 'thumbs-up': '👍', sparkle: '✨', sleep: '💤', fade: '🌫️',
 }
-const CONN: Record<Snapshot['connection'], string> = { online: '연결됨', offline: '연결 안 됨', demo: '데모(가짜 분석)' }
+const CONN: Record<Snapshot['connection'], string> = { online: '로컬 분석', offline: '연결 안 됨', demo: '데모(가짜 분석)' }
 
 let state: Snapshot | null = null
 let lastSeq = -1
 let localError = ''
+/** 적용 성공 안내. 그 글이 그대로 있는 동안만 보여 준다. */
+let applied: { undoId: string; draftId: string; revision: number } | null = null
 
 function codeLen(s: string): number {
   let n = 0
@@ -41,6 +44,15 @@ function statusText(s: Snapshot): string {
   if (a.status === 'clarify') return '하나만 골라 주세요.'
   if (a.status === 'suggest') return s.draft.canApply ? '이렇게 바꾸면 어때요? Allow 를 눌러야 적용돼요.' : '이 입력창은 직접 바꿀 수 없어 복사만 할 수 있어요.'
   return '팁이 있어요.'
+}
+
+function trackApplied(prev: Snapshot | null, s: Snapshot): void {
+  const d = s.draft
+  if (s.undoId !== null && d && !s.busy && !s.error && prev !== null && prev.undoId !== s.undoId) {
+    applied = { undoId: s.undoId, draftId: d.draftId, revision: d.revision }
+  } else if (applied && (s.undoId !== applied.undoId || d?.draftId !== applied.draftId || d.revision !== applied.revision)) {
+    applied = null
+  }
 }
 
 function render(s: Snapshot): void {
@@ -84,6 +96,9 @@ function render(s: Snapshot): void {
 
   ui.undo.hidden = s.undoId === null
   ui.undo.disabled = s.busy
+  const st = s.stats
+  ui.stats.textContent = `레벨 ${st.level} · 분석 ${st.analyzed} · 적용 ${st.applied} · 복사 ${st.copied} · 유지 ${st.kept} · 되돌림 ${st.undone} · 독립 ${st.independent}`
+  ui.notice.textContent = applied ? '적용했어요! 확인하고 직접 전송하세요.' : ''
   ui.error.textContent = localError || s.error?.message || ''
 }
 
@@ -120,11 +135,30 @@ ui.undo.addEventListener('click', () => {
   if (u) void send({ type: 'undo', undoId: u })
 })
 
+ui.refreshStats.addEventListener('click', () => void send({ type: 'refreshStats' }))
+// 되돌릴 수 없으므로 4초 안에 한 번 더 눌러야 지운다.
+let clearArmed: ReturnType<typeof setTimeout> | null = null
+function disarmClear(): void {
+  if (clearArmed) clearTimeout(clearArmed)
+  clearArmed = null
+  ui.clearHistory.textContent = '기록 지우기'
+}
+ui.clearHistory.addEventListener('click', () => {
+  if (clearArmed) {
+    disarmClear()
+    void send({ type: 'clearHistory' })
+    return
+  }
+  ui.clearHistory.textContent = '한 번 더 누르면 지워요'
+  clearArmed = setTimeout(disarmClear, 4000)
+})
+
 // 규격: 먼저 구독하고 getState. 이미 받은 seq 이하는 버린다.
 function accept(s: Snapshot): void {
   if (s.seq <= lastSeq) return
   lastSeq = s.seq
   localError = ''
+  trackApplied(state, s)
   render(s)
 }
 const ghost = window.ghost
