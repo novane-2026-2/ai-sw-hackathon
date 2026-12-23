@@ -59,13 +59,26 @@ async function check() {
     },720);
     downloaded=state==='ready';
   } catch(e){console.log('CHECK app_download_error',e.name)}
-  if(!downloaded&&!(await tags())?.some(m=>m.name===model)){
-    console.log('CHECK official_cli_pull_fallback');
-    const child=spawn(cli,['pull',model],{stdio:['ignore','ignore','pipe']});
-    let tail='';child.stderr.on('data',d=>{tail=(tail+d.toString()).slice(-800)});
-    const status=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',resolve)});
-    if(status!==0){console.log('CHECK pull_error',tail.replace(/https?:\/\/\S+/g,'[url]').slice(-220));throw Error('pull failed')}
+  if(page&&!downloaded){
+    const summary=(await page.locator('body').innerText({timeout:2500})).split('\n').filter(l=>/실패|못했|디스크|부족|다시|연결|완료|받지|멈췄|중단/.test(l));
+    console.log('CHECK setup_first_try',JSON.stringify(summary.slice(0,5)));
+    const file=path.join(process.env.LOCALAPPDATA,'Ollama','server.log');
+    const tail=fs.existsSync(file)?fs.readFileSync(file,'utf8').slice(-12000):'';
+    console.log('CHECK server_diagnostics',JSON.stringify([...new Set(tail.match(/connection reset|time[d ]?out|unexpected EOF|digest mismatch|out of space|file is being used|in use by another|access is denied|invalid character|not enough|context canceled|checksum|error=[a-z_]+|maximum retries|not found|no space|broken pipe|too many requests|The process cannot|deadline exceeded/ig)||[])]));
+    for(let attempt=1;attempt<=2&&!downloaded;attempt++){
+      await page.getByRole('button',{name:'다시 확인하기',exact:true}).click({timeout:12000});
+      let next=await until(async()=>{const t=await page.locator('#primary').innerText();return ['모델 다운로드','로컬 AI 사용하기'].includes(t)?t:null},18);
+      if(next==='모델 다운로드'){
+        await page.locator('#primary').click({timeout:8000});
+        console.log('CHECK retry_app_pull',attempt);
+        await sleep(2500);
+        next=await until(async()=>{const t=await page.locator('#primary').innerText();return ['다시 확인하기','로컬 AI 사용하기'].includes(t)?t:null},320);
+      }
+      downloaded=next==='로컬 AI 사용하기';
+      console.log('CHECK retry_result',attempt,downloaded)
+    }
   }
+  if(!downloaded)throw Error('Cannot finish setup in GHOST');
   const record=(await tags())?.find(m=>m.name===model);
   if(!record?.size)throw Error('model not installed');
   console.log('CHECK model_download',JSON.stringify({in_app:downloaded,digest:record.digest,name:record.name,bytes:record.size,seconds:(Date.now()-start)/1000}));

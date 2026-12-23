@@ -17,16 +17,20 @@ def err(e):
 log('ollama',**http(base+'/api/version')[0])
 assert any(x['name']==model and x['size'] for x in http(base+'/api/tags')[0]['models'])
 direct=False
-for i in range(2):
+for i in range(1):
     started=time.perf_counter()
     try:
-        res,_=http(base+'/api/chat',dict(model=model,stream=False,think=False,keep_alive='10m',messages=[dict(role='user',content='Reply with the single word GHOST.')],options=dict(temperature=0,num_predict=12,**({'num_ctx':1024} if i else {}))),timeout=170)
+        res,_=http(base+'/api/chat',dict(model=model,stream=False,think=False,keep_alive='10m',messages=[dict(role='user',content='Reply with the single word GHOST.')],options=dict(temperature=0,num_predict=12,num_ctx=2048)),timeout=160)
         response=res.get('message',{}).get('content','').strip()
         direct=bool(response and res.get('done') and res.get('eval_count',0))
         log('raw_local_inference',success=direct,match='GHOST' in response.upper(),completion_tokens=res.get('eval_count'),prompt_tokens=res.get('prompt_eval_count'),load_s=res.get('load_duration',0)/1e9,seconds=round(time.perf_counter()-started,3),reduced_context_retry=bool(i))
         if direct:break
     except Exception as ex:log('raw_inference_failure',error=err(ex),seconds=round(time.perf_counter()-started,2))
 time.sleep(.5)
+try:
+    ps=http(base+'/api/ps')[0]
+    log('runtime',models=[{k:m.get(k) for k in ('name','size','size_vram','context_length')} for m in ps.get('models',[])])
+except Exception: pass
 def probe():
     received=0
     token=secrets.token_hex(32)
