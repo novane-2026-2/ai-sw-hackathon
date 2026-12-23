@@ -2,6 +2,34 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { advisorName, advisorPreview, sameAdvisorPreview, opacity, position, levelOf,
   practicePlan, remotePreview, samePreview, visibleAdvice } from "../src/pet/policy.mjs";
+import { NUDGE_AFTER, canNudge, emptyMoves, shouldNudge, trackMoves } from "../src/pet/handoff.mjs";
+
+test("move nudge counts new drafts per target and suggests only once", () => {
+  const draft = (id, rev = 1, source = "accessibility") => ({ draftId: id, revision: rev, source, platform: "chatgpt" });
+  let s = emptyMoves;
+  assert.equal(trackMoves(s, draft("m", 1, "manual"), "Claude 앱"), s); // 직접 질문은 세지 않는다
+  assert.equal(trackMoves(s, null, "Claude 앱"), s);                    // 초안이 없으면 그대로
+  s = trackMoves(s, draft("a"), "Claude 앱");
+  assert.equal(s.count, 1);
+  assert.equal(trackMoves(s, draft("a", 2), "Claude 앱").count, 1);     // 같은 초안의 개정은 새 글이 아니다
+  for (let i = 2; i <= NUDGE_AFTER; i++) s = trackMoves(s, draft("d" + i), "Claude 앱");
+  assert.equal(s.count, NUDGE_AFTER);
+  assert.ok(shouldNudge(s));
+  s = { ...s, nudged: true };
+  assert.equal(shouldNudge(s), false);                                 // 한 번 권하면 다시 권하지 않는다
+  assert.deepEqual(trackMoves(s, draft("x"), "ChatGPT 웹"),             // 대상이 바뀌면 새 대화로 보고 다시 센다
+    { count: 1, target: "ChatGPT 웹", key: "x", nudged: false });
+});
+
+test("the ghost never nudges first when graduated, paused or auto-bubbles off", () => {
+  const base = { settings: { paused: false, showHints: true }, stats: { level: 2 } };
+  assert.ok(canNudge(base));
+  assert.equal(canNudge({ ...base, settings: { paused: true, showHints: true } }), false);
+  assert.equal(canNudge({ ...base, settings: { paused: false, showHints: false } }), false);
+  assert.equal(canNudge({ ...base, stats: { level: 5 } }), false);
+  assert.equal(canNudge(null), false);
+  assert.equal(canNudge({ settings: null, stats: { level: 1 } }), false);
+});
 
 test("pet approval is exact, including time, location, provider and copy-only drafts", () => {
   const draft = {draftId:"d", revision:1, source:"accessibility", text:"  합성\n초안 ", canApply:false};
