@@ -6,6 +6,18 @@
 
 현재 브랜치 **integration/ghost-unified**의 기본 앱은 Windows의 ChatGPT·Claude 입력창을 읽는 Electron 펫이다. [다른 PC 설치, Ollama 검증, 실제 입력창 확인](docs/INTEGRATION.md) 순서로 진행한다. 로컬 규칙 검토와 모델 추천은 키 없이 쓸 수 있다. 모델에 보내는 프롬프트 조언에는 매번 확인이 필요하다.
 
+### Windows x64 설치
+
+`release/installer/GHOST Setup 1.0.0.exe`를 대상 PC로 복사해 설치하고 시작 메뉴에서 **GHOST**를 연다. 작업 표시줄 알림 영역에서 GHOST를 우클릭해 **종료**하면 로컬 분석 서버도 함께 종료된다. 설치 파일에는 Python과 Windows 입력창 도우미가 포함된다.
+
+개발 PC에서 설치 파일을 다시 만들려면 아래 Electron 개발 의존성을 준비한 뒤 루트 가상환경에 `PyInstaller==6.22.3`을 설치하고 `.\.venv\Scripts\python.exe tools/package_windows.py`를 실행한다.
+
+### 개발 PC에서 바로가기로 실행
+
+`release/GHOST.lnk`를 더블클릭하면 GHOST가 열린다. 종료하려면 작업 표시줄 알림 영역의 GHOST 아이콘을 우클릭하고 **종료**를 선택한다. 아이콘이 숨겨져 있으면 알림 영역의 **^** 버튼을 누른다.
+
+처음 체크아웃했거나 소스를 변경했다면 아래 Electron 개발 의존성을 준비한 뒤 저장소 루트에서 `powershell -NoProfile -ExecutionPolicy Bypass -File desktop/scripts/create-shortcut.ps1`을 실행한다. 이 스크립트는 UI와 데스크톱 코드를 빌드하고 바로가기를 만든다. 바로가기를 바탕 화면으로 복사해도 같은 체크아웃의 앱이 열리며, 체크아웃을 옮기면 바로가기를 다시 만든다.
+
 ## Windows 휴대용 펫 별도 실행
 
 배포본 `GHOST-Pet-Coach-v2.zip`을 **모두 압축 풀기**한 뒤 `GHOST/GHOST.cmd`를 더블클릭한다. Windows x64용 Python과 Tk가 포함돼 있다. 저장소에서 직접 실행할 때는 Tk가 포함된 Python 3.12 이상으로 `GHOST.pyw`를 연다. 기본 로컬 코칭은 별도 서버나 API 키 없이 동작한다.
