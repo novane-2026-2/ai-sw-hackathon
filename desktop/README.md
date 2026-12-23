@@ -162,7 +162,7 @@ dotnet build desktop/uia-helper -c Release
 | `GhostUia inspect [--delay <초>]` | **다른 앱 조사용(확인만).** 프로세스·서명자·웹 호스트·요소 종류·AutomationId·ClassName·읽기/쓰기 지원. 아래 참고 |
 | `GhostUia inspect-conversation [--delay <초>]` | **대화 읽기 조사(확인만).** 허용한 네 대상에서 글자 수·메시지 수·읽은 범위. 본문은 출력 안 함. 아래 참고 |
 | `GhostUia inspect-attachment [--delay <초>]` | **첨부 조사(확인만).** 입력창에 붙은 파일의 개수·확장자·표시 종류. 파일 이름은 출력 안 함. 아래 참고 |
-| `GhostUia inspect-usage [--delay <초>]` | **사용량 읽기(확인만).** 직접 보낸 `/context` 결과의 전체·최대·비율·Messages. 대화 글은 출력 안 함. 아래 참고 |
+| `GhostUia inspect-usage [--delay <초>]` | **사용량 읽기(확인만).** 앱의 이사 권유도 같은 판정을 쓴다. 직접 보낸 `/context` 결과의 전체·최대·비율·Messages. 대화 글은 출력 안 함. 아래 참고 |
 | `GhostUia read [--delay <초>]` | 현재 입력창 내용(논리 글)과 빈 입력창 판정을 화면에 표시 |
 | `GhostUia roundtrip [--delay <초>] [--target <이름>] [--to <새글>]` | 읽기→바꾸기→되돌리기 (기본값: 한글 여러 줄 샘플) |
 | `GhostUia replace [--delay <초>] [--target <이름>] --expect <원문> --to <새글>` | 현재 내용이 `원문`과 같을 때만 바꾸기. **`--to` 필수** |
@@ -218,9 +218,11 @@ dotnet build desktop/uia-helper -c Release
 - 표시를 못 찾으면 "0개"가 아니라 "첨부 표시를 찾지 못함"이라고 한다. 첨부가 없는지 읽히지 않는지 가를 수 없다.
 - 제거 버튼·이미지 문구("Remove file", "파일 제거" 등)는 후보다. 합성 화면에서만 확인했고, 실제 네 대상은 **사용자 확인 항목**이다.
 
-#### `inspect-usage` — 직접 보낸 `/context` 결과의 토큰 사용량 읽기 (앱에 연결 안 함)
+#### `inspect-usage` — 직접 보낸 `/context` 결과의 토큰 사용량 읽기
 
-- Claude 웹·앱에서만 읽는다. ChatGPT 의 `/status`는 실제 모양을 확인하지 않아 화면을 읽지 않고 모름으로 둔다.
+- **앱 연결:** Claude 앱에서 새 초안이 시작되면 같은 읽기를 한 번 해서 이사 권유에 쓴다. 30초에 한 번까지만 읽고, 글 읽기·적용과
+  다른 도우미 프로세스를 쓴다(`src/main/usageWatch.ts`). 권유 기준과 화면 전달 방식은 [HANDOFF.md](HANDOFF.md) 6번에 있다.
+- 조사 명령은 Claude 웹·앱에서 읽는다. ChatGPT 앱의 일반 대화에서 `/status`는 명령이 아니라 일반 메시지로 전송되므로 화면을 읽지 않고 모름으로 둔다.
 - 메시지를 구분하지 못해도 결과 모양으로 찾는다. `Tokens: 591.5k / 1m (59%)` 줄과 Messages 줄이 **같은 결과에 모두 있고**
   비율이 1%포인트 안에서 맞아야 한다. 표도 없고 AI 답변인지도 모르면 사용자가 붙여 넣은 글일 수 있어 모름이다.
 - 입력창, 사용자 글의 숫자, 코드 블록, `/context`가 아닌 질문에 답한 예시는 쓰지 않는다.
@@ -229,7 +231,7 @@ dotnet build desktop/uia-helper -c Release
 - **찾지 못함**(읽히는 결과가 없음)과 **모름**(있지만 확실하지 않음)을 구분한다. 찾지 못했으면 `/context`를 다시 보내라고 안내한다.
 - 결과 뒤에 메시지가 있으면 "이전 측정값"이다. 메시지를 구분하지 못하고 결과 뒤에 다른 글이 있으면 시점은 모름이다.
 - 읽은 글자 수로 토큰을 추정하지 않는다. 실제 Claude 앱의 긴 대화에서 화면 근처 메시지 4개만 읽혔다(사용자 확인).
-- 합성 창으로만 확인했다. 실제 `/context` 화면이 표로 읽히는지는 **사용자 확인 항목**이다.
+- 실제 Claude 앱에서 `inspect-usage`가 `/context` 결과를 정확히 읽었다(사용자 확인). 앱에 연결한 뒤의 동작은 합성 창과 자동 테스트로만 확인했다.
 
 #### `inspect` — 다른 앱 조사 (지원 추가 아님)
 
