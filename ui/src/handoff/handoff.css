@@ -64,7 +64,7 @@
 .handoff .fields, .handoff dl, .handoff .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0 0 }
 .handoff .row button { height: 100% }
 .handoff label { margin: 0; font-size: calc(15 * var(--u)); font-weight: bold }
-.handoff textarea {
+.handoff textarea, .handoff .usage input {
   display: block; width: 100%; min-height: 4.6em; margin: 5px 0 0; padding: .6em .7em;
   font-family: inherit; font-size: calc(16 * var(--u)); line-height: 1.55; font-weight: 400;
   border-radius: 12px; border: 1px solid #968aa9; background: #fdfcff; color: #211934;
@@ -72,18 +72,23 @@
 }
 .handoff textarea[aria-label="네 칸 요약 답변"] { min-height: 7.6em }
 .handoff textarea::placeholder { color: #625873; opacity: 1 }
-.handoff :is(button, textarea, summary, h3):focus-visible { outline: 3px solid #38149c; outline-offset: 3px }
+.handoff :is(button, textarea, input, summary, h3):focus-visible { outline: 3px solid #38149c; outline-offset: 3px }
 .handoff article { padding: 14px; margin-top: 14px; font-size: calc(15 * var(--u)) }
 .handoff .names { justify-content: flex-start; font-weight: 700; gap: 4px 18px; margin-top: 8px }
 .handoff summary { padding: .65em 0; color: #422487 }
 .handoff details { margin-top: 6px }
 .handoff .exchange b, .handoff article b, .handoff .saving, .handoff .bubble b { color: var(--accent) }
-.handoff .meter { margin-top: 14px }
-.handoff .meter b, .handoff dd { font: bold calc(25 * var(--u))/1.35 monospace }
-.handoff .meter b { color: var(--accent) }
-.handoff .chart { height: 100px; display: flex; gap: 6px; margin: 8px 0 12px }
-.handoff .chart div { flex: 1; display: flex; align-items: end; border-radius: 7px; background: #f2eff8 }
-.handoff .chart i { width: 100%; background: #8051f0; border-radius: inherit; transition: height .4s }
+.handoff progress { width: 100%; accent-color: var(--accent); margin-top: 12px }
+.handoff .handoff-modes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px }
+.handoff .handoff-modes button { background: white; border: 1px solid #968aa9; color: #443956 }
+.handoff .handoff-modes [aria-pressed=true] { background: #eee8ff; border-color: var(--accent); color: #401598; font-weight: 800 }
+.handoff .handoff-modes [aria-pressed=true]::before { content: "✓ " }
+.handoff details p { white-space: pre-wrap }
+.handoff .usage-source, .handoff .usage h3 { margin-top: 14px }
+.handoff .usage .urgent { border: 2px solid #a84309; background: #fff4e7 }
+.handoff .usage .urgent b, .handoff .usage [role=alert] { color: #883409 }
+.handoff .usage dd { margin: 0 }
+.handoff .usage input::placeholder { opacity: 1; color: #625873 }
 .handoff section > .primary { width: 100%; margin-top: 12px }
 .handoff .coach { align-items: center; margin: 0 0 18px; flex-direction: row-reverse }
 .handoff .ghost { width: min(21%, 125px); animation: none }

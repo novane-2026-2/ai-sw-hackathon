@@ -109,27 +109,6 @@ export const turns = [
 다음 단계에서는 장별 목표 시간과 누적 시간을 표로 정리한 뒤 전체가 정확히 5분인지 확인하면 됩니다. 첫 연습 기록을 옆에 적어 두면 어느 장에서 설명을 줄일지 판단하기 쉬워요. 화면 문장은 그대로 유지하고 발표자 노트의 연결 문장부터 조정해 보세요.`],
 ];
 
-const tokens = (s: string) => Math.ceil(Array.from(s).length * 0.8);
-export const history = turns.map((_, i) => tokens(turns.slice(0, i + 1).flat().join("\n")));
-
-// Only compare context costs. New questions and answers common to both paths cancel.
-export function comparison(count: number, keep: number, move: number) {
-  const difference = keep - move;
-  return {
-    percent: keep > 0 ? Math.round(100 * difference / keep) : 0,
-    suggest: count >= 8 && keep > 0 && difference * 100 >= keep * 30,
-  };
-}
-
-export function estimate(count: number, values: string[]) {
-  const previous = history[count - 1] ?? 0;
-  const rounds = 3;
-  const keep = rounds * previous;
-  const summary = tokens(titles.map((t, i) => t + ": " + values[i].trim()).join("\n"));
-  const move = previous + tokens(request) + summary + rounds * tokens(compose(values));
-  return { rounds, previous, keep, move, ...comparison(count, keep, move) };
-}
-
 // Keep the same verified-label lifetime as engine/ghost_ai/model_guide.py.
 const trusted = {
   chatgpt: ["https://help.openai.com/en/articles/"],
