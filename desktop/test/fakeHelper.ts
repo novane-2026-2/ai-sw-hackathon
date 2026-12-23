@@ -16,6 +16,7 @@ rl.on('line', (line) => {
       if (m['expect'] !== text) return out({ id, ok: false, code: 'STALE', message: 'x' })
       text = String(m['to'])
       return out({ id, ok: true, matched: true, text, undoId: 'u1' })
+    case 'usage': return out({ id, ok: true, status: 'found', age: 'latest', used: 323400, max: 1000000, messages: 150800, conversation: 7, text: '비밀' })
     case 'hang': return // 응답하지 않음
     case 'garbage': process.stdout.write('not json\n'); return out({ id, ok: true })
     case 'exit': process.exit(3)

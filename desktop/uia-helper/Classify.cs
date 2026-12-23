@@ -17,6 +17,7 @@ namespace GhostUia
     //   {"kind":"attachment","nodes":[위와 같음]}
     //   {"kind":"attached","surfaces":[[첨부 상자 안의 요소]],"body":[입력창 상자 안의 요소],"stray":false} · {"kind":"siblings","children":["형제 클래스"],"body":1} · {"kind":"box","path":["부모 클래스"]} · {"kind":"reread","same":true,"known":true,"age":0}
     //   {"kind":"usage","nodes":[위와 같음]}
+    //   {"kind":"conversationNumber","salt":"..","urls":["https://.."]} → 대화 번호
     //   {"kind":"empty","text":"..","name":"..","help":".."}
     internal static class Classify
     {
@@ -58,6 +59,10 @@ namespace GhostUia
                 else if (S("kind") == "usage")
                 {
                     reply = Usage.Read(r.GetProperty("nodes").EnumerateArray().Select(Node).ToList());
+                }
+                else if (S("kind") == "conversationNumber")
+                {
+                    reply = r.GetProperty("urls").EnumerateArray().Select(x => Usage.NumberOf(x.GetString() ?? "", S("salt") ?? "")).ToList();
                 }
                 else if (S("kind") == "attached")
                 {

@@ -77,6 +77,17 @@ ipcRenderer.on('ghost:place', (_e: IpcRendererEvent, place: unknown) => {
   else delete document.documentElement.dataset['ghostPlace']
 })
 
+// ---- 내부: 토큰 사용량 ------------------------------------------------------
+// 위와 같은 별도 통로다(규격과 window.ghost 는 그대로). 숫자·상태·초안 번호만 <html data-ghost-usage="{...}"> 로 알려 준다.
+ipcRenderer.on('ghost:usage', (_e: IpcRendererEvent, value: unknown) => {
+  if (typeof value !== 'object' || value === null) {
+    delete document.documentElement.dataset['ghostUsage']
+    return
+  }
+  const { draftId, state, used, max, messages, conversation } = value as Record<string, unknown>
+  document.documentElement.dataset['ghostUsage'] = JSON.stringify({ draftId, state, used, max, messages, conversation })
+})
+
 // ---- 내부: 클릭 통과 판정과 드래그 -----------------------------------------
 // 투명 영역은 클릭을 통과시키고, data-ghost-interactive 요소 위에서만 마우스를 받는다.
 // 드래그는 OS 제목 표시줄 끌기(-webkit-app-region: drag)를 쓰지 않는다. 그 방식은 창을 활성화해

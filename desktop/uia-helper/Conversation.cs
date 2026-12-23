@@ -10,7 +10,7 @@ namespace GhostUia
 {
     // 대화 읽기 조사(읽기 전용): 허용한 앱·주소의 페이지에서 대화 글이 얼마나 읽히는지 수로만 알려 준다.
     //
-    //  - 사람이 명령을 실행했을 때 한 번만 읽는다. serve(상시 모드)에는 연결하지 않았다.
+    //  - 글자 수 조사는 사람이 명령을 실행했을 때 한 번만 읽고 serve(상시 모드)에는 연결하지 않았다. 펼치기와 메시지 구분은 Usage.cs 도 쓴다.
     //  - 대상은 Uia.ResolveFocused 가 확인한다. 읽은 뒤에도 같은 대상인지 다시 확인하고, 다르면 결과를 버린다.
     //  - 읽은 글은 세는 동안만 메모리에 둔다. 본문·제목·주소는 출력하지 않는다.
     //  - 스크롤하거나 포커스를 옮기지 않는다. 그래서 사이트가 불러오지 않은 앞부분은 읽을 수 없다.
@@ -47,10 +47,23 @@ namespace GhostUia
                 r = next;
             }
 
+            StillFocused(t);
+            return (t.Allowed.Id, r!, stable, clock.ElapsedMilliseconds);
+        }
+
+        // 앱(serve 의 usage)이 쓴다. 이미 접근성 정보가 만들어진 앱에서 한 번만 읽는다. 읽은 뒤 대상을 다시 확인하는 것은 같다.
+        internal static T ReadNow<T>(Target t, Func<IReadOnlyList<Node>, T> measure)
+        {
+            T r = measure(SnapshotInPieces(Root(t), t.Element.GetRuntimeId()));
+            StillFocused(t);
+            return r;
+        }
+
+        private static void StillFocused(Target t)
+        {
             Target now = Uia.ResolveFocused();
             if (now.Allowed.Id != t.Allowed.Id || !Uia.Same(now.Address, t.Address) || !Automation.Compare(now.Element, t.Element))
                 throw new TargetException("읽는 동안 입력창이나 대화가 바뀌었습니다. 결과를 버렸습니다. 다시 실행하세요.");
-            return (t.Allowed.Id, r!, stable, clock.ElapsedMilliseconds);
         }
 
         private static Target Resolve()
@@ -81,30 +94,89 @@ namespace GhostUia
         // 하위 요소를 한 번에 받아 온다(요소마다 묻지 않는다).
         internal static List<Node> Snapshot(AutomationElement root, int[] input)
         {
-            var request = new CacheRequest { TreeFilter = Automation.RawViewCondition, TreeScope = TreeScope.Subtree, AutomationElementMode = AutomationElementMode.None };
+            var nodes = new List<Node>();
+            Append(nodes, root.GetUpdatedCache(Request(TreeScope.Subtree, AutomationElementMode.None)), 0, input);
+            return nodes;
+        }
+
+        // 앱용: 같은 것을 작은 조각으로 나눠 받는다. 한 번에 받으면 대상 앱이 그동안(합성 창 5,500개 요소에서 약 450ms) 답하지 못해,
+        // 다른 프로세스에서 읽어도 입력창 읽기와 적용이 밀린다. 위에서부터 PieceSteps 개는 한 층씩 펼치고 나머지는 작은 묶음으로 받는다.
+        private const int PieceSteps = 250;
+        private const int PieceMaxMs = 4000;
+        internal static List<Node> SnapshotInPieces(AutomationElement root, int[] input)
+        {
+            CacheRequest layer = Request(TreeScope.Element | TreeScope.Children, AutomationElementMode.Full), rest = Request(TreeScope.Subtree, AutomationElementMode.None);
+            var clock = Stopwatch.StartNew();
+            var top = new Piece(root);
+            var queue = new Queue<Piece>();
+            queue.Enqueue(top);
+            for (int steps = 0; queue.Count > 0; steps++)
+            {
+                if (clock.ElapsedMilliseconds > PieceMaxMs) throw new TargetException("화면이 커서 시간 안에 읽지 못했습니다.");
+                Piece p = queue.Dequeue();
+                try { p.Element = p.Element.GetUpdatedCache(steps < PieceSteps ? layer : rest); }
+                catch (ElementNotAvailableException) when (p != top) { p.Gone = true; continue; } // 읽는 사이 사라진 요소
+                if (steps >= PieceSteps) continue;
+                p.Children = new List<Piece>();
+                foreach (AutomationElement child in p.Element.CachedChildren) p.Children.Add(new Piece(child));
+                foreach (Piece child in p.Children) queue.Enqueue(child);
+            }
+
+            var nodes = new List<Node>();
+            var todo = new Stack<(Piece piece, int depth)>();
+            todo.Push((top, 0));
+            while (todo.Count > 0)
+            {
+                (Piece p, int depth) = todo.Pop();
+                if (p.Gone) continue;
+                if (p.Children is null) { Append(nodes, p.Element, depth, input); continue; }
+                nodes.Add(NodeOf(p.Element, depth, input));
+                for (int i = p.Children.Count - 1; i >= 0; i--) todo.Push((p.Children[i], depth + 1));
+            }
+            return nodes;
+        }
+
+        private sealed class Piece
+        {
+            public AutomationElement Element;
+            public List<Piece>? Children; // null 이면 하위를 한 묶음으로 받았다
+            public bool Gone;
+            public Piece(AutomationElement element) => Element = element;
+        }
+
+        private static CacheRequest Request(TreeScope scope, AutomationElementMode mode)
+        {
+            var request = new CacheRequest { TreeFilter = Automation.RawViewCondition, TreeScope = scope, AutomationElementMode = mode };
             foreach (AutomationProperty p in new[]
             {
                 AutomationElement.ControlTypeProperty, AutomationElement.LocalizedControlTypeProperty,
                 AutomationElement.ClassNameProperty, AutomationElement.NameProperty, AutomationElement.IsOffscreenProperty,
                 AutomationElement.RuntimeIdProperty, ScrollPattern.VerticallyScrollableProperty, ScrollPattern.VerticalScrollPercentProperty,
             }) request.Add(p);
+            return request;
+        }
 
-            var nodes = new List<Node>();
+        private static void Append(List<Node> nodes, AutomationElement top, int topDepth, int[] input)
+        {
             var todo = new Stack<(AutomationElement el, int depth)>();
-            todo.Push((root.GetUpdatedCache(request), 0));
+            todo.Push((top, topDepth));
             while (todo.Count > 0)
             {
                 (AutomationElement el, int depth) = todo.Pop();
-                AutomationElement.AutomationElementInformation c = el.Cached;
-                bool isInput = el.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) is int[] id && id.SequenceEqual(input);
-                double? scroll = el.GetCachedPropertyValue(ScrollPattern.VerticallyScrollableProperty) is true
-                    && el.GetCachedPropertyValue(ScrollPattern.VerticalScrollPercentProperty) is double d && d >= 0 ? d : null;
-                nodes.Add(new Node(depth, c.ControlType.ProgrammaticName.Replace("ControlType.", ""), c.LocalizedControlType ?? "",
-                    c.ClassName ?? "", c.Name ?? "", c.IsOffscreen, isInput, scroll));
+                nodes.Add(NodeOf(el, depth, input));
                 AutomationElementCollection children = el.CachedChildren;
                 for (int i = children.Count - 1; i >= 0; i--) todo.Push((children[i], depth + 1));
             }
-            return nodes;
+        }
+
+        private static Node NodeOf(AutomationElement el, int depth, int[] input)
+        {
+            AutomationElement.AutomationElementInformation c = el.Cached;
+            bool isInput = el.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) is int[] id && id.SequenceEqual(input);
+            double? scroll = el.GetCachedPropertyValue(ScrollPattern.VerticallyScrollableProperty) is true
+                && el.GetCachedPropertyValue(ScrollPattern.VerticalScrollPercentProperty) is double d && d >= 0 ? d : null;
+            return new Node(depth, c.ControlType.ProgrammaticName.Replace("ControlType.", ""), c.LocalizedControlType ?? "",
+                c.ClassName ?? "", c.Name ?? "", c.IsOffscreen, isInput, scroll);
         }
 
         // 메시지 수는 추정이다. 실제 화면에서 확인하기 전까지 어느 단서가 맞는지 모르므로 단서별 수를 함께 둔다.

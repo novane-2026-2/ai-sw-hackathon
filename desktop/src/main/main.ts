@@ -25,6 +25,7 @@ import { clampSpritePoint, isPoint, spriteHome, type Point } from './overlayGeom
 import { Session } from './session'
 import { FakeTarget, UnavailableTarget, type TargetPort } from './target'
 import { trayPng } from './trayIcon'
+import { HelperUsageReader, UsageWatch } from './usageWatch'
 import { fail, parseCommand } from './validate'
 import { allowedHandoffLink, requestAdvice } from './advisor'
 import type { ApiClient } from './apiClient'
@@ -79,6 +80,7 @@ let overlay: BrowserWindow | null = null
 let session: Session | null = null
 let target: TargetPort | null = null
 let helper: HelperClient | null = null
+let usageWatch: UsageWatch | null = null
 let pollTimer: NodeJS.Timeout | null = null
 let fakeTarget: FakeTarget | null = null
 let tray: Tray | null = null
@@ -109,6 +111,17 @@ function makeTarget(): TargetPort {
   helper = new HelperClient(exe)
   helper.start()
   return helper
+}
+
+// 토큰 읽기는 글 읽기·쓰기와 다른 도우미 프로세스로 한다. 가짜 입력창이나 도우미가 없으면 켜지 않는다.
+function makeUsageWatch(s: Session): UsageWatch | null {
+  const exe = helper && !FAKE_TARGET ? helperPath() : null
+  if (!exe) return null
+  return new UsageWatch({
+    reader: new HelperUsageReader(() => new HelperClient(exe)),
+    busy: () => s.isWriting(),
+    onChange: (u) => { if (overlay && !overlay.isDestroyed()) overlay.webContents.send('ghost:usage', u) },
+  })
 }
 
 function makeAnalyzer(): { analyzer: Analyzer | null; connection: Snapshot['connection'] } {
@@ -467,6 +480,7 @@ function registerIpc(): void {
   ipcMain.handle('ghost:getState', (e) => {
     if (!trusted(e) || !session) throw new Error('untrusted')
     e.sender.send('ghost:place', session.place())
+    e.sender.send('ghost:usage', usageWatch?.current() ?? null)
     return session.getState()
   })
   ipcMain.handle('ghost:command', async (e, raw: unknown) => {
@@ -684,6 +698,8 @@ function shutdown(): void {
   shortcutRegistered = false
   tray?.destroy()
   tray = null
+  usageWatch?.dispose()
+  usageWatch = null
   target?.dispose()
   target = null
   helper?.dispose()
@@ -701,9 +717,12 @@ if (!app.requestSingleInstanceLock()) {
     session = new Session({ target, analyzer, connection, clipboard, log, allowAdvise: !DEMO && !SMOKE && !FAKE_API })
     registerIpc()
     overlay = createOverlay()
+    usageWatch = makeUsageWatch(session)
     let lastAdvisor: ApiClient['petAdvisor'] | undefined
     let lastProfile: ApiClient['profile'] | undefined
     session.subscribe((s) => {
+      // 새 초안이면 상태보다 먼저 "읽는 중"을 보낸다. 유령이 먼저 권할 수 없는 때(졸업·말풍선 끔)에는 읽지 않는다.
+      usageWatch?.update(session?.usageDraft() ?? null, !s.settings.paused && s.settings.showHints && s.stats.level < 5)
       if (overlay && !overlay.isDestroyed()) {
         overlay.webContents.send('ghost:place', session?.place() ?? null) // 상태보다 먼저 보낸다
         overlay.webContents.send('ghost:state', s)

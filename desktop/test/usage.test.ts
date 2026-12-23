@@ -37,10 +37,14 @@ const result = (v = '591.5k / 1m (59%)', row: string[] | null = ['Messages', '41
 const GOOD = { Status: 'found', Used: 591_500, Max: 1_000_000, Percent: 59, Messages: 418_400, MessagesPercent: 41.8 }
 const EMPTY = { Used: null, Max: null, Percent: null, Messages: null, MessagesPercent: null }
 
-test('사용량 읽기 코드에는 쓰기·전송·클릭·파일·네트워크 호출이 없고 상시 모드에 연결되지 않았다', () => {
+test('사용량 읽기 코드에는 쓰기·전송·클릭·파일·네트워크 호출이 없고 상시 모드는 숫자와 상태만 보낸다', () => {
   const code = source('Usage.cs')
   assert.doesNotMatch(code, /SetValue|GuardedWrite|SetFocus|SendKeys|SendInput|PostMessage|SendMessage|Clipboard|Invoke\(|\bFile\.|Stream|Http|Socket|AutomationElement/)
-  assert.doesNotMatch(source('Serve.cs'), /Usage/)
+  const serve = source('Serve.cs')
+  const reply = serve.slice(serve.indexOf('private static string ReadUsage('), serve.indexOf('private static string Write('))
+  assert.deepEqual([...reply.matchAll(/\["(\w+)"\]/g)].map((m) => m[1]), ['status', 'age', 'used', 'max', 'messages', 'conversation'])
+  assert.doesNotMatch(reply, /Reason|Texts|Address/)
+  assert.match(code, /if \(t\.Allowed\.Id != "claude-app"\) return null;/)
   assert.doesNotMatch(code.slice(code.indexOf('private static void Print(')), /\bLine\b|\.Text\b|\.Name\b|nodes/)
 })
 

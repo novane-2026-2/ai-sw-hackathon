@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto'
 import type { AnalyzeRequest, Analysis, Command, Draft, Failure, GhostEvent, Panel, Platform, Receipt, Ref, Settings, Skill, Snapshot, Stats } from '../contract'
 import { AnalyzeError, type Analyzer, type HistoryPort } from './analyzer'
 import { PLACES, type Attachments, type CaptureResult, type PlaceId, type TargetPort } from './target'
+import type { UsageDraft } from './usageWatch'
 import { codePoints, fail, isValidAnalysis, MAX_TEXT } from './validate'
 
 /** 안내 문구를 도우미가 놓쳤을 때를 대비한 2차 방어. */
@@ -125,6 +126,16 @@ export class Session {
   /** 지금 초안을 어디에 적용하는지(예: "Claude 앱"). 규격의 Snapshot 에는 앱과 웹을 가르는 값이 없어 따로 준다. */
   place(): string | null {
     return this.bound ? PLACES[this.bound.place] : null
+  }
+
+  /** 토큰 읽기가 볼 초안(질문 화면이어도 원래 초안). 글은 넘기지 않는다. */
+  usageDraft(): UsageDraft | null {
+    const b = this.bound
+    return b ? { draftId: b.draftId, place: b.place, command: b.text.trimStart().startsWith('/') } : null
+  }
+
+  isWriting(): boolean {
+    return this.writing
   }
 
   subscribe(listener: (s: Snapshot) => void): () => void {

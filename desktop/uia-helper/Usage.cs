@@ -2,13 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace GhostUia
 {
     // 토큰 사용량 읽기(읽기 전용): 사용자가 직접 보낸 /context 의 결과가 화면에 있으면 숫자만 읽는다.
     //
-    //  - 사람이 명령을 실행했을 때 한 번만 읽는다. serve(상시 모드)에는 연결하지 않았다. /context 를 대신 보내지 않는다.
+    //  - 사람이 inspect-usage 를 실행했을 때, 또는 앱이 새 초안에서 한 번 물었을 때(serve 의 usage, Claude 앱만) 읽는다.
+    //    /context 를 대신 보내지 않는다.
     //  - 대화 글은 찾는 동안만 메모리에 둔다. 밖으로는 숫자와 정해 둔 판정 문구만 내보낸다.
     //  - 결과 모양으로 찾는다. "Tokens: 사용 / 최대 (비율%)" 줄과 Messages 줄이 같은 결과에 모두 있고 비율도 맞아야 한다.
     //    메시지를 구분하지 못해도 된다. 긴 대화에서는 화면 근처만 읽혀 /context 를 보낸 글이 안 보일 수 있다.
@@ -53,6 +56,24 @@ namespace GhostUia
             if (!stable) f = new Found { Status = "unknown", Reason = "읽을 때마다 결과가 달라짐, 화면이 멈춘 뒤 다시 실행", Texts = f.Texts };
             Print(target, f, ms);
             return true;
+        }
+
+        // 앱이 부른다. 실제로 확인한 Claude 앱이 아니면 화면을 읽지 않는다. 대화는 주소 대신 번호로 가른다.
+        internal static (Found found, long conversation)? ReadApp(string salt)
+        {
+            Target t = Uia.ResolveFocused();
+            if (t.Allowed.Id != "claude-app") return null;
+            Found f = Conversation.ReadNow(t, Read);
+            if (f.Texts == 0) f = f with { Status = "unknown", Reason = "화면의 글이 아직 읽히지 않음" };
+            return (f, NumberOf(t.Address, salt));
+        }
+
+        // salt 는 앱이 실행마다 새로 만든 무작위 값이다. 그래서 번호로 주소를 알아낼 수 없고, 도우미를 다시 띄워도 같은 대화는 같은 번호다.
+        internal static long NumberOf(string address, string salt)
+        {
+            string page = Uri.TryCreate(address, UriKind.Absolute, out Uri? u) ? u.GetLeftPart(UriPartial.Path) : address;
+            byte[] hash = HMACSHA256.HashData(Encoding.UTF8.GetBytes(salt), Encoding.UTF8.GetBytes(page));
+            return BitConverter.ToInt64(hash, 0) & 0xFFFF_FFFF_FFFFL; // JS 가 정확히 다루는 정수 범위
         }
 
         internal static Found Read(IReadOnlyList<Conversation.Node> nodes)

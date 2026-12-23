@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 import { isPlaceId, type Attachments, type CaptureResult, type TargetFailCode, type TargetFailure, type TargetPort, type UndoResult, type WriteResult } from './target'
+import type { UsageRead } from './usageWatch'
 
 const FAIL_CODES: ReadonlySet<string> = new Set<TargetFailCode>([
   'NOT_TARGET', 'READ_FAILED', 'TARGET_CHANGED', 'STALE', 'COPY_ONLY', 'WRITE_FAILED', 'UNAVAILABLE', 'BAD_REQUEST', 'INTERNAL',
@@ -29,7 +30,8 @@ export function resolveHelperPath(desktopRoot: string, env: NodeJS.ProcessEnv = 
 
 type Pending = { resolve: (v: Record<string, unknown>) => void; timer: NodeJS.Timeout }
 
-export type HelperOptions = { captureTimeoutMs?: number; writeTimeoutMs?: number }
+export type HelperOptions = { captureTimeoutMs?: number; writeTimeoutMs?: number; usageTimeoutMs?: number }
+export type UsageReply = { ok: true; usage: UsageRead } | TargetFailure
 
 export class HelperClient implements TargetPort {
   private proc: ChildProcessWithoutNullStreams | null = null
@@ -38,10 +40,12 @@ export class HelperClient implements TargetPort {
   private dead: string | null = null
   private readonly captureTimeoutMs: number
   private readonly writeTimeoutMs: number
+  private readonly usageTimeoutMs: number
 
   constructor(private readonly command: string, private readonly args: string[] = ['serve'], opts: HelperOptions = {}) {
     this.captureTimeoutMs = opts.captureTimeoutMs ?? 2000
     this.writeTimeoutMs = opts.writeTimeoutMs ?? 5000
+    this.usageTimeoutMs = opts.usageTimeoutMs ?? 8000
   }
 
   start(): void {
@@ -143,15 +147,23 @@ export class HelperClient implements TargetPort {
     return { ok: true, matched, text }
   }
 
+  /** Claude 앱에 보이는 /context 결과의 숫자와 상태. 도우미는 요청을 하나씩 처리하므로 글 읽기·쓰기용 도우미에는 부르지 않는다. */
+  async usage(salt: string): Promise<UsageReply> {
+    const r = await this.request('usage', { salt }, this.usageTimeoutMs)
+    return r['ok'] === true ? toUsage(r) : toFailure(r)
+  }
+
   release(targetId: string): void {
     if (this.alive) void this.request('release', { targetId }, this.captureTimeoutMs)
   }
 
-  dispose(): void {
+  /** now: 기다리지 않고 바로 끝낸다(읽기만 하는 도우미용). */
+  dispose(now = false): void {
     const proc = this.proc
     this.markDead('도우미를 종료했습니다.')
     if (proc) {
       proc.stdin.end() // stdin 을 닫으면 도우미가 스스로 끝난다
+      if (now) { proc.kill(); return }
       const t = setTimeout(() => { if (proc.exitCode === null) proc.kill() }, 1000)
       t.unref()
     }
@@ -164,6 +176,20 @@ function toAttachments(v: unknown): Attachments | null {
   const { image, pdf, other } = v as Record<string, unknown>
   const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0
   return isCount(image) && isCount(pdf) && isCount(other) ? { image, pdf, other } : null
+}
+
+/** 숫자와 상태만 옮긴다. 읽었다고 하면서 숫자가 이상하면 모름으로 본다. */
+function toUsage(r: Record<string, unknown>): UsageReply {
+  const count = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null)
+  const conversation = count(r['conversation'])
+  const none = { used: null, max: null, messages: null, conversation }
+  if (r['status'] === 'notfound') return { ok: true, usage: { state: 'notfound', ...none } }
+  const used = count(r['used']), max = count(r['max']), messages = count(r['messages'])
+  const age = r['age']
+  if (r['status'] !== 'found' || used === null || !max || messages === null || messages > used || (age !== 'latest' && age !== 'earlier')) {
+    return { ok: true, usage: { state: 'unknown', ...none } }
+  }
+  return { ok: true, usage: { state: age, used, max, messages, conversation } }
 }
 
 function toFailure(r: Record<string, unknown>): TargetFailure {

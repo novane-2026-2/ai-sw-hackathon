@@ -26,6 +26,8 @@ namespace GhostUia
     //        {"id":6,"op":"original","undoId":"u1"}                 되돌리기 실패 후 복사용 원문
     //        {"id":7,"op":"release","targetId":"t1"}
     //        {"id":8,"op":"windowStyle","hwnd":1234}                 오버레이 창 속성 확인(비활성 창 여부)
+    //        {"id":9,"op":"usage","salt":"무작위 값"}               Claude 앱에 보이는 /context 결과의 숫자와 상태(대화 글 없음)
+    //          요청은 하나씩 처리하므로 usage 는 글 읽기·쓰기와 다른 프로세스에 보낸다(src/main/usageWatch.ts).
     // 응답:  {"id":..,"ok":true,...} 또는 {"id":..,"ok":false,"code":"...","message":"..."}
     internal static class Serve
     {
@@ -101,6 +103,7 @@ namespace GhostUia
                             Undos.RemoveAll(x => x.TargetId == tid);
                             return Ok(id, new());
                         }
+                        case "usage": return ReadUsage(id, Str(root, "salt"));
                         case "windowStyle": return WindowStyle(id, root);
                         default: return Fail(id, "BAD_REQUEST", "알 수 없는 op 입니다.");
                     }
@@ -131,6 +134,19 @@ namespace GhostUia
                 ["composing"] = null,
                 // 종류별 수만 보낸다. null = 모름. 파일 이름은 보내지 않는다.
                 ["attachments"] = files is null ? null : new { image = files.Image, pdf = files.Pdf, other = files.Other },
+            });
+        }
+
+        // 숫자와 정해 둔 상태만 보낸다. 판정 이유도 보내지 않는다.
+        private static string ReadUsage(long? id, string? salt)
+        {
+            if (string.IsNullOrEmpty(salt)) return Fail(id, "BAD_REQUEST", "salt 가 필요합니다.");
+            if (Usage.ReadApp(salt) is not { } r) return Fail(id, "NOT_TARGET", "Claude 앱에서만 읽습니다.");
+            Usage.Found f = r.found;
+            return Ok(id, new()
+            {
+                ["status"] = f.Status, ["age"] = f.Age, ["used"] = f.Used, ["max"] = f.Max, ["messages"] = f.Messages,
+                ["conversation"] = r.conversation,
             });
         }
 
