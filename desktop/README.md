@@ -17,7 +17,11 @@ npm run typecheck     # main·preload·test / renderer 두 설정 모두 strict 
 npm test              # 자동 테스트(가짜 입력창·가짜 도우미·실제 GhostUia.exe 비대상 검사)
 npm run build         # dist/ 생성 + UIA 도우미 Release 빌드
 npm run smoke         # 실제 Electron 창을 띄워 브리지·창 속성·흐름을 스스로 검사하고 종료(가짜 입력창 사용)
-npm run dev:demo      # 가짜 분석기 + 실제 UIA 도우미(실제 ChatGPT 입력창)
+npm run smoke:api     # 같은 검사를 가짜 분석 서버(HTTP·토큰)로. 직접 띄운 서버가 종료됐는지도 확인
+npm run smoke:offline # 실사용 경로(python -m server.ghost_api). 서버가 없으면 "연결 안 됨"인지 확인
+npm run dev           # 실사용: 루트 .venv Python 으로 분석 서버를 띄워 연결 + 실제 UIA 도우미
+npm run dev:fakeapi   # 실사용 경로를 desktop/test 의 가짜 서버로 + 실제 UIA 도우미
+npm run dev:demo      # 가짜 분석기(서버 없이) + 실제 UIA 도우미(실제 ChatGPT 입력창)
 npm run dev:demo:fake # 가짜 분석기 + 가짜 입력창(Chrome 없이 화면만)
 ```
 
@@ -183,3 +187,43 @@ dotnet build desktop/uia-helper -c Release
     도구는 전송을 절대 하지 않는다.)
 - **미확인:** 이번에 고친 도우미(순서 변경·안내 문구 판정·serve 모드)를 실제 ChatGPT에서 다시 돌려 보지 않았다.
   빈 입력창에서 안내 문구가 실제로 접근성 텍스트에 나오는지도 아직 모른다(`probe`·`read`로 확인).
+
+## 분석 서버 연결 (명세서 [Electron main ↔ FastAPI])
+
+3번 서버가 아직 없어서 `desktop/test/fakeApiServer.ts`(가짜 서버)로 시험한다.
+
+- **기동:** `npm run dev`는 루트 `.venv`의 Python 으로 `python -m server.ghost_api`를 자식 프로세스로 띄운다
+  (cwd = 저장소 루트). 포트는 `GHOST_PORT` 또는 47831, **사용 중이면 빈 포트를 다시 고른다.**
+- **토큰:** 실행마다 새 32바이트 hex(`crypto.randomBytes(32)`)를 만들어 **자식 환경변수로만** 넘긴다.
+  모든 호출은 `Authorization: Bearer …`. URL·로그·renderer 에는 넣지 않는다(테스트로 URL 확인).
+- **연결 확인:** `GET /v1/health`가 `{ok:true, version:"1.0.0"}`일 때만 연결한다. 토큰이 틀리면(401)이나
+  버전이 다르면 바로 실패, 아직 안 떴으면 최대 20초 기다린다. 시작 중에 죽으면 바로 실패.
+- **분석:** `POST /v1/analyze`, main 쪽 **10초 시간 제한**(넘으면 `TIMEOUT`). 다시 시도하지 않는다.
+  응답은 규격 불변식과 requestId·draftId·revision 일치를 검사하고, 어긋나면 `INTERNAL`로 거부한다.
+- **실패:** 400/401/503/504/500 → `BAD_REQUEST`/`UNAUTHORIZED`/`UNAVAILABLE`/`TIMEOUT`/`INTERNAL`.
+  서버가 보낸 상세 문구는 화면에 내지 않는다. 연결이 끊기면 `connection='offline'` + `UNAVAILABLE`.
+  **어떤 실패에서도 몰래 데모로 바꾸지 않는다.** 트레이의 "분석 서버 다시 연결"로 다시 시도한다.
+- **종료:** 직접 띄운 서버 프로세스만 끝낸다(먼저 종료 요청, 2초 뒤에도 남으면 그 PID 트리만 강제 종료).
+- **외부 서버:** `GHOST_API_EXTERNAL=1`이면 이미 떠 있는 개발 서버에 `GHOST_API_TOKEN`·`GHOST_PORT`로 붙고,
+  프로세스를 띄우거나 끄지 않는다.
+
+### 환경변수
+
+| 이름 | 쓰임 |
+|------|------|
+| `GHOST_PORT` | 분석 서버 포트(기본 47831). 사용 중이면 다른 포트를 고른다 |
+| `GHOST_API_TOKEN` | main 이 만들어 자식에게만 넘김. `GHOST_API_EXTERNAL=1`일 때만 사용자가 지정 |
+| `GHOST_API_EXTERNAL` | `1`이면 실행 중인 개발 서버에 연결 |
+| `GHOST_PYTHON` | 루트 `.venv` 대신 쓸 Python 경로 |
+| `GHOST_UIA_HELPER` | 빌드된 `GhostUia.exe` 대신 쓸 도우미 경로 |
+
+가짜 서버 전용: `FAKE_API_MODE`(normal·slow·wrong-version·bad-analysis·error-503·exit-on-analyze·exit-now·never-listen),
+`FAKE_API_READY_MS`. 가짜 서버의 분석 결과는 `usage.engine='mock'`이다. `dev:fakeapi`에서는 화면에
+"연결됨"이 보이지만 결과는 가짜다.
+
+## 아직 안 만든 것 / 남은 연결 지점
+
+- 3번 실제 서버(`server.ghost_api`)와의 연결은 **미검증**(서버가 아직 없음). 루트 `.venv`도 없다.
+- `/v1/events`·`/v1/stats`·`/v1/history` 호출, 통계의 서버 집계(지금 통계는 main 메모리의 로컬 값).
+- 4번 `ui/`와의 연결(지금은 desktop 안의 시험용 간단 화면). 끌기 방식 차이는 `HANDOFF.md`.
+- `ask`·`manual`·원격 분석(동의 화면), 화면 인식·OCR, macOS, 다른 AI 사이트, 부팅 시 실행, 설치 패키지는 이번 범위 밖.

@@ -5,12 +5,16 @@
 // 유령 창: 투명·항상 위·테두리 없음·활성화되지 않음(focusable:false). 투명 영역은 클릭 통과,
 // data-ghost-interactive 위에서만 마우스를 받는다. 드래그는 커서를 따라 main 이 창을 옮긴다.
 // 트레이: 상태·일시정지·보이기/숨기기·원문 복사(되돌리기 실패 시)·종료. 단축키 Ctrl+Alt+G = 일시정지 전환.
-// 실사용 경로(FastAPI)는 아직 없다. --demo 가 아니면 "연결 안 됨"으로 표시하고 몰래 데모로 바꾸지 않는다.
+//   electron .                    실사용: 루트 .venv Python 으로 `python -m server.ghost_api` 를 띄워 연결
+//   electron . --fake-api         실사용 경로를 desktop/test 의 가짜 서버로 시험(3번 서버가 없을 때)
+//   GHOST_API_EXTERNAL=1          이미 떠 있는 개발 서버에 GHOST_API_TOKEN·GHOST_PORT 로 연결
+// 서버 연결에 실패하면 "연결 안 됨"으로 표시한다. 몰래 데모로 바꾸지 않는다.
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Snapshot } from '../contract'
 import { MockAnalyzer, type Analyzer } from './analyzer'
+import { ApiServer, DEFAULT_PORT, defaultPython, parsePort, type ServerSpec } from './apiServer'
 import { HelperClient, resolveHelperPath } from './helperClient'
 import { clampToArea, dragPosition, initialPosition, type Point } from './overlayGeometry'
 import { Session } from './session'
@@ -23,6 +27,8 @@ const DEMO = argv.includes('--demo')
 const SMOKE = argv.includes('--smoke')
 // 자동 검사(--smoke)는 사용자의 실제 입력창을 읽지 않도록 항상 가짜 입력창을 쓴다.
 const FAKE_TARGET = argv.includes('--fake-target') || SMOKE
+const FAKE_API = argv.includes('--fake-api')
+const EXTERNAL_API = process.env['GHOST_API_EXTERNAL'] === '1'
 const POLL_MS = 250
 const OVERLAY_SIZE = { width: 360, height: 540 }
 const PAUSE_SHORTCUT = 'CommandOrControl+Alt+G'
@@ -42,10 +48,13 @@ let tray: Tray | null = null
 let drag: { timer: NodeJS.Timeout; startCursor: Point; startWin: Point; until: number } | null = null
 let ignoringMouse = true
 let shortcutRegistered = false
+let apiServer: ApiServer | null = null
+let connecting = false
+let quitting = false
 
 // 입력창 글은 절대 넘기지 않는다. Session 은 ID·길이 같은 메타만 log 로 보낸다.
 const log = (msg: string) => {
-  if (DEMO || SMOKE) console.log('[ghost] ' + msg)
+  console.log('[ghost] ' + msg)
 }
 
 function makeTarget(): TargetPort {
@@ -67,7 +76,56 @@ function makeTarget(): TargetPort {
 
 function makeAnalyzer(): { analyzer: Analyzer | null; connection: Snapshot['connection'] } {
   if (DEMO) return { analyzer: new MockAnalyzer(300), connection: 'demo' }
-  return { analyzer: null, connection: 'offline' }
+  return { analyzer: null, connection: 'offline' } // 서버가 health 를 통과한 뒤에만 붙인다
+}
+
+function serverSpec(): ServerSpec {
+  const repoRoot = path.resolve(desktopRoot, '..')
+  const preferredPort = parsePort(process.env['GHOST_PORT']) ?? DEFAULT_PORT
+  if (FAKE_API) {
+    // Electron 실행 파일을 Node 로 써서 가짜 서버를 띄운다.
+    return {
+      command: process.execPath, args: [path.join(desktopRoot, 'dist', 'test', 'fakeApiServer.js')], cwd: desktopRoot,
+      env: { ELECTRON_RUN_AS_NODE: '1' }, preferredPort,
+    }
+  }
+  return { command: defaultPython(repoRoot), args: ['-m', 'server.ghost_api'], cwd: repoRoot, preferredPort }
+}
+
+async function connectApi(): Promise<void> {
+  if (DEMO || !session || connecting || quitting) return
+  connecting = true
+  const s = session
+  s.notice(null)
+  log(EXTERNAL_API ? '실행 중인 분석 서버에 연결합니다(GHOST_API_EXTERNAL=1).' : FAKE_API ? '가짜 분석 서버를 띄웁니다(--fake-api).' : '분석 서버를 띄웁니다(python -m server.ghost_api).')
+  try {
+    let r
+    if (EXTERNAL_API) {
+      r = await ApiServer.attach(process.env)
+    } else {
+      apiServer = apiServer ?? new ApiServer()
+      apiServer.onExit = () => {
+        log('분석 서버가 종료되었습니다. 연결 안 됨으로 표시합니다(데모로 바꾸지 않음).')
+        s.setAnalyzer(null)
+        s.setConnection('offline')
+        s.notice({ code: 'UNAVAILABLE', message: '분석 서버가 종료되었습니다. 트레이에서 다시 연결할 수 있습니다.', retryable: true })
+      }
+      r = await apiServer.start(serverSpec())
+    }
+    if ('ok' in r) {
+      r.client.onConnection = (online) => s.setConnection(online ? 'online' : 'offline')
+      s.setAnalyzer(r.client)
+      s.setConnection('online')
+      log(`분석 서버 연결됨(127.0.0.1:${r.port}${r.external ? ', 외부' : ''}).`)
+    } else {
+      s.setAnalyzer(null)
+      s.setConnection('offline')
+      s.notice(r)
+      log(`분석 서버 연결 실패(${r.code}). 연결 안 됨으로 표시합니다.`)
+    }
+  } finally {
+    connecting = false
+  }
 }
 
 function trusted(e: IpcMainInvokeEvent | IpcMainEvent): boolean {
@@ -185,6 +243,7 @@ function updateTray(s: Snapshot): void {
     { label: '일시정지', type: 'checkbox', checked: s.settings.paused, accelerator: shortcutRegistered ? PAUSE_SHORTCUT : undefined, click: togglePause },
     { label: overlay?.isVisible() === false ? '유령 보이기' : '유령 숨기기', click: () => { toggleOverlay(); updateTray(s) } },
     { label: '되돌리지 못한 원문 복사', enabled: session?.hasRecoverable() === true, click: () => void session?.copyRecoverable() },
+    ...(DEMO ? [] : [{ label: '분석 서버 다시 연결', enabled: s.connection !== 'online' && !connecting, click: () => void connectApi() }]),
     { type: 'separator' },
     { label: '종료', click: () => app.quit() },
   ]))
@@ -224,7 +283,8 @@ function hwndOf(win: BrowserWindow): number {
 }
 
 async function runSmoke(win: BrowserWindow): Promise<number> {
-  await new Promise<void>((resolve) => win.webContents.once('did-finish-load', () => resolve()))
+  // 이미 다 불러왔으면(서버 연결을 먼저 기다린 경우) 기다리지 않는다.
+  if (win.webContents.isLoading()) await new Promise<void>((resolve) => win.webContents.once('did-finish-load', () => resolve()))
   await new Promise((r) => setTimeout(r, 300))
   const checks: Record<string, unknown> = {}
   checks['bridgeKeys'] = await win.webContents.executeJavaScript('Object.keys(window.ghost ?? {}).sort().join(",")')
@@ -239,6 +299,23 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     if (exe) helper = new HelperClient(exe)
   }
   if (helper) checks['windowStyle'] = await helper.windowStyle(hwndOf(win))
+  // 서버 연결에 실패한 실사용 경로: 연결 안 됨이고 데모로 바뀌지 않았는지 확인하고 끝낸다.
+  const conn = session?.getState().connection
+  checks['connection'] = conn
+  if (!DEMO && conn !== 'online') {
+    checks['offline'] = await win.webContents.executeJavaScript(`(async () => {
+      const g = window.ghost
+      const s = await g.getState()
+      const d = s.draft
+      const r = d ? await g.command({ type: 'review', draftId: d.draftId, revision: d.revision, choiceId: null, remote: false }) : null
+      return { connection: s.connection, error: s.error && s.error.code, review: r && r.code, label: document.getElementById('conn').textContent }
+    })()`)
+    const off = checks['offline'] as Record<string, unknown>
+    const ok = off['connection'] === 'offline' && off['review'] === 'UNAVAILABLE' && off['error'] === 'UNAVAILABLE' && off['label'] === '연결 안 됨'
+    console.log('[ghost-smoke] ' + JSON.stringify(checks))
+    console.log(ok ? '[ghost-smoke] OK (연결 안 됨, 데모로 바꾸지 않음)' : '[ghost-smoke] FAIL')
+    return ok ? 0 : 1
+  }
   // window.ghost 만으로 흐름 끝까지: 분석 → body 선택 → Allow → 되돌리기 (가짜 입력창)
   checks['flow'] = await win.webContents.executeJavaScript(`(async () => {
     const g = window.ghost
@@ -309,6 +386,12 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
   return ok ? 0 : 1
 }
 
+async function stopServer(): Promise<void> {
+  const srv = apiServer
+  apiServer = null
+  if (srv) await srv.stop() // 직접 띄운 프로세스만 끝낸다(외부 서버는 건드리지 않음)
+}
+
 function shutdown(): void {
   if (pollTimer) clearInterval(pollTimer)
   pollTimer = null
@@ -340,17 +423,39 @@ if (!app.requestSingleInstanceLock()) {
     if (!shortcutRegistered) log('일시정지 단축키를 등록하지 못했습니다(다른 앱이 사용 중). 트레이 메뉴를 쓰세요.')
     createTray()
     pollTimer = setInterval(() => void session?.poll(), POLL_MS)
-    if (!DEMO) log('실사용 분석 서버 연결은 아직 없습니다(연결 안 됨으로 표시).')
+    if (!DEMO) {
+      if (SMOKE) await connectApi()
+      else void connectApi()
+    }
     if (SMOKE) {
-      const code = await runSmoke(overlay)
+      // 자동 검사는 멈추지 말고 실패로 끝낸다.
+      const limit = setTimeout(() => { console.log('[ghost-smoke] FAIL (60초 시간 초과)'); void stopServer().finally(() => app.exit(1)) }, 60_000)
+      let code = await runSmoke(overlay)
+      clearTimeout(limit)
+      const pid = apiServer?.pid
       shutdown()
+      await stopServer()
+      if (pid !== undefined) {
+        let alive = true
+        try { process.kill(pid, 0) } catch { alive = false }
+        console.log(`[ghost-smoke] 직접 띄운 분석 서버 종료: ${alive ? '아니오' : '예'}`)
+        if (alive) code = 1
+      }
       app.exit(code)
     }
   }).catch(() => {
     console.error('[ghost] 시작 실패')
     app.exit(1)
   })
-  app.on('before-quit', shutdown)
+  app.on('before-quit', (e) => {
+    if (quitting) return
+    quitting = true
+    shutdown()
+    if (apiServer) {
+      e.preventDefault()
+      void stopServer().finally(() => app.exit(0))
+    }
+  })
   // 유령 창을 숨기거나 닫아도 트레이에 남는다. 종료는 트레이 메뉴에서.
   app.on('window-all-closed', () => { /* 트레이 유지 */ })
 }

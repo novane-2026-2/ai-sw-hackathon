@@ -59,6 +59,7 @@ export class Session {
   private settings: Settings = { ...DEFAULT_SETTINGS }
   private stats: Stats = { ...INITIAL_STATS }
   private connection: Snapshot['connection']
+  private analyzer: Analyzer | null
   private bound: Bound | null = null
   private analysis: Analysis | null = null
   private suggestion: Suggestion | null = null
@@ -77,6 +78,7 @@ export class Session {
 
   constructor(private readonly deps: SessionDeps) {
     this.connection = deps.connection
+    this.analyzer = deps.analyzer
     this.snapshot = this.build()
   }
 
@@ -99,6 +101,22 @@ export class Session {
   setConnection(c: Snapshot['connection']): void {
     if (this.connection === c) return
     this.connection = c
+    this.publish()
+  }
+
+  /** 분석기를 붙이거나 뗀다(서버 연결·끊김). 끊기면 진행 중 분석을 취소한다. 데모로 바꾸지 않는다. */
+  setAnalyzer(a: Analyzer | null): void {
+    this.analyzer = a
+    if (!a && this.activeRequest) {
+      this.activeRequest.abort.abort()
+      this.activeRequest = null
+      this.publish()
+    }
+  }
+
+  /** 명령과 무관하게 생긴 문제(서버 시작 실패 등)를 화면에 알린다. */
+  notice(f: Failure | null): void {
+    this.error = f
     this.publish()
   }
 
@@ -223,7 +241,7 @@ export class Session {
   private maybeAutoAnalyze(): void {
     const b = this.bound
     if (!b || b.autoDone || !this.settings.autoLocal || this.settings.paused) return
-    if (!this.deps.analyzer || this.activeRequest || this.writing || this.analysis) return
+    if (!this.analyzer || this.activeRequest || this.writing || this.analysis) return
     if (this.now() - b.changedAt < STABLE_MS) return
     b.autoDone = true
     const r = this.review(b.draftId, b.revision, null, false, 'auto')
@@ -238,7 +256,7 @@ export class Session {
     const b = this.bound
     if (!b || b.draftId !== draftId || b.revision !== revision) return this.reject(fail('STALE', '초안이 바뀌었습니다. 최신 초안으로 다시 요청하세요.', true))
     if (codePoints(b.text) > MAX_TEXT) return this.reject(fail('BAD_REQUEST', '초안이 16000자를 넘어 분석하지 않습니다.'))
-    if (!this.deps.analyzer) return this.reject(fail('UNAVAILABLE', '분석 서버에 연결되어 있지 않습니다.', true))
+    if (!this.analyzer) return this.reject(fail('UNAVAILABLE', '분석 서버에 연결되어 있지 않습니다.', true))
 
     // 새 요청을 시작하면 이전 응답과 승인 권한은 만료된다.
     this.activeRequest?.abort.abort()
@@ -262,7 +280,7 @@ export class Session {
   }
 
   private async runAnalysis(req: AnalyzeRequest, targetId: string, abort: AbortController): Promise<void> {
-    const analyzer = this.deps.analyzer
+    const analyzer = this.analyzer
     if (!analyzer) return
     const timeoutMs = this.deps.analyzeTimeoutMs ?? 10_000
     let timer: NodeJS.Timeout | undefined
