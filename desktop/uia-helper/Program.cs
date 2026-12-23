@@ -8,7 +8,7 @@ using System.Windows.Automation;
 namespace GhostUia
 {
     // GHOST 2번(desktop) 입력창 도우미.
-    //  - 시험 명령(probe/read/roundtrip/replace/undo): 터미널에서 사람이 직접 실행해 확인하는 용도.
+    //  - 시험 명령(probe/inspect/read/roundtrip/replace/undo): 터미널에서 사람이 직접 실행해 확인하는 용도.
     //  - serve: Electron main 이 자식 프로세스로 띄워 표준 입출력 JSON 으로 쓰는 상시 모드(Serve.cs).
     // 안전 규칙은 Uia.cs 한곳에 있다.
     //
@@ -40,6 +40,7 @@ namespace GhostUia
                 switch (cmd)
                 {
                     case "probe": return Probe(delay);
+                    case "inspect": return InspectFocused(delay);
                     case "read": return Read(delay);
                     case "roundtrip": return Roundtrip(delay, GetOption(args, "--to") ?? SampleText);
                     case "replace": return Replace(delay, RequireOption(args, "--expect"), RequireOption(args, "--to"));
@@ -61,6 +62,7 @@ namespace GhostUia
             Console.WriteLine("기다리는 동안 Chrome의 ChatGPT(https://chatgpt.com) 입력창을 클릭해 커서를 두세요.");
             Console.WriteLine();
             Console.WriteLine("  GhostUia probe     [--delay <초>]                 대상/유형/AutomationId/쓰기 가능/빈 입력창 판정(내용 출력 안 함)");
+            Console.WriteLine("  GhostUia inspect   [--delay <초>]                 다른 앱 조사: 앱·서명자·호스트·요소·읽기/쓰기 지원(확인만, 내용 출력 안 함)");
             Console.WriteLine("  GhostUia read      [--delay <초>]                 현재 입력창 내용을 읽어 화면에 표시");
             Console.WriteLine("  GhostUia roundtrip [--delay <초>] [--to <새글>]   읽기→바꾸기→되돌리기를 한 번에 안전 시험");
             Console.WriteLine("  GhostUia replace   [--delay <초>] --expect <원문> --to <새글>   원문이 그대로일 때만 바꾸기");
@@ -98,6 +100,13 @@ namespace GhostUia
             Console.WriteLine("참고: 메시지 입력창과 다른 편집 칸(메시지 수정 칸 등)을 가르는 기준은 아직 확정하지 않았습니다.");
             Console.WriteLine("      각 칸에서 probe 를 실행해 AutomationId/ClassName 이 어떻게 다른지 확인해 주세요.");
             return ExitOk;
+        }
+
+        // 조사 전용. 어떤 앱이든 볼 수 있지만 아무것도 바꾸지 않는다(Inspect.cs).
+        private static int InspectFocused(int delay)
+        {
+            Wait(delay, "조사할 앱의 입력창을");
+            return Inspect.Run() ? ExitOk : ExitTarget;
         }
 
         private static int Read(int delay)
@@ -198,16 +207,19 @@ namespace GhostUia
 
         private static Target Resolve(int delaySeconds)
         {
-            if (delaySeconds > 0)
-            {
-                Console.WriteLine($"{delaySeconds}초 안에 Chrome의 ChatGPT(https://chatgpt.com) 입력창을 클릭해 커서를 두세요...");
-                for (int s = delaySeconds; s > 0; s--)
-                {
-                    Console.WriteLine($"  대기 {s}초...");
-                    Thread.Sleep(1000);
-                }
-            }
+            Wait(delaySeconds, "Chrome의 ChatGPT(https://chatgpt.com) 입력창을");
             return Uia.ResolveFocused();
+        }
+
+        private static void Wait(int delaySeconds, string what)
+        {
+            if (delaySeconds <= 0) return;
+            Console.WriteLine($"{delaySeconds}초 안에 {what} 클릭해 커서를 두세요...");
+            for (int s = delaySeconds; s > 0; s--)
+            {
+                Console.WriteLine($"  대기 {s}초...");
+                Thread.Sleep(1000);
+            }
         }
 
         private static int Report(WriteOutcome w, string action)
