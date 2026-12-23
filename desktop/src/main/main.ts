@@ -18,7 +18,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Failure, Snapshot } from '../contract'
 import { MockAnalyzer, type Analyzer } from './analyzer'
-import { ApiServer, DEFAULT_PORT, parsePort, realServerSpec, resolveServerRoot, type ServerSpec } from './apiServer'
+import { allowedLlmEnv, ApiServer, DEFAULT_PORT, parsePort, realServerSpec, resolveServerRoot, type ServerSpec } from './apiServer'
 import { HelperClient, resolveHelperPath } from './helperClient'
 import { sameDrive } from './fileUrl'
 import { clampToArea, dragPosition, initialPosition, type Point } from './overlayGeometry'
@@ -37,6 +37,7 @@ const FAKE_API = !REAL && argv.includes('--fake-api')
 const EXTERNAL_API = !REAL && process.env['GHOST_API_EXTERNAL'] === '1'
 // 자동 검사용: 서버 폴더가 없는 상황을 만든다.
 const NO_SERVER = SMOKE && argv.includes('--no-server')
+const llm = SMOKE || DEMO || FAKE_API ? { mode: 'off' as const, env: {} } : allowedLlmEnv(process.env)
 // 자동 검사는 사용자의 실제 기록 DB 를 열지 않는다.
 const smokeDataDir = SMOKE && !DEMO ? mkdtempSync(path.join(os.tmpdir(), 'ghost-smoke-')) : null
 const POLL_MS = 250
@@ -100,8 +101,9 @@ function serverSpec(): ServerSpec | Failure {
     }
   }
   const spec = realServerSpec(NO_SERVER ? path.join(desktopRoot, 'no-such-server') : resolveServerRoot(desktopRoot))
-  if ('code' in spec || !smokeDataDir) return spec
-  return { ...spec, env: { ...spec.env, GHOST_DATA_DIR: smokeDataDir } }
+  if ('code' in spec) return spec
+  const extraEnv: NodeJS.ProcessEnv = { ...llm.env, ...(smokeDataDir ? { GHOST_DATA_DIR: smokeDataDir } : {}) }
+  return Object.keys(extraEnv).length ? { ...spec, env: { ...spec.env, ...extraEnv } } : spec
 }
 
 async function connectApi(): Promise<void> {
@@ -152,7 +154,8 @@ async function connectApi(): Promise<void> {
 }
 
 function trusted(e: IpcMainInvokeEvent | IpcMainEvent): boolean {
-  return overlay !== null && e.sender === overlay.webContents && sameDrive(e.senderFrame?.url ?? '') === overlayUrl
+  const frameUrl = (e.senderFrame?.url ?? '').split('#')[0] ?? ''
+  return overlay !== null && e.sender === overlay.webContents && sameDrive(frameUrl) === overlayUrl
 }
 
 function createOverlay(): BrowserWindow {
@@ -195,7 +198,7 @@ function createOverlay(): BrowserWindow {
     overlay = null
     stopDrag()
   })
-  void win.loadFile(overlayHtml)
+  void win.loadFile(overlayHtml, llm.mode === 'off' ? undefined : { hash: 'llm=' + llm.mode })
   return win
 }
 
@@ -439,7 +442,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     target = makeTarget()
     const { analyzer, connection } = makeAnalyzer()
-    session = new Session({ target, analyzer, connection, clipboard, log })
+    session = new Session({ target, analyzer, connection, clipboard, log, allowAdvise: llm.mode !== 'off' })
     registerIpc()
     overlay = createOverlay()
     session.subscribe((s) => {

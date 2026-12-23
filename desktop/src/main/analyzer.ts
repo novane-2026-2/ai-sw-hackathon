@@ -3,6 +3,7 @@ import type { AnalyzeRequest, Analysis, Failure, GhostEvent, Stats } from '../co
 /** 분석기. 실패는 AnalyzeError(Failure) 로 던진다. */
 export interface Analyzer {
   analyze(req: AnalyzeRequest, signal?: AbortSignal): Promise<Analysis>
+  advise?(req: AnalyzeRequest, signal?: AbortSignal): Promise<Analysis>
 }
 
 /** 서버 기록(이벤트·통계·삭제). 원문은 넘기지 않는다. 실패는 AnalyzeError(Failure) 로 던진다. */

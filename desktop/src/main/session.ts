@@ -38,6 +38,7 @@ export type SessionDeps = {
   now?: () => number
   log?: (msg: string) => void
   analyzeTimeoutMs?: number
+  allowAdvise?: boolean
 }
 
 type Bound = {
@@ -363,7 +364,9 @@ export class Session {
   // ---- 분석 ---------------------------------------------------------------
 
   private review(draftId: string, revision: number, choiceId: string | null, remote: boolean, mode: 'review' | 'auto'): Receipt {
-    if (remote) return this.reject(fail('BAD_REQUEST', '원격 분석은 이번 단계에서 지원하지 않습니다.'))
+    if (remote && (!this.deps.allowAdvise || !this.analyzer?.advise)) {
+      return this.reject(fail('BAD_REQUEST', '프롬프트 조언 모델이 설정되지 않았습니다.'))
+    }
     if (this.writing) return this.reject(fail('STALE', '입력창에 적용하는 중입니다.', true))
     const b = this.bound
     if (!b || b.draftId !== draftId || b.revision !== revision) return this.reject(fail('STALE', '초안이 바뀌었습니다. 최신 초안으로 다시 요청하세요.', true))
@@ -384,14 +387,14 @@ export class Session {
       requestId, draftId: b.draftId, revision: b.revision,
       platform: this.deps.platform ?? 'chatgpt', source: 'accessibility',
       text: b.text, context: '', mode, choiceId: mode === 'review' ? choiceId : null,
-      level: this.stats.level, remoteAllowed: false,
+      level: this.stats.level, remoteAllowed: remote,
     }
     this.publish()
-    this.track(this.runAnalysis(req, b.targetId, abort))
+    this.track(this.runAnalysis(req, b.targetId, abort, remote && mode === 'review' && choiceId === null))
     return { ok: true }
   }
 
-  private async runAnalysis(req: AnalyzeRequest, targetId: string, abort: AbortController): Promise<void> {
+  private async runAnalysis(req: AnalyzeRequest, targetId: string, abort: AbortController, useAdvisor = false): Promise<void> {
     const analyzer = this.analyzer
     if (!analyzer) return
     const timeoutMs = this.deps.analyzeTimeoutMs ?? 10_000
@@ -399,8 +402,9 @@ export class Session {
     let result: unknown
     let failure: Failure | null = null
     try {
+      const call = useAdvisor && analyzer.advise ? analyzer.advise(req, abort.signal) : analyzer.analyze(req, abort.signal)
       result = await Promise.race([
-        analyzer.analyze(req, abort.signal),
+        call,
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             abort.abort()

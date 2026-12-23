@@ -90,6 +90,26 @@ export function serverEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env).filter(([k]) => !blocked.test(k)))
 }
 
+export type LlmMode = 'off' | 'local' | 'remote'
+
+/** 프롬프트 조언용 허용 LLM 환경만 선별한다(로컬 루프백 Ollama 또는 Google AI Studio). */
+export function allowedLlmEnv(env: NodeJS.ProcessEnv = process.env): { mode: LlmMode; env: NodeJS.ProcessEnv } {
+  const base = env['GHOST_LLM_BASE_URL']?.trim() ?? ''
+  const model = env['GHOST_LLM_MODEL']?.trim() ?? ''
+  const key = env['GHOST_LLM_API_KEY']?.trim() ?? ''
+  if (!base || !model || !key) return { mode: 'off', env: {} }
+  try {
+    const parsed = new URL(base)
+    let mode: LlmMode = 'off'
+    if (parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) mode = 'local'
+    else if (parsed.protocol === 'https:' && parsed.hostname === 'generativelanguage.googleapis.com') mode = 'remote'
+    if (mode === 'off') return { mode: 'off', env: {} }
+    return { mode, env: { GHOST_LLM_BASE_URL: base, GHOST_LLM_MODEL: model, GHOST_LLM_API_KEY: key } }
+  } catch {
+    return { mode: 'off', env: {} }
+  }
+}
+
 export type ServerSpec = {
   command: string
   args: string[]
