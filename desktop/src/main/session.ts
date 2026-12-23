@@ -99,6 +99,7 @@ export class Session {
   private asked: Asked | null = null
   private confirming = false
   private writing = false
+  private writeCount = 0 // 읽는 사이에 쓰기가 있었는지 본다
   private polling = false
   private helperDown = false
   private history: HistoryPort | null = null
@@ -192,9 +193,10 @@ export class Session {
   async poll(): Promise<void> {
     if (this.polling || this.writing || this.settings.paused) return
     this.polling = true
+    const writes = this.writeCount
     try {
       const r = await this.deps.target.capture()
-      if (this.writing || this.settings.paused) return // 쓰는 중에 읽힌 값은 버린다
+      if (this.writing || this.writeCount !== writes || this.settings.paused) return // 쓰기와 겹쳐 읽힌 값은 버린다
       this.onCapture(r)
     } finally {
       this.polling = false
@@ -584,6 +586,7 @@ export class Session {
 
     s.consumed = true // 결과를 기다리는 동안의 연속 클릭도 막는다
     this.writing = true
+    this.writeCount++
     this.error = null
     this.publish()
     const original = b.text
@@ -592,8 +595,10 @@ export class Session {
       this.writing = false
       if (r.ok) {
         const after = r.text ?? s.rewrite
-        this.undo = { undoId: this.id('undo'), helperUndoId: r.undoId, targetId: b.targetId, draftId: b.draftId, revision: s.revision, skill: s.skill, original }
-        this.recoverable = null
+        // 쓰는 사이 일시정지로 초안을 지웠으면 되돌리기도 끝났다. 원문만 복사할 수 있게 남긴다.
+        const live = this.bound === b
+        this.undo = live ? { undoId: this.id('undo'), helperUndoId: r.undoId, targetId: b.targetId, draftId: b.draftId, revision: s.revision, skill: s.skill, original } : null
+        this.recoverable = live ? null : original
         b.text = after
         b.revision++
         b.changedAt = this.now()
@@ -623,7 +628,10 @@ export class Session {
             this.error = fail('COPY_ONLY', '이 입력창은 직접 바꿀 수 없습니다. 복사를 사용하세요.')
             break
           default:
-            // 결과를 알 수 없다(시간 초과 등). 같은 제안을 다시 쓰지 않는다.
+            // 결과를 알 수 없다(시간 초과 등). 같은 제안을 다시 쓰지 않는다. 뒤늦게 적용됐을 수 있어
+            // 원문을 남기고, 이 초안은 혼자 고친 것으로 세지 않는다.
+            this.recoverable = original
+            b.helped = true
             this.error = fail('UNAVAILABLE', '적용 결과를 확인하지 못했습니다. 입력창을 직접 확인하세요.')
         }
       }
@@ -666,6 +674,7 @@ export class Session {
     if (!u || u.undoId !== undoId) return this.reject(fail('STALE', '되돌릴 수 있는 적용이 없습니다.'))
     if (this.writing) return this.reject(fail('STALE', '입력창에 쓰는 중입니다.'))
     this.writing = true
+    this.writeCount++
     this.undo = null // 한 번만. 아래에서 다시 시도할 수 있는 경우에만 되살린다.
     this.error = null
     this.publish()
@@ -682,13 +691,18 @@ export class Session {
         }
         this.analysis = null
         this.suggestion = null
+        this.recoverable = null
         this.record('undone', u, u.skill)
         this.log('되돌리기 완료')
         if (!r.matched) this.error = fail('INTERNAL', '되돌렸지만 내용이 원문과 다릅니다. 확인하세요.')
       } else if (r.code === 'TARGET_CHANGED' || r.code === 'NOT_TARGET') {
-        this.undo = u // 아무것도 쓰지 않았다. 입력창을 클릭한 뒤 다시 누를 수 있다.
+        // 아무것도 쓰지 않았다. 입력창을 클릭한 뒤 다시 누를 수 있다. 그사이 초안을 지웠으면 복사만 남긴다.
+        if (this.bound?.targetId === u.targetId) this.undo = u
         this.recoverable = u.original
         this.error = fail('TARGET_CHANGED', '원래 입력창에 포커스가 없어 되돌리지 않았습니다. 입력창을 클릭한 뒤 다시 누르세요.', true)
+      } else if (r.code === 'UNAVAILABLE' || r.code === 'INTERNAL') {
+        this.recoverable = u.original
+        this.error = fail('UNAVAILABLE', '되돌리기 결과를 확인하지 못했습니다. 입력창을 직접 확인하세요. 원문은 복사할 수 있습니다.')
       } else {
         this.recoverable = u.original
         this.error = fail(r.code === 'COPY_ONLY' ? 'COPY_ONLY' : 'STALE',
