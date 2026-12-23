@@ -5,6 +5,7 @@ from unicodedata import normalize
 
 from . import anticipation, composite, compression, intent, provider, retrieval, rules, skill_edits, skills, validation
 from .coach import teach
+from .model_guide import model_question, recommendation
 from .protocol import Advice, SKILLS, validate
 
 # Defence in depth only. Consent and exclusion of sensitive windows remain mandatory.
@@ -107,7 +108,12 @@ async def _propose(req, complete, start):
     tool_question = mode == "ask" or re.search(
         r"(?:스킬|\bskills?\b|도구).{0,16}(?:추천|알려|찾|뭐|어떤|있|쓸)|(?:어떤|무슨).{0,8}(?:스킬|도구)",
         text, re.I)
-    if trusted and tool_question:
+    choosing = mode == "ask" and model_question(text)
+    if choosing:
+        tip = recommendation(text, req["platform"])
+        if tip:
+            return Advice("tip", "model", tip).response(req, start)
+    if trusted and tool_question and not choosing:
         card = skills.recommend(text, mode, level, req["platform"])
         if card is not None:
             return card.response(req, start)
@@ -183,7 +189,8 @@ async def _propose(req, complete, start):
         result = await complete(text, mode, level)
         if result is not None:
             raw, model, counts = result
-            remote = _candidate(raw, req)
+            # Never let a provider supply unchecked app labels in model guidance.
+            remote = None if choosing else _candidate(raw, req)
             if remote is not None:
                 return remote.response(req, start, model, counts)
             # Use the local result, retaining the provider's actual token counts.
