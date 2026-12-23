@@ -22,7 +22,7 @@ $env:GHOST_ONEWAY = "1"
 .\.venv\Scripts\python.exe tools/dev.py
 ```
 
-분석 서버가 인증된 상태 확인 응답에 `X-Ghost-Advisor: ollama`와 `X-Ghost-Oneway: 1`을 모두 반환하면 펫은 **질문 다듬기** 버튼을 표시한다. 입력 중 자동 검토는 기본 엔진에서 처리한다. 사용자가 다듬기나 선택지를 누르면 같은 `/v1/analyze` 요청 안에서 필요할 때만 로컬 모델을 사용할 수 있다. `remoteAllowed`는 계속 거짓이고, 별도의 외부 호출이나 자동 입력은 없다. 실제로 Ollama 개선안을 사용하면 **스킬 + Ollama 검토 결과**가 표시된다.
+분석 서버가 인증된 상태 확인 응답에 `X-Ghost-Advisor: ollama`와 `X-Ghost-Oneway: 1`을 모두 반환하면 펫은 **질문 다듬기** 버튼을 표시한다. 입력 중 자동 검토는 기본 엔진에서 처리한다. 사용자가 다듬기나 선택지를 누르면 같은 `/v1/analyze` 요청 안에서 필요할 때만 로컬 모델을 사용할 수 있다. `remoteAllowed`는 계속 거짓이고, 별도의 외부 호출이나 자동 입력은 없다. 실제로 Ollama 개선안을 사용하면 **Ghost 모델 통합 검토 결과**가 표시된다.
 
 이전 방식으로 돌아가려면 `$env:GHOST_ONEWAY = "0"`으로 설정하고 GHOST를 다시 시작한다. 이미 실행 중인 별도 분석 서버를 사용하는 경우 해당 서버의 환경을 바꿔야 한다. Google AI Studio와 OpenAI에는 이 설정을 전달하지 않는다. 별도 조언을 요청할 때는 매번 대상과 초안을 확인한 뒤 허용해야 한다.
 

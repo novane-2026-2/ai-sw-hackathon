@@ -32,7 +32,7 @@ export function samePreview(a, b) {
 // copy-only composer may be reviewed without granting write access to it.
 export function advisorName(target) {
   switch (target) {
-    case "ollama": return "이 PC의 Ollama";
+    case "ollama": return "Ghost 모델";
     case "google": return "Google AI Studio";
     case "openai": return "OpenAI";
     default: return null;

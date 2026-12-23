@@ -36,7 +36,9 @@ function syntheticBridge() {
     s.analysis = {
       ...s.draft, requestId: "r"+s.seq, skill:"format", status,
       question:"PPT에서 뭘 줄일까?", choices:[{id:"body", label:"장당 글자 수"}],
-      suggestionId:"s"+s.seq, rewrite:"장수는 그대로 두고 본문만 줄여줘.", tip:"범위를 알려 줘.", usage,
+      suggestionId:"s"+s.seq, rewrite:usage?.model === "ghost-oneway"
+        ? s.draft.text + " 원래 순서를 유지해줘." : "장수는 그대로 두고 본문만 줄여줘.",
+      tip:"범위를 알려 줘.", usage,
     };
     s.stats.analyzed++;
     emit();
@@ -57,7 +59,8 @@ function syntheticBridge() {
       events.push(command);
       switch (command.type) {
         case "review":
-          result(command.choiceId ? "suggest" : "clarify");
+          if (target === "oneway") result("suggest", {engine:"local", model:"ghost-oneway"});
+          else result(command.choiceId ? "suggest" : "clarify");
           break;
         case "apply":
           original = s.draft.text;
@@ -128,6 +131,67 @@ async function smoke() {
     const calls = type => page.evaluate(t => window.events.filter(e => e.type === t), type);
     const click = id => el(id).click();
     const draft = "  합성 초안\n이 PPT 좀 줄여줘. ";
+    await page.setViewportSize({width:360, height:480});
+    assert.ok(await el("tutorialPage").isVisible());
+    await page.evaluate(text => { window.provider("oneway"); window.navigate(text); }, draft);
+    await click("tutorialStart");
+    assert.equal(await el("tutorialReview").textContent(), "질문 다듬기");
+    await click("tutorialReview");
+    const choose = choice => page.locator(`[data-tutorial-choice="${choice}"]`).click();
+    const practiceDraft = el("tutorialPage").locator('[data-tutorial-step="apply"] [data-tutorial-draft]');
+    const sample = "이 PPT 좀 줄여줘.";
+    await choose("slides");
+    assert.match(await el("tutorialRewrite").textContent(), /슬라이드 수를 줄여줘/);
+    await click("tutorialBack");
+    await choose("time");
+    assert.match(await el("tutorialRewrite").textContent(), /5분 분량/);
+    await click("tutorialBack");
+    await choose("body");
+    const rewrite = await el("tutorialRewrite").textContent();
+    assert.match(rewrite, /수치와 출처/);
+    assert.equal(await practiceDraft.textContent(), sample);
+    await click("tutorialApply");
+    assert.equal(await practiceDraft.textContent(), rewrite);
+    await click("tutorialUndo");
+    assert.equal(await practiceDraft.textContent(), sample);
+    await click("tutorialNext");
+    assert.equal(await el("tutorialReviewLabel").textContent(), "질문 다듬기");
+    await click("tutorialDone");
+    assert.equal(await el("draftView").textContent(), draft);
+    for (const command of ["review", "apply", "undo", "settings", "advise"]) {
+      assert.deepEqual(await calls(command), []);
+    }
+    assert.equal(await el("review").textContent(), "질문 다듬기");
+    assert.ok(await el("advise").isHidden());
+    await click("review");
+    assert.deepEqual((await calls("review")).map(c => c.remote), [false]);
+    assert.deepEqual(await calls("advise"), []);
+    assert.deepEqual(await calls("apply"), []);
+    assert.match(await el("reply").textContent(), /Ghost 모델 통합 검토 결과/);
+    assert.equal(await el("reply").locator("mark").textContent(), " 원래 순서를 유지해줘.");
+    assert.equal(await el("draftView").textContent(), draft);
+    await click("apply");
+    assert.equal(await el("draftView").textContent(), draft + " 원래 순서를 유지해줘.");
+    await click("undo");
+    assert.equal(await el("draftView").textContent(), draft);
+
+    await page.reload();
+    assert.ok(await el("tutorialPage").isHidden());
+    await click("pet");
+    await click("prefs");
+    await click("showTutorial");
+    assert.equal(await el("tutorialReview").textContent(), "검토하기");
+    assert.match(await el("tutorialTitle").textContent(), /첫 코칭/);
+    await click("tutorialSkip");
+    assert.ok(await el("editorPage").isVisible());
+
+    // Skipping on the first launch also prevents automatic reopening.
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await click("tutorialSkip");
+    await page.reload();
+    assert.ok(await el("tutorialPage").isHidden());
+    await page.setViewportSize({width:396, height:640});
     await click("pet");
     await page.evaluate(text => window.navigate(text), draft);
     assert.equal(await el("draftView").textContent(), draft);
@@ -143,7 +207,7 @@ async function smoke() {
     await click("askBack");
     await click("advise");
     assert.equal(await el("remotePreview").textContent(), draft);
-    assert.match(await el("remoteScope").textContent(), /ChatGPT 웹.*Ollama/);
+    assert.match(await el("remoteScope").textContent(), /ChatGPT 웹.*Ghost 모델/);
     await el("adviseConfirmOk").evaluate(button => button.click()); // untrusted input
     await click("adviseConfirmCancel");
     await click("advise");
@@ -176,7 +240,7 @@ async function smoke() {
     });
     await click("advise");
     await click("adviseConfirmOk");
-    assert.match(await el("reply").textContent(), /Ollama 조언 결과/);
+    assert.match(await el("reply").textContent(), /Ghost 모델 조언 결과/);
     assert.equal(await el("apply").count(), 0);
     await click("copy");
     assert.equal((await calls("copy")).length, 1);
@@ -206,7 +270,7 @@ async function smoke() {
     assert.ok(await el("speech").isHidden());
     assert.equal((await calls("review")).some(c => c.remote), false);
     assert.deepEqual(errors, []);
-    console.log("PASS synthetic pet overlay, choice/apply/undo, model guide, one-shot approval, copy-only, skills, handoff");
+    console.log("PASS synthetic pet overlay, onboarding and replay, one-way review, choice/apply/undo, model guide, one-shot approval, copy-only, skills, handoff");
   } finally { await browser.close(); }
 }
 smoke().catch(error => { console.error(error); process.exitCode = 1; });

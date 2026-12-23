@@ -135,12 +135,17 @@ def exchange(base, key, body):
 
 def completion_body(base, model, messages, limit):
     body = {"model": model, "messages": messages}
-    if urlsplit(base).hostname == "api.openai.com":
+    parsed = urlsplit(base)
+    if parsed.hostname == "api.openai.com":
         body.update(max_completion_tokens=limit, store=False)
         if model.startswith("gpt-5.4-mini"):
             body["reasoning_effort"] = "none"
     else:
         body["max_tokens"] = limit
+        is_local_qwen3 = parsed.hostname in {"localhost", "127.0.0.1", "::1"} and model.lower().startswith("qwen3")
+        is_gemini25 = parsed.hostname == "generativelanguage.googleapis.com" and model.lower().startswith("gemini-2.5")
+        if is_local_qwen3 or is_gemini25:
+            body["reasoning_effort"] = "none"
     return body
 
 

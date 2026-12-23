@@ -1,5 +1,6 @@
 import { advisorName, advisorPreview, sameAdvisorPreview, canCopyAfterRefusal, levelOf, opacity, position,
   practicePlan, stages, visibleAdvice } from "./policy.mjs";
+import { createTutorial } from "./tutorial.mjs";
 
 // GHOST 유령(pet) 오버레이. desktop 과 통합할 때는 ChatGPT·Claude 입력창의 글을
 // window.ghost 로 읽어 말풍선에 보여 준다. 말풍선 안에서 직접 글을 쓰지 않는다.
@@ -15,6 +16,8 @@ const place = () => document.documentElement.dataset["ghostPlace"] ?? "입력창
 const el = id => document.getElementById(id);
 const pet = el("pet");
 const host = window.ghostPet;
+const tutorialKey = "tutorial.v1";
+const tutorial = createTutorial(el("tutorialPage"), () => show("editor"));
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const get = key => { try { return localStorage.getItem("ghost." + key); } catch { return null; } };
 function save(key, enabled) {
@@ -113,6 +116,7 @@ motion.addEventListener("change", paintFace);
 
 // 입력창 포커스를 지키려고 이 화면은 어떤 요소에도 focus() 를 걸지 않는다.
 function show(pageName, preview = false) {
+  if (page === "tutorial" && pageName !== page) save(tutorialKey, true);
   previewDegree = preview;
   if (pageName !== "remote") clearPreview();
   clearTimeout(greetingTimer);
@@ -123,6 +127,11 @@ function show(pageName, preview = false) {
   wake();
   render();
   el("scroll").scrollTop = 0;
+}
+
+function openTutorial() {
+  tutorial.reset();
+  show("tutorial");
 }
 
 function greet(text, duration = 5200) {
@@ -297,8 +306,8 @@ function renderReply(level) {
   if (visible && !asking && !snapshot.error && !snapshot.settings.paused) {
     const usage = a.usage;
     const origin = usage?.engine === "remote" ? "외부 조언 결과" :
-      usage?.model === "ghost-oneway" ? "스킬 + Ollama 검토 결과" :
-      usage?.model === "ollama" ? "Ollama 조언 결과" : "로컬 검토 결과";
+      usage?.model === "ghost-oneway" ? "Ghost 모델 통합 검토 결과" :
+      usage?.model === "ollama" ? "Ghost 모델 조언 결과" : "로컬 검토 결과";
     const tokens = usage?.basis === "measured"
       ? " · 입력 " + usage.inputTokens + " / 출력 " + usage.outputTokens + " 토큰" : "";
     add(area, "p", origin + tokens, "source");
@@ -371,6 +380,7 @@ function render() {
   el("helloText").textContent = greeting;
   pet.setAttribute("aria-expanded", String(!!page && page !== "hello"));
   el("editorPage").hidden = page !== "editor";
+  el("tutorialPage").hidden = page !== "tutorial";
   el("remotePage").hidden = page !== "remote";
   el("recordPage").hidden = page !== "record";
   el("settingsPage").hidden = page !== "settings";
@@ -380,7 +390,8 @@ function render() {
   el("status").textContent = snapshot?.connection === "demo" ? "로컬 데모" : !connected ? "로컬 코치 연결 중"
     : options?.paused ? "잠시 쉬는 중" : level === 5 ? "요청할 때만 코칭" : "로컬 코치 연결됨";
   el("lamp").className = connected && !options?.paused ? "online" : "offline";
-  el("detail").textContent = oneWay ? "필요할 때만 기기 내 Ollama 사용" : advisor === "ollama" ? "Ollama · 기기 내 검토" :
+  el("detail").textContent = oneWay ? "필요할 때만 기기 내 Ghost 모델 사용" :
+    advisor === "ollama" ? "Ghost 모델 · 기기 내 검토" :
     advisor ? "외부 검토는 매번 동의" : "외부 전송 꺼짐";
 
   // 입력창에서 읽은 글(초안)을 보여 준다. 여기서는 쓰지 않는다.
@@ -393,8 +404,10 @@ function render() {
   view.classList.toggle("empty", !d);
   el("review").hidden = asking;
   el("review").disabled = !!(busy || !d || asking || snapshot?.busy || !connected || options?.paused);
-  el("review").textContent = snapshot?.busy && !asking ? "읽는 중…" : oneWay ? "질문 다듬기" : "검토하기";
-  el("review").title = oneWay ? "규칙과 스킬로 검토하고 필요한 경우 이 PC의 Ollama로 다듬어. 입력창은 승인 후에만 바뀌어." : "기본 코치로 검토하기";
+  const reviewLabel = oneWay ? "질문 다듬기" : "검토하기";
+  el("tutorialReview").textContent = el("tutorialReviewLabel").textContent = reviewLabel;
+  el("review").textContent = snapshot?.busy && !asking ? "읽는 중…" : reviewLabel;
+  el("review").title = oneWay ? "규칙과 스킬로 검토하고 필요하면 이 PC의 Ghost 모델로 다듬어. 입력창은 승인 후에만 바뀌어." : "기본 코치로 검토하기";
   el("handoff").hidden = !host?.handoff;
   el("handoff").disabled = !!(busy || snapshot?.busy);
   el("advise").hidden = asking || oneWay || !host?.advise;
@@ -479,7 +492,7 @@ function accept(next) {
     if (!page || page === "hello") {
       greet("졸업을 축하해! 졸업장 보기", 10000);
       showPose("graduate", 10000);
-    } else if (!next.settings.paused) openRecord();
+    } else if (page !== "tutorial" && !next.settings.paused) openRecord();
   } else if (level > priorLevel && before?.stats.analyzed && level < 5) {
     showPose("fade", 2800);
     if (page === "editor") message("레벨 " + level + " 달성! 이제 한 걸음 물러날게.");
@@ -495,6 +508,7 @@ function openRecord() {
   if (api) void api.command({ type: "refreshStats" }).catch(() => {});
 }
 function toggle() {
+  if (page === "tutorial") { show("editor"); return; }
   if (page && page !== "hello") { show(""); return; }
   if (pendingGraduation) { openRecord(); return; }
   show("editor");
@@ -508,6 +522,7 @@ el("previewDegree").onclick = () => show("record", !previewDegree);
 el("back").onclick = el("resume").onclick = () => show("editor");
 el("progress").onclick = el("level").onclick = () => page === "record" ? show("editor") : openRecord();
 el("prefs").onclick = () => show(page === "settings" ? "editor" : "settings");
+el("showTutorial").onclick = openTutorial;
 el("review").onclick = () => review();
 el("advise").onclick = previewAdvisor;
 el("adviseConfirmOk").onclick = confirmAdvisor;
@@ -574,7 +589,7 @@ pet.onpointermove = event => {
   if (!drag || drag.id !== event.pointerId) return;
   const dx = event.screenX - drag.x, dy = event.screenY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 5) return;
-  if (!drag.moved && page && page !== "hello") show("");
+  if (!drag.moved && page && page !== "hello" && page !== "tutorial") show("");
   drag.moved = true;
   pet.classList.add("grabbed");
   if (host) host.send("move");
@@ -604,7 +619,7 @@ pet.oncontextmenu = event => {
 };
 window.addEventListener("blur", () => {
   endDrag();
-  if (page && page !== "hello") show("");
+  if (page && page !== "hello" && page !== "tutorial") show("");
 });
 
 host?.listen((event, value) => {
@@ -625,7 +640,8 @@ host?.listen((event, value) => {
   }
 });
 host?.send("ready");
-greet(greeting);
+if (!get(tutorialKey) && (api || import.meta.env?.DEV)) openTutorial();
+else greet(greeting);
 showPose("wave", 3300);
 
 if (!api && import.meta.env?.DEV && !host) {
