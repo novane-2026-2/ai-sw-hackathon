@@ -3,6 +3,41 @@
 GHOST 2번 "데스크톱 앱과 화면 인식" 담당 영역이다. 구성:
 
 - `uia-helper/` — Windows UI Automation 입력창 도우미(C#). 시험 명령 + Electron 용 상시 모드(`serve`).
+- `src/` — Electron main·preload(TypeScript strict), 공용 규격 `src/contract.ts`, 시험용 간단 화면.
+- `test/` — 자동 테스트(Node 내장 `node:test`). 실제 Chrome·ChatGPT 를 건드리지 않는다.
+
+## Electron 앱
+
+요구: Windows 11, Node.js 22.14 이상 22.x, npm, .NET SDK(도우미 빌드용).
+
+```
+cd desktop
+npm install
+npm run typecheck     # main·preload·test / renderer 두 설정 모두 strict 검사
+npm test              # 자동 테스트(가짜 입력창·가짜 도우미·실제 GhostUia.exe 비대상 검사)
+npm run build         # dist/ 생성 + UIA 도우미 Release 빌드
+npm run smoke         # 실제 Electron 창을 띄워 브리지·창 속성·흐름을 스스로 검사하고 종료(가짜 입력창 사용)
+npm run dev:demo      # 가짜 분석기 + 실제 UIA 도우미(실제 ChatGPT 입력창)
+npm run dev:demo:fake # 가짜 분석기 + 가짜 입력창(Chrome 없이 화면만)
+```
+
+### 구조
+
+`시험 화면(renderer) → window.ghost → preload → main(Session) → UIA 도우미(serve)`.
+분석은 지금 `MockAnalyzer`(dev:demo 전용, `connection='demo'`, `usage.engine='mock'`)다.
+
+- **preload**: `contextIsolation`·`sandbox`·`nodeIntegration=false`. `window.ghost`에는
+  `getState`·`subscribe`·`command`만 공개한다.
+- **main**: 정해진 화면(`dist/ui/renderer/overlay.html`)에서 온 IPC 만 받고, 명령은 키까지 정확히 검증한다.
+  `apply`는 `suggestionId`·`draftId`·`revision`만 받으며 적용할 글은 main 이 저장한 제안이다.
+- **오버레이 창**: `focusable:false`(Windows `WS_EX_NOACTIVATE`) + `showInactive`. 창을 눌러도 활성화되지
+  않으므로 Chrome 입력창 포커스가 유지되고, 도우미의 "같은 입력창 포커스" 확인을 **풀지 않고** 통과한다.
+- **도우미 연결**: `GhostUia.exe serve`를 자식 프로세스로 띄우고 stdin/stdout JSON 으로 주고받는다.
+  입력창 글은 명령줄 인자로 넘기지 않는다. 250ms 마다 포커스된 입력창을 읽는다(읽기만).
+- 직접 쓸 수 있으면 `canApply=true`로 Allow 시 바로 적용, 아니면 `canApply=false`로 **복사만**.
+  자동 전송·자동 붙여넣기는 없다.
+- `--demo`가 아니면 분석기는 "연결 안 됨"이며 **몰래 데모로 바꾸지 않는다.**
+- 앱 종료: 이 단계에서는 실행한 터미널에서 `Ctrl+C`.
 
 ## uia-helper — 입력창 도우미 (C#, Windows 전용)
 

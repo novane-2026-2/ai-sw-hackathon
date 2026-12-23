@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<title>GHOST</title>
+<link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+<main id="card" class="card" data-ghost-interactive>
+  <header class="head" data-ghost-drag title="끌어서 옮기기">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <span class="brand">GHOST 시험 창</span>
+    <span id="conn" class="conn"></span>
+  </header>
+  <div class="mascot-row">
+    <div id="mascot" class="mascot" aria-hidden="true">👻</div>
+    <p id="status" class="status" aria-live="polite"></p>
+  </div>
+
+  <section class="box">
+    <div class="label">읽은 초안 <span id="draftMeta" class="meta"></span></div>
+    <pre id="draft" class="text"></pre>
+  </section>
+
+  <button id="review" type="button" data-ghost-interactive>분석</button>
+
+  <section id="analysisBox" class="box" hidden>
+    <p id="question" class="question"></p>
+    <div id="choices" class="choices"></div>
+    <div id="rewriteWrap" hidden>
+      <div class="label">개선문 미리보기</div>
+      <pre id="rewrite" class="text"></pre>
+    </div>
+    <p id="tip" class="tip"></p>
+    <div class="row">
+      <button id="apply" type="button">Allow · 입력창에 적용</button>
+      <button id="copy" type="button">복사</button>
+      <button id="keep" type="button">원문 유지</button>
+    </div>
+  </section>
+
+  <button id="undo" type="button" hidden>되돌리기</button>
+  <p id="error" class="error" role="alert"></p>
+  <p class="foot">자동 전송 없음 · 자동 붙여넣기 없음</p>
+</main>
+<script type="module" src="overlay.js"></script>
+</body>
+</html>

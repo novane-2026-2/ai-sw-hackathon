@@ -1,0 +1,490 @@
+// main 메모리의 초안·승인 상태. renderer 는 이 상태의 스냅샷만 받는다.
+//
+// 관리하는 것: 대상(targetId), 원문, draftId, revision, 마지막 requestId, 승인 가능한 제안(suggestionId),
+// undoId. 입력창 글은 메모리에만 있고 파일·로그로 나가지 않는다(log 콜백에는 ID·길이 같은 메타만).
+//
+// 규칙(명세서 2번 블록 4항):
+//  - 글이 바뀌면(revision 증가) 이전 응답과 승인을 버린다. 대상이 바뀌면 새 draftId.
+//  - Allow 는 suggestionId(+draftId/revision)로만 받는다. 적용할 글은 main 이 저장한 제안이다.
+//  - 같은 제안은 한 번만 적용한다. 새 분석 요청을 시작하면 이전 승인 권한은 만료된다.
+//  - 실제 쓰기는 도우미가 "같은 입력창 포커스 + 원문 일치"를 다시 확인한 뒤에만 한다.
+//  - 직접 쓸 수 없으면(canApply=false) 복사만 제공한다. 자동 전송·자동 붙여넣기는 없다.
+//  - Undo 는 undoId 로 한 번만. 되돌리지 못해도 원문은 메모리에 남겨 복사할 수 있다.
+import type { AnalyzeRequest, Analysis, Command, Draft, Failure, Panel, Platform, Receipt, Settings, Snapshot, Stats } from '../contract'
+import { AnalyzeError, type Analyzer } from './analyzer'
+import type { CaptureResult, TargetPort } from './target'
+import { codePoints, fail, isValidAnalysis, MAX_TEXT } from './validate'
+
+/** 안내 문구를 도우미가 놓쳤을 때를 대비한 2차 방어. */
+export const KNOWN_PLACEHOLDERS: readonly string[] = ['무엇이든 요청하세요', '무엇이든 물어보세요', 'Ask anything', 'Message ChatGPT']
+
+export function isBlankOrPlaceholder(text: string): boolean {
+  const norm = text.replace(/[\u200B\uFEFF\u2060]/g, '').replace(/\u00A0/g, ' ').trim()
+  return norm === '' || KNOWN_PLACEHOLDERS.includes(norm)
+}
+
+export type SessionDeps = {
+  target: TargetPort
+  analyzer: Analyzer | null
+  connection: Snapshot['connection']
+  clipboard: { writeText(text: string): void }
+  platform?: Platform
+  newId?: (prefix: string) => string
+  now?: () => number
+  log?: (msg: string) => void
+  analyzeTimeoutMs?: number
+}
+
+type Bound = { targetId: string; draftId: string; revision: number; text: string; canApply: boolean }
+type Suggestion = { suggestionId: string; rewrite: string; targetId: string; draftId: string; revision: number; consumed: boolean }
+type UndoEntry = { undoId: string; helperUndoId: string; targetId: string; draftId: string; original: string }
+
+const DEFAULT_SETTINGS: Settings = { paused: false, showHints: true, startAtLogin: false, autoLocal: true }
+const INITIAL_STATS: Stats = {
+  analyzed: 0, applied: 0, copied: 0, kept: 0, undone: 0, independent: 0, retries: 0, completed: 0,
+  measuredCoachTokens: 0, estimatedCoachTokens: 0, level: 1,
+}
+
+export class Session {
+  private seq = 0
+  private panel: Panel = 'overlay'
+  private settings: Settings = { ...DEFAULT_SETTINGS }
+  private stats: Stats = { ...INITIAL_STATS }
+  private connection: Snapshot['connection']
+  private bound: Bound | null = null
+  private analysis: Analysis | null = null
+  private suggestion: Suggestion | null = null
+  private undo: UndoEntry | null = null
+  /** 되돌리기에 실패했을 때 복사할 수 있게 남겨 둔 원문(메모리에만). */
+  private recoverable: string | null = null
+  private activeRequest: { requestId: string; abort: AbortController } | null = null
+  private writing = false
+  private polling = false
+  private lostPolls = 0
+  private error: Failure | null = null
+  private listeners = new Set<(s: Snapshot) => void>()
+  private inflight = new Set<Promise<void>>()
+  private counter = 0
+  private snapshot: Snapshot
+
+  constructor(private readonly deps: SessionDeps) {
+    this.connection = deps.connection
+    this.snapshot = this.build()
+  }
+
+  // ---- 공개 -------------------------------------------------------------
+
+  getState(): Snapshot {
+    return structuredClone(this.snapshot)
+  }
+
+  subscribe(listener: (s: Snapshot) => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  /** 진행 중인 분석·쓰기가 모두 끝날 때까지 기다린다(시험용). */
+  async settle(): Promise<void> {
+    while (this.inflight.size > 0) await Promise.all([...this.inflight])
+  }
+
+  setConnection(c: Snapshot['connection']): void {
+    if (this.connection === c) return
+    this.connection = c
+    this.publish()
+  }
+
+  /** 되돌리기에 실패했을 때 남겨 둔 원문이 있으면 클립보드로 복사한다(사용자가 직접 붙여 넣는다). */
+  copyRecoverable(): boolean {
+    if (this.recoverable === null) return false
+    this.deps.clipboard.writeText(this.recoverable)
+    return true
+  }
+
+  hasRecoverable(): boolean {
+    return this.recoverable !== null
+  }
+
+  /** 포커스된 입력창을 한 번 읽는다. main 이 주기적으로 호출한다. */
+  async poll(): Promise<void> {
+    if (this.polling || this.writing || this.settings.paused) return
+    this.polling = true
+    try {
+      const r = await this.deps.target.capture()
+      if (this.writing || this.settings.paused) return // 쓰는 중에 읽힌 값은 버린다
+      this.onCapture(r)
+    } finally {
+      this.polling = false
+    }
+  }
+
+  async command(cmd: Command): Promise<Receipt> {
+    switch (cmd.type) {
+      case 'review': return this.review(cmd.draftId, cmd.revision, cmd.choiceId, cmd.remote, 'review')
+      case 'apply': return this.apply(cmd.suggestionId, cmd.draftId, cmd.revision)
+      case 'copy': return this.copy(cmd.suggestionId, cmd.draftId, cmd.revision)
+      case 'keep': return this.keep(cmd.draftId, cmd.revision)
+      case 'undo': return this.undoApply(cmd.undoId)
+      case 'retry':
+      case 'completed': {
+        if (!this.matches(cmd.draftId, cmd.revision)) return this.reject(fail('STALE', '초안이 바뀌었습니다.', true))
+        if (cmd.type === 'retry') this.stats.retries++
+        else this.stats.completed++
+        this.publish()
+        return { ok: true }
+      }
+      case 'panel':
+        this.panel = cmd.panel
+        this.publish()
+        return { ok: true }
+      case 'settings':
+        return this.applySettings(cmd.settings)
+      case 'ask':
+      case 'manual':
+      case 'startCapture':
+      case 'stopCapture':
+      case 'refreshStats':
+      case 'clearHistory':
+        return this.reject(fail('BAD_REQUEST', '이번 단계에서는 아직 지원하지 않는 명령입니다.'))
+    }
+  }
+
+  applySettings(s: Settings): Receipt {
+    const wasPaused = this.settings.paused
+    this.settings = { ...s }
+    if (s.paused && !wasPaused) this.clearDraft('일시정지')
+    this.publish()
+    return { ok: true }
+  }
+
+  // ---- 입력창 읽기 --------------------------------------------------------
+
+  private onCapture(r: CaptureResult): void {
+    if (!r.ok) {
+      if (r.code === 'UNAVAILABLE') {
+        if (this.error?.code !== 'UNAVAILABLE') {
+          this.error = fail('UNAVAILABLE', '입력창 도우미를 사용할 수 없습니다: ' + r.message, true)
+          this.publish()
+        }
+      }
+      // 잠깐의 깜빡임은 넘기고, 두 번 연속 대상이 아니면 초안을 지운다(탭·창 변경).
+      if (this.bound && ++this.lostPolls >= 2) this.clearDraft('대상 벗어남')
+      return
+    }
+    this.lostPolls = 0
+    if (this.error?.code === 'UNAVAILABLE') this.error = null
+
+    if (r.empty || r.placeholder || isBlankOrPlaceholder(r.text)) {
+      // 빈 입력창(안내 문구 포함)은 초안이 아니다. 같은 입력창이라도 작성 세션을 끝낸다.
+      if (this.bound) this.clearDraft(r.placeholder ? '빈 입력창(안내 문구 무시)' : '빈 입력창')
+      else this.publishIfChanged()
+      return
+    }
+
+    const b = this.bound
+    if (!b || b.targetId !== r.targetId) {
+      if (b) this.clearDraft('다른 입력창')
+      this.bound = { targetId: r.targetId, draftId: this.id('draft'), revision: 1, text: r.text, canApply: r.canApply }
+      this.log(`초안 시작 ${this.bound.draftId} rev1 (${codePoints(r.text)}자, ${r.canApply ? '직접 적용 가능' : '복사만'})`)
+      this.publish()
+      return
+    }
+    if (b.text !== r.text) {
+      b.text = r.text
+      b.revision++
+      b.canApply = r.canApply
+      this.invalidate('글 변경')
+      this.log(`초안 변경 ${b.draftId} rev${b.revision} (${codePoints(r.text)}자)`)
+      this.publish()
+      return
+    }
+    if (b.canApply !== r.canApply) {
+      b.canApply = r.canApply
+      this.publish()
+    }
+  }
+
+  // ---- 분석 ---------------------------------------------------------------
+
+  private review(draftId: string, revision: number, choiceId: string | null, remote: boolean, mode: 'review' | 'auto'): Receipt {
+    if (remote) return this.reject(fail('BAD_REQUEST', '원격 분석은 이번 단계에서 지원하지 않습니다.'))
+    if (this.writing) return this.reject(fail('STALE', '입력창에 적용하는 중입니다.', true))
+    const b = this.bound
+    if (!b || b.draftId !== draftId || b.revision !== revision) return this.reject(fail('STALE', '초안이 바뀌었습니다. 최신 초안으로 다시 요청하세요.', true))
+    if (codePoints(b.text) > MAX_TEXT) return this.reject(fail('BAD_REQUEST', '초안이 16000자를 넘어 분석하지 않습니다.'))
+    if (!this.deps.analyzer) return this.reject(fail('UNAVAILABLE', '분석 서버에 연결되어 있지 않습니다.', true))
+
+    // 새 요청을 시작하면 이전 응답과 승인 권한은 만료된다.
+    this.activeRequest?.abort.abort()
+    this.analysis = null
+    this.suggestion = null
+    this.error = null
+    const requestId = this.id('req')
+    const abort = new AbortController()
+    this.activeRequest = { requestId, abort }
+    this.stats.analyzed++
+    const req: AnalyzeRequest = {
+      requestId, draftId: b.draftId, revision: b.revision,
+      platform: this.deps.platform ?? 'chatgpt', source: 'accessibility',
+      text: b.text, context: '', mode, choiceId: mode === 'review' ? choiceId : null,
+      level: this.stats.level, remoteAllowed: false,
+    }
+    this.publish()
+    this.track(this.runAnalysis(req, b.targetId, abort))
+    return { ok: true }
+  }
+
+  private async runAnalysis(req: AnalyzeRequest, targetId: string, abort: AbortController): Promise<void> {
+    const analyzer = this.deps.analyzer
+    if (!analyzer) return
+    const timeoutMs = this.deps.analyzeTimeoutMs ?? 10_000
+    let timer: NodeJS.Timeout | undefined
+    let result: unknown
+    let failure: Failure | null = null
+    try {
+      result = await Promise.race([
+        analyzer.analyze(req, abort.signal),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            abort.abort()
+            reject(new AnalyzeError(fail('TIMEOUT', '분석 응답이 10초 안에 오지 않았습니다.', true)))
+          }, timeoutMs)
+        }),
+      ])
+    } catch (e) {
+      failure = e instanceof AnalyzeError ? e.failure : fail('INTERNAL', '분석 중 오류가 났습니다.', true)
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+
+    // 늦은 응답: 그 사이 다른 요청이 시작됐거나 초안이 바뀌었으면 버린다.
+    if (this.activeRequest?.requestId !== req.requestId) return
+    this.activeRequest = null
+    const b = this.bound
+    if (!b || b.draftId !== req.draftId || b.revision !== req.revision || b.targetId !== targetId) {
+      this.publish()
+      return
+    }
+    if (failure) {
+      if (failure.code !== 'CANCELLED') this.error = failure
+    } else if (!isValidAnalysis(result, req)) {
+      this.error = fail('INTERNAL', '분석 응답 형식이 규격과 다릅니다.', true)
+    } else {
+      this.analysis = result
+      if (result.status === 'suggest' && result.suggestionId && result.rewrite) {
+        this.suggestion = {
+          suggestionId: result.suggestionId, rewrite: result.rewrite,
+          targetId, draftId: req.draftId, revision: req.revision, consumed: false,
+        }
+      }
+    }
+    this.publish()
+  }
+
+  // ---- 승인(적용·복사·유지) -------------------------------------------------
+
+  /** 제안이 지금 초안과 대상에 그대로 묶여 있는지 확인한다. */
+  private liveSuggestion(suggestionId: string, draftId: string, revision: number): Suggestion | Failure {
+    const s = this.suggestion
+    const b = this.bound
+    if (!s || s.suggestionId !== suggestionId) return fail('STALE', '이 제안은 더 이상 유효하지 않습니다.')
+    if (!b || b.draftId !== draftId || b.revision !== revision
+      || s.draftId !== b.draftId || s.revision !== b.revision || s.targetId !== b.targetId) {
+      return fail('STALE', '초안이 바뀌어 이 제안을 쓸 수 없습니다. 다시 분석하세요.')
+    }
+    return s
+  }
+
+  private apply(suggestionId: string, draftId: string, revision: number): Receipt {
+    if (this.writing) return this.reject(fail('STALE', '이미 적용하는 중입니다.'))
+    const s = this.liveSuggestion(suggestionId, draftId, revision)
+    if ('code' in s) return this.reject(s)
+    if (s.consumed) return this.reject(fail('STALE', '이 제안은 이미 적용했습니다.'))
+    const b = this.bound
+    if (!b) return this.reject(fail('STALE', '초안이 없습니다.'))
+    if (!b.canApply) return this.reject(fail('COPY_ONLY', '이 입력창은 직접 바꿀 수 없어 복사만 가능합니다.'))
+
+    s.consumed = true // 결과를 기다리는 동안의 연속 클릭도 막는다
+    this.writing = true
+    this.error = null
+    this.publish()
+    const original = b.text
+    this.track((async () => {
+      const r = await this.deps.target.write(b.targetId, original, s.rewrite)
+      this.writing = false
+      if (r.ok) {
+        const after = r.text ?? s.rewrite
+        this.undo = { undoId: this.id('undo'), helperUndoId: r.undoId, targetId: b.targetId, draftId: b.draftId, original }
+        this.recoverable = null
+        b.text = after
+        b.revision++
+        this.analysis = null
+        this.suggestion = null
+        this.stats.applied++
+        this.log(`적용 ${b.draftId} → rev${b.revision}${r.matched ? '' : ' (읽은 값이 미리 본 문장과 다름)'}`)
+        if (!r.matched) this.error = fail('INTERNAL', '적용했지만 입력창 내용이 미리 본 문장과 다릅니다. 확인 후 필요하면 되돌리세요.')
+      } else {
+        switch (r.code) {
+          case 'TARGET_CHANGED':
+          case 'NOT_TARGET':
+            s.consumed = false // 아무것도 쓰지 않았다. 입력창을 다시 클릭하면 다시 시도할 수 있다.
+            this.error = fail('TARGET_CHANGED', '원래 입력창에 포커스가 없어 적용하지 않았습니다. ChatGPT 입력창을 클릭한 뒤 다시 누르세요.', true)
+            break
+          case 'STALE':
+            this.error = fail('STALE', '입력창 내용이 바뀌어 적용하지 않았습니다. 다시 분석하세요.', true)
+            break
+          case 'COPY_ONLY':
+            s.consumed = false
+            b.canApply = false
+            this.error = fail('COPY_ONLY', '이 입력창은 직접 바꿀 수 없습니다. 복사를 사용하세요.')
+            break
+          default:
+            // 결과를 알 수 없다(시간 초과 등). 같은 제안을 다시 쓰지 않는다.
+            this.error = fail('UNAVAILABLE', '적용 결과를 확인하지 못했습니다. 입력창을 직접 확인하세요.')
+        }
+      }
+      this.publish()
+    })())
+    return { ok: true }
+  }
+
+  private copy(suggestionId: string, draftId: string, revision: number): Receipt {
+    const s = this.liveSuggestion(suggestionId, draftId, revision)
+    if ('code' in s) return this.reject(s)
+    this.deps.clipboard.writeText(s.rewrite) // 복사만. 붙여 넣기는 사용자가 한다.
+    this.stats.copied++
+    this.publish()
+    return { ok: true }
+  }
+
+  private keep(draftId: string, revision: number): Receipt {
+    if (!this.matches(draftId, revision)) return this.reject(fail('STALE', '초안이 바뀌었습니다.', true))
+    this.activeRequest?.abort.abort()
+    this.activeRequest = null
+    this.analysis = null
+    this.suggestion = null
+    this.stats.kept++
+    this.publish()
+    return { ok: true }
+  }
+
+  private undoApply(undoId: string): Receipt {
+    const u = this.undo
+    if (!u || u.undoId !== undoId) return this.reject(fail('STALE', '되돌릴 수 있는 적용이 없습니다.'))
+    if (this.writing) return this.reject(fail('STALE', '입력창에 쓰는 중입니다.'))
+    this.writing = true
+    this.undo = null // 한 번만. 아래에서 다시 시도할 수 있는 경우에만 되살린다.
+    this.error = null
+    this.publish()
+    this.track((async () => {
+      const r = await this.deps.target.undo(u.helperUndoId)
+      this.writing = false
+      if (r.ok) {
+        const b = this.bound
+        if (b && b.targetId === u.targetId) {
+          b.text = r.text ?? u.original
+          b.revision++
+        }
+        this.analysis = null
+        this.suggestion = null
+        this.stats.undone++
+        this.log('되돌리기 완료')
+        if (!r.matched) this.error = fail('INTERNAL', '되돌렸지만 내용이 원문과 다릅니다. 확인하세요.')
+      } else if (r.code === 'TARGET_CHANGED' || r.code === 'NOT_TARGET') {
+        this.undo = u // 아무것도 쓰지 않았다. 입력창을 클릭한 뒤 다시 누를 수 있다.
+        this.recoverable = u.original
+        this.error = fail('TARGET_CHANGED', '원래 입력창에 포커스가 없어 되돌리지 않았습니다. 입력창을 클릭한 뒤 다시 누르세요.', true)
+      } else {
+        this.recoverable = u.original
+        this.error = fail(r.code === 'COPY_ONLY' ? 'COPY_ONLY' : 'STALE',
+          '적용한 뒤 입력창 내용이 바뀌어 되돌리지 않았습니다. 원문은 복사할 수 있습니다.')
+      }
+      this.publish()
+    })())
+    return { ok: true }
+  }
+
+  // ---- 보조 ---------------------------------------------------------------
+
+  private matches(draftId: string, revision: number): boolean {
+    return this.bound !== null && this.bound.draftId === draftId && this.bound.revision === revision
+  }
+
+  private invalidate(reason: string): void {
+    if (this.activeRequest) {
+      this.activeRequest.abort.abort()
+      this.activeRequest = null
+    }
+    if (this.analysis || this.suggestion) this.log(`이전 응답·승인 폐기(${reason})`)
+    this.analysis = null
+    this.suggestion = null
+    if (this.error?.code !== 'UNAVAILABLE') this.error = null
+  }
+
+  private clearDraft(reason: string): void {
+    const had = this.bound !== null
+    if (this.bound) this.deps.target.release(this.bound.targetId)
+    this.invalidate(reason)
+    this.bound = null
+    this.undo = null
+    this.lostPolls = 0
+    if (had) this.log(`초안 지움(${reason})`)
+    this.publish()
+  }
+
+  private reject(f: Failure): Failure {
+    return f
+  }
+
+  private track(p: Promise<void>): void {
+    this.inflight.add(p)
+    void p.finally(() => this.inflight.delete(p))
+  }
+
+  private id(prefix: string): string {
+    if (this.deps.newId) return this.deps.newId(prefix)
+    this.counter++
+    return `${prefix}-${Date.now().toString(36)}-${this.counter}`
+  }
+
+  private log(msg: string): void {
+    this.deps.log?.(msg)
+  }
+
+  private mascot(): Snapshot['mascot'] {
+    if (this.settings.paused) return 'sleep'
+    if (this.writing || this.activeRequest) return 'reading'
+    const st = this.analysis?.status
+    if (st === 'pass') return 'thumbs-up'
+    if (st === 'clarify' || st === 'suggest' || st === 'tip') return 'idea'
+    return this.bound ? 'wave' : 'idle'
+  }
+
+  private build(): Snapshot {
+    const b = this.bound
+    const draft: Draft | null = b
+      ? { draftId: b.draftId, revision: b.revision, platform: this.deps.platform ?? 'chatgpt', source: 'accessibility', text: b.text, canApply: b.canApply }
+      : null
+    const analysis = this.analysis && b && this.analysis.draftId === b.draftId && this.analysis.revision === b.revision ? this.analysis : null
+    return {
+      seq: this.seq, panel: this.panel, mascot: this.mascot(), connection: this.connection, capture: 'off',
+      settings: { ...this.settings }, draft, analysis,
+      busy: this.writing || this.activeRequest !== null,
+      undoId: this.undo?.undoId ?? null, stats: { ...this.stats }, error: this.error,
+    }
+  }
+
+  private publishIfChanged(): void {
+    const next = this.build()
+    const { seq: _a, ...x } = next
+    const { seq: _b, ...y } = this.snapshot
+    if (JSON.stringify(x) !== JSON.stringify(y)) this.publish()
+  }
+
+  private publish(): void {
+    this.seq++
+    this.snapshot = this.build()
+    const snap = this.snapshot
+    for (const l of this.listeners) l(structuredClone(snap))
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "ghost-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GHOST desktop: Electron main/preload, Windows UI Automation helper",
+  "main": "dist/src/main/main.js",
+  "engines": {
+    "node": ">=22.14 <23"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
+    "test": "node scripts/build.mjs --skip-helper && node --test --test-concurrency=1 \"dist/test/*.test.js\"",
+    "dev:demo": "node scripts/build.mjs && electron . --demo",
+    "dev:demo:fake": "node scripts/build.mjs && electron . --demo --fake-target",
+    "smoke": "node scripts/build.mjs && electron . --demo --smoke"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "electron": "45.8.2",
+    "typescript": "5.9.3"
+  }
+}
