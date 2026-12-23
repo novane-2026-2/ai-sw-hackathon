@@ -1,0 +1,129 @@
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { sprite } from "../sprite";
+import { compose, estimate, history, parse, recommend, request, sample, titles, turns } from "./logic";
+import "./handoff.css";
+
+const sites = { ChatGPT: "https://chatgpt.com/", Claude: "https://claude.ai/new" };
+const fmt = (n: number) => n.toLocaleString("ko-KR");
+
+function Handoff() {
+  const [count, setCount] = useState(0);
+  const [editing, edit] = useState(false);
+  const [demo, setDemo] = useState(sample);
+  const [real, setReal] = useState<string[] | null>(null);
+  const [answer, paste] = useState("");
+  const [message, say] = useState("");
+  const [fallback, show] = useState("");
+  const [busy, lock] = useState(false);
+  const playing = count > 0 && count < turns.length;
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setTimeout(() => setCount(count + 1), 1250);
+    return () => clearTimeout(timer);
+  }, [count, playing]);
+
+  const values = real ?? demo;
+  const previous = history[count - 1] ?? 0;
+  const { keep, move, rounds, suggest } = estimate(previous, demo);
+  const [model, reason] = recommend(values[3]);
+  const ready = real !== null || editing;
+  const face = real ? "thumbs-up" : suggest ? "idea" : count ? "reading" : "wave";
+
+  async function copy(site?: keyof typeof sites) {
+    const text = site ? compose(values) : request;
+    lock(true);
+    show("");
+    try {
+      await navigator.clipboard.writeText(text);
+      say(site ? "복사했어요. 새 대화에서 직접 붙여 넣고 확인해 주세요." : "정리 부탁 글을 복사했어요. 지금 대화 중인 AI에게 직접 보내 주세요.");
+      if (site) window.open(sites[site], "_blank", "noopener,noreferrer");
+    } catch {
+      say("복사 권한이 없어요. 아래 글을 선택해 직접 복사해 주세요.");
+      show(text);
+    } finally {
+      lock(false);
+    }
+  }
+
+  return <div className="demo handoff" data-ghost-interactive>
+    <header><strong><img width="42" src={sprite("idle")} alt="" /> GHOST</strong>
+      <span className="badge">●　시연용 예시 · 추정값</span></header>
+    <main>
+      <h1>새 대화로 이사</h1>
+      <div className="columns">
+        <div>
+          <section>
+            <div className="line"><h2>발표 PPT 만들기</h2><b>대화 {count} / {turns.length}회</b></div>
+            <div className="line meter"><span>이번에 다시 읽는 토큰(추정)</span><b>{fmt(previous)}</b></div>
+            <div className="chart" aria-hidden="true">
+              {history.map((n, i) => <div key={i}><i style={{height: i < count ? n / history[history.length - 1] * 100 + "%" : 0}} /></div>)}
+            </div>
+            <div className="exchange">
+              {count ? <><p><b>나</b> {turns[count-1][0]}</p><p><b>AI</b> {turns[count-1][1]}</p></>
+                : <p>5분 발표를 준비하는 동안 이전 대화가 얼마나 쌓이는지 살펴보세요.</p>}
+            </div>
+            <button className="primary" disabled={playing || busy || !!real} onClick={() => {
+              setCount(1); edit(false); setDemo(sample); say(""); show("");
+            }}>{playing ? "예시 대화 재생 중…" : "예시 대화 재생"}</button>
+          </section>
+          <section>
+            <div className="line"><h2>내 대화 가져오기</h2>
+              <button className="choice" disabled={busy} onClick={() => copy()}>정리 부탁 글 복사</button></div>
+            <p>지금 대화 중인 AI에게 복사한 글을 보내고, 받은 답을 여기에 붙여 넣으세요.</p>
+            <textarea aria-label="네 칸 요약 답변" placeholder="목표, 정한 것, 지킬 조건, 남은 일 순서로 네 줄" value={answer}
+              onChange={e => {
+                const text = e.target.value;
+                paste(text); show("");
+                const result = parse(text);
+                if (result) {
+                  setReal(result); say("네 칸을 채웠어요. 보내기 전에 내용을 확인하세요."); show("");
+                } else say(text.trim() ? "각 줄을 ‘목표: 내용’처럼 입력해 주세요. 기존 네 칸은 유지돼요." : "");
+              }} />
+            {real && <button onClick={() => { setReal(null); paste(""); say(""); show(""); }}>내 요약 지우고 예시로 돌아가기</button>}
+          </section>
+        </div>
+        <div>
+          <div className="coach">
+            <div className={"ghost " + face}><img src={sprite(face)} alt="" /></div>
+            <section className="bubble" aria-live="polite">
+              <b>GHOST</b>
+              <div className="hint">{real ? "내 대화 요약을 확인해 주세요." : suggest ?
+                "대화가 길어졌어요. 정리해서 새 대화로 옮길까요?" :
+                count ? "지금은 이 대화에서 계속해도 좋아요." : "앞 대화도 매번 다시 읽어요."}</div>
+              {real ? "실제 대화 길이를 몰라 비용은 비교하지 않아요." : suggest ?
+                "이전 대화를 반복해서 읽는 것보다 요약해서 옮기는 편이 더 적게 들어요." :
+                "대화가 쌓이면 옮기기 좋은 때를 알려 드릴게요."}
+            </section>
+          </div>
+          {!real && <section>
+            <h2>앞으로 {rounds}번 더 대화할 때 · 예상 토큰</h2>
+            <dl><div className={!suggest ? "best" : ""}><dt>계속하기</dt><dd>{fmt(keep)}</dd></div>
+              <div className={suggest ? "best" : ""}><dt>옮기기</dt><dd>{fmt(move)}</dd></div></dl>
+            <small>옮기기는 기존 대화 읽기와 요약 생성까지 포함해요. 공통 질문과 답변은 제외했어요.</small>
+            {!editing && <button className="primary" disabled={!suggest} onClick={() => edit(true)}>이사 준비</button>}
+          </section>}
+          {ready && <section>
+            <h2>{real ? "내 대화" : "발표 PPT 예시"} · 이사 준비</h2>
+            <div className="fields">{titles.map((title, i) => <label key={title}>{title}
+              <textarea rows={2} value={values[i]} onChange={e => {
+                const next = values.slice();
+                next[i] = e.target.value;
+                if (real) setReal(next); else setDemo(next);
+                say(""); show("");
+              }} /></label>)}</div>
+            <article><b>{model}</b>　{reason}</article>
+            <details><summary>새 대화에 넣을 글 미리보기</summary><p>{compose(values)}</p></details>
+            <div className="row">{(["ChatGPT","Claude"] as const).map(site =>
+              <button key={site} className={site === "ChatGPT" ? "primary" : "choice"}
+                disabled={busy || values.some(s => !s.trim())} onClick={() => copy(site)}>복사하고 {site} 열기</button>)}</div>
+            <small>새 탭만 열어요. 붙여넣기와 전송은 직접 해 주세요.</small>
+          </section>}
+        </div>
+      </div>
+      <div role="status">{message}{message && <button aria-label="알림 닫기" onClick={() => { say(""); show(""); }}>×</button>}{fallback && <textarea readOnly aria-label="직접 복사할 글" value={fallback} onFocus={e => e.target.select()} />}</div>
+    </main>
+  </div>;
+}
+
+createRoot(document.getElementById("root")!).render(<Handoff />);
