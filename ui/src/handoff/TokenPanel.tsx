@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { compareUsage, parseUsage, thresholds, tokenNumber, type Usage } from "./usage";
+import { compareUsage, estimateHandoff, parseUsage, thresholds, tokenNumber, type Usage } from "./usage";
 
 const fmt = (n: number) => n.toLocaleString("ko-KR");
 const fields = [
@@ -8,13 +8,16 @@ const fields = [
   ["messages", "대화 (Messages)", "예: 418.4k"],
 ] as const;
 
-export function TokenPanel({ mode }: { mode: "simple" | "detailed" }) {
+export function TokenPanel({ mode, text }: { text: string; mode: "simple" | "detailed" }) {
   const [input, setInput] = useState<Usage>(() => parseUsage(""));
   const [amounts, setAmounts] = useState({ simple: "", detailed: "" });
   const manual = amounts[mode];
+  const [cleared, setCleared] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [turns, setTurns] = useState("");
-  const handoff = tokenNumber(manual);
+  const estimate = estimateHandoff(text);
+  const automatic = !manual.trim() && estimate !== null;
+  const handoff = manual.trim() ? tokenNumber(manual) : estimate;
   const { total, messages, percent, level, after, difference, invalid } = compareUsage(input, handoff);
   const hasData = total !== null || messages !== null || percent !== null;
   const error = invalid || (!!manual.trim() && handoff === null);
@@ -51,14 +54,18 @@ export function TokenPanel({ mode }: { mode: "simple" | "detailed" }) {
             setFeedback("");
           }} />
       </label>)}
-      <label>인수인계 글 토큰
-        <input type="text" autoComplete="off" value={manual}
-          placeholder="예: 1,000"
-          onChange={e => setAmounts({ ...amounts, [mode]: e.target.value })} />
+      <label>인수인계 글 토큰{automatic ? " · 추정" : manual.trim() ? " · 직접 입력" : ""}
+        <input type="text" autoComplete="off" value={automatic && !cleared ? String(estimate) : manual}
+          onFocus={e => e.target.select()} onBlur={() => setCleared(false)}
+          placeholder={estimate === null ? "글을 넣으면 자동 계산" : fmt(estimate)}
+          onChange={e => {
+            setCleared(!e.target.value);
+            setAmounts({ ...amounts, [mode]: e.target.value });
+          }} />
       </label>
     </div>
     <div className="line usage-source">
-      <small>인수인계 글의 토큰 수도 직접 입력해 주세요.</small>
+      <small>인수인계 글만 글자 수로 추정해요. 직접 고친 숫자를 지우면 다시 자동 계산해요.</small>
       <button onClick={() => { setInput(parseUsage("")); setAmounts({ simple: "", detailed: "" }); setTurns(""); setFeedback(""); }}>입력값 지우기</button>
     </div>
     {!hasData && <details><summary>대화 횟수만 알아요{turns && ` (${turns}회)`}</summary>
@@ -77,14 +84,14 @@ export function TokenPanel({ mode }: { mode: "simple" | "detailed" }) {
           <dl>
             <div><dt>계속하기</dt><dd>{total === null ? "—" : fmt(total)}</dd></div>
             <div className={difference !== null && difference > 0 ? "best" : ""}>
-              <dt>옮긴 뒤</dt>
+              <dt>옮긴 뒤{automatic && after !== null && " · 추정"}</dt>
               <dd>{after === null ? "—" : fmt(after)}</dd>
             </div>
           </dl>
           {difference === null ? <p>{messages === null ? "대화(Messages) 토큰이 없어 절감량을 계산하지 않아요."
             : total === null ? "전체 사용량을 입력하면 비교할 수 있어요."
-            : "인수인계 글 토큰 수를 입력하면 비교할 수 있어요."}</p>
-            : <p className="saving">{difference === 0 ? "읽는 양이 같아요." :
+            : "인수인계 글을 붙여 넣거나 토큰 수를 입력해 주세요."}</p>
+            : <p className="saving">{automatic && "추정 · "}{difference === 0 ? "읽는 양이 같아요." :
               fmt(Math.abs(difference)) + "토큰 " + (difference > 0 ? "줄어들어요." : "늘어나요.")}</p>}
           <small>옮긴 뒤 = 전체 사용량 − 대화 + 인수인계 글. 요금이 아니에요.</small>
         </>}

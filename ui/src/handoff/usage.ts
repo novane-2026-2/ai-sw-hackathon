@@ -11,6 +11,11 @@ export const detailedRequest = `이 대화를 새 대화에서 이어가려고 �
 export const thresholds = { messages: 100_000, used: 50, urgent: 75 };
 export const demoPreviewTurn = 8;
 
+// Only estimate the complete outgoing handoff, never the conversation.
+export function estimateHandoff(text: string): number | null {
+  return text.trim() ? Math.ceil(Array.from(text).length * 0.8) : null;
+}
+
 const amount = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[ \t]*[km])?`;
 const quantity = new RegExp("^" + amount + "$", "i");
 
@@ -26,7 +31,7 @@ export function tokenNumber(raw: string): number | null {
 const pair = new RegExp(
   "(" + amount + ")" + String.raw`[ \t]*(?:tokens?|used)?[ \t]*/[ \t]*` + "(" + amount + ")(?![\\d.])", "i");
 const messagesRow = new RegExp(
-  String.raw`(?:\bmessages\b|대화 토큰)[ \t:：|│┃*]+(` + amount + ")(?![\\d.]|[ \\t]*%)", "i");
+  String.raw`(?:\bmessages\b|대화 토큰)[\s:：|│┃*]+(` + amount + ")(?![\\d.]|[ \\t]*%)", "i");
 const totalRow = new RegExp(
   String.raw`(?:\btokens?\b|전체 토큰|사용 토큰)[ \t:：|│┃*]+(` + amount + ")(?![\\d.]|[ \\t]*%)", "i");
 

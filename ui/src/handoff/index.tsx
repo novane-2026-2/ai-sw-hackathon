@@ -241,7 +241,7 @@ function Handoff() {
             <small>새 대화만 열어요. 붙여넣기와 전송은 직접 해 주세요.</small>
             {noticeAtEnd && notice}
           </section>}
-          <TokenPanel mode={detailed ? "detailed" : "simple"} />
+          <TokenPanel text={valid && !demoActive ? outgoing : ""} mode={detailed ? "detailed" : "simple"} />
         </div>
       </div>
     </main>
