@@ -27,7 +27,8 @@ function run(cmd, args, opts, label) {
 
 // 1) 유령 화면(ui/pet.html) 빌드 → ui/dist. 아직 설치 전이면 건너뛰고 네모 창으로 뜬다.
 if (existsSync(path.join(uiRoot, 'node_modules'))) {
-  run(npm, ['--prefix', uiRoot, 'run', 'build'], { cwd: repoRoot }, 'ui 유령 화면 빌드(vite)')
+  // Windows 에서 Node 는 shell 없이 npm.cmd 를 실행하지 못한다(EINVAL). shell:true 로 돌린다.
+  run(npm, ['run', 'build'], { cwd: uiRoot, shell: true }, 'ui 유령 화면 빌드(vite)')
   // Electron 은 file:// 로 연다. Vite 가 넣는 crossorigin 은 file:// 에서 모듈을 막을 수 있어 지운다.
   const petOut = path.join(uiRoot, 'dist', 'pet.html')
   if (existsSync(petOut)) writeFileSync(petOut, readFileSync(petOut, 'utf8').replaceAll(' crossorigin', ''))
