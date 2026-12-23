@@ -4,6 +4,8 @@ import re
 from typing import NamedTuple
 from unicodedata import normalize
 
+from .model_guide import model_question, recommendation
+
 
 class _Lesson(NamedTuple):
     skill: str
@@ -55,12 +57,12 @@ _SEARCH = _Lesson(
     "오늘 기준 신청 마감일을 학교 공지에서 찾아 원문 링크와 함께 알려 줘.",
     "기준일과 공식 링크를 요청해 봐.",
 )
-_MODEL = _Lesson(
-    "model",
-    "단순한 문장 정리는 빠른 모델부터, 여러 조건을 비교하는 일은 추론에 강한 모델부터 시험해 봐.",
-    "같은 예시로 속도와 조건 충족 여부를 비교해 봐.",
-    "두 모델에 같은 요약을 맡기고 빠진 수치가 있는지 비교해 봐.",
-    "요약은 속도, 복잡한 비교는 추론부터.",
+_GENERAL = (
+    "기본 모델로 시작해 봐. 어떤 일을 할지에 따라 알맞은 모델이 달라져. 예를 들면 조건을 자꾸 놓칠 때 추론에 강한 모델로 바꿔 봐.",
+    "기본 모델부터 써 봐. 작업에 따라 필요한 기능이 달라져. 조건을 놓치면 추론에 강한 모델로 바꿔 봐.",
+    "기본 모델부터 써 봐. 작업마다 필요한 기능이 달라. 조건을 놓치면 추론형으로 바꿔 봐.",
+    "기본 모델부터 써 봐. 작업마다 달라. 조건을 놓치면 추론형을 써 봐.",
+    "기본 모델로 시작해. 용도마다 달라. 복잡하면 추론형을 써 봐.",
 )
 _FORMAT = _Lesson(
     "format",
@@ -109,16 +111,12 @@ def _topic(text: str) -> _Lesson:
         return _MCP
     if has_skill:
         return _SKILLS
-    if re.search(r"모델\s*(선택|추천|비교)|어떤\s*모델|which model", query):
-        return _MODEL
     if re.search(r"업로드|첨부|문서함|자료를?\s*다시|upload", query):
         return _FILES
     if re.search(r"자동화|예약|매일|매주|반복\s*작업|루틴|automate|automation|schedule", query):
         return _AUTOMATION
     if re.search(r"검색|최신|실시간|오늘 기준|출처|원문 링크|search|latest|sources?", query):
         return _SEARCH
-    if re.search(r"모델|\bmodels?\b|추론형|경량형", query):
-        return _MODEL
     if re.search(r"파일|\bfiles?\b", query):
         return _FILES
     if re.search(r"유지|그대로|일부만|바뀌|보존|건드리|preserve", query):
@@ -134,6 +132,8 @@ def _topic(text: str) -> _Lesson:
 
 def teach(text: str, level: int, platform: str) -> tuple[str, str]:
     """Return an example without interpreting a platform name as a capability."""
+    if model_question(text):
+        return "model", recommendation(text, platform) or _GENERAL[level - 1]
     lesson = _topic(text)
     example = f"예를 들면 “{lesson.example}”"
     if level == 1:
