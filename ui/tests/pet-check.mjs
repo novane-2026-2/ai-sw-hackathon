@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { advisorName, advisorPreview, sameAdvisorPreview, opacity, position, levelOf,
   practicePlan, remotePreview, samePreview, visibleAdvice } from "../src/pet/policy.mjs";
 import { NUDGE_AFTER, canNudge, emptyMoves, shouldNudge, trackMoves } from "../src/pet/handoff.mjs";
-import { BUBBLE, clampBubble, defaultBubble, windowForBubble, bubbleForWindow,
+import { BUBBLE, clampBubble, defaultBubble, layoutBubble,
   diffSpans, hasChange, resultName, resultTally, graduationView } from "../src/pet/view.mjs";
 
 test("move nudge counts new drafts per target and suggests only once", () => {
@@ -33,29 +33,56 @@ test("the ghost never nudges first when graduated, paused or auto-bubbles off", 
   assert.equal(canNudge({ settings: null, stats: { level: 1 } }), false);
 });
 
-test("bubble keeps within the screen: small laptop and 125% / 150% zoom", () => {
-  // 처음 폭 400, 최소 320. 창은 말풍선에 여백을 더한 크기다.
-  assert.deepEqual(defaultBubble(), { width: 400, height: 456 });
-  assert.deepEqual(windowForBubble({ width: 400, height: 456 }), { width: 428, height: 640 });
-  assert.deepEqual(bubbleForWindow({ width: 428, height: 640 }), { width: 400, height: 456 });
-
+test("user bubble size is clamped to the monitor (small laptop, 125% / 150% zoom)", () => {
+  assert.deepEqual(defaultBubble(), { width: 400, height: 456 });            // 처음 폭 400
   // 넉넉한 화면: 기본값 그대로.
   assert.deepEqual(clampBubble(defaultBubble(), { width: 1920, height: 1040 }), { width: 400, height: 456 });
-
   // 작은 노트북(1366×768, 작업표시줄 제외 ≈728), 100% 배율.
   assert.deepEqual(clampBubble(defaultBubble(), { width: 1366, height: 728 }), { width: 400, height: 456 });
-  // 아주 큰 값을 끌어도 화면을 넘지 않는다.
+  // 아주 큰 값을 정해도 화면을 넘지 않는다.
   assert.deepEqual(clampBubble({ width: 9000, height: 9000 }, { width: 1366, height: 728 }),
-    { width: 1338, height: 544 });
+    { width: 1346, height: 580 });
+  // 같은 노트북, 125%(≈1093×582) / 150%(≈911×485) 배율 — 폭 400 유지, 높이는 화면에 맞춰 준다.
+  assert.deepEqual(clampBubble(defaultBubble(), { width: 1093, height: 582 }), { width: 400, height: 434 });
+  assert.deepEqual(clampBubble(defaultBubble(), { width: 911, height: 485 }), { width: 400, height: 337 });
+  // 최소(320)보다 화면이 작으면 화면을 우선한다(화면을 넘지 않게).
+  assert.deepEqual(clampBubble(defaultBubble(), { width: 300, height: 300 }), { width: 280, height: 152 });
+});
 
-  // 같은 노트북, 125% 배율 → DIP ≈ 1093×582. 높이는 화면에 맞춰 줄고 폭 400은 유지.
-  assert.deepEqual(clampBubble(defaultBubble(), { width: 1093, height: 582 }), { width: 400, height: 398 });
-  // 150% 배율 → DIP ≈ 911×485. 높이가 더 줄어든다.
-  assert.deepEqual(clampBubble(defaultBubble(), { width: 911, height: 485 }), { width: 400, height: 301 });
+test("bubble opens into the roomy side, tail points at the ghost, sprite stays put", () => {
+  const D = defaultBubble();
+  const win = { width: 1366, height: 728 };
+  const near = (r) => r.tail >= 0 && r.tail <= r.width;   // 꼬리는 말풍선 안의 가로 위치(0..width)
+  // 네 모서리 + 위아래 중간에서 유령 위치(petLeft/petTop)는 anchor-64 로 고정, 말풍선은 화면 안.
+  for (const [ax, ay] of [[64, 64], [1302, 64], [64, 664], [1302, 664], [683, 80], [683, 648], [683, 364]]) {
+    const r = layoutBubble(win, { x: ax, y: ay }, D);
+    assert.ok(r.left >= BUBBLE.edge && r.left + r.width <= win.width - BUBBLE.edge); // 좌우 화면 안
+    assert.ok(r.height >= 1 && r.nearY >= 0 && r.nearY <= win.height);
+    assert.ok(near(r));
+    assert.ok(["up", "down"].includes(r.dir));
+  }
+  // 위가 좁으면 아래로, 아래가 좁으면 위로.
+  assert.equal(layoutBubble(win, { x: 683, y: 80 }, D).dir, "down");
+  assert.equal(layoutBubble(win, { x: 683, y: 648 }, D).dir, "up");
+  // 가운데는 위를 먼저 쓰되, 전체 높이가 안 되면 그 공간에 맞춰 줄인다.
+  const mid = layoutBubble(win, { x: 683, y: 364 }, D);
+  assert.equal(mid.dir, "up");
+  assert.ok(mid.height < D.height);
 
-  // 최소(320)보다도 화면이 작으면 화면을 우선한다(최소를 넘겨서라도 화면 안에).
-  const tiny = clampBubble(defaultBubble(), { width: 300, height: 300 });
-  assert.ok(tiny.width <= 300 - BUBBLE.marginW && tiny.height <= 300 - BUBBLE.marginH);
+  // 유령 위치는 말풍선과 무관하게 anchor 를 따른다(열림/방향이 바뀌어도 안 움직인다).
+  assert.deepEqual([mid.petLeft, mid.petTop], [683 - 64, 364 - 64]);
+
+  // 좁은 화면: 폭이 화면에 맞춰 줄고, 좌우로 넘치지 않는다.
+  const narrow = layoutBubble({ width: 360, height: 300 }, { x: 180, y: 150 }, D);
+  assert.ok(narrow.width <= 360 - 2 * BUBBLE.edge);
+  assert.ok(narrow.left >= BUBBLE.edge && narrow.left + narrow.width <= 360 - BUBBLE.edge);
+  assert.ok(narrow.height < D.height);
+
+  // 왼쪽/오른쪽 끝: 꼬리가 유령 쪽(좌/우)으로 치우쳐 붙는다.
+  const leftEdge = layoutBubble(win, { x: 64, y: 364 }, D);
+  const rightEdge = layoutBubble(win, { x: 1302, y: 364 }, D);
+  assert.ok(leftEdge.tail < leftEdge.width / 2);
+  assert.ok(rightEdge.tail > rightEdge.width / 2);
 });
 
 test("suggestion highlights only the changed parts; plain text is left for apply/copy", () => {

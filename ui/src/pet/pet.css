@@ -33,6 +33,8 @@ button:focus-visible,input:focus-visible { outline:3px solid #9273ee; outline-of
 .tail { position:absolute; top:calc(100% - 10px); left:calc(var(--tail) - 9px); width:18px; height:18px;
   border-radius:1px 0 4px 0; transform:rotate(45deg); border:solid var(--ink); border-width:0 2px 2px 0;
   background:linear-gradient(135deg,#fff 58%,#e8e2fd 58%); }
+/* 아래로 열리면 꼬리를 말풍선 위쪽에 붙이고 방향을 뒤집어 유령을 가리킨다. */
+#speech.down .tail { top:-9px; transform:rotate(225deg); }
 #greeting,#hello,header,footer,.actions,label,.row { display:flex; align-items:center; }
 #greeting { max-width:calc(100vw - 28px); padding:5px 5px 7px 8px; }
 #hello, #hello:hover, .brand, .brand:hover { background:transparent; gap:12px; }
@@ -44,11 +46,11 @@ button:focus-visible,input:focus-visible { outline:3px solid #9273ee; outline-of
 .icon[aria-pressed="true"] { background:#ece5ff; color:#5334b1; }
 .icon svg { width:20px; height:20px; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round; }
 .close { font:21px/1 Arial,sans-serif; }
-/* 말풍선 크기: 사용자가 끌어 정한 --bubble-w/h 를 쓰되 최소 320px, 화면을 넘지 않게. */
-#panel { position:relative; width:clamp(320px, var(--bubble-w,400px), calc(100vw - 28px));
-  display:flex; flex-direction:column; max-height:min(var(--bubble-h,456px), calc(100vh - 184px)); }
+/* 말풍선 크기: layout 이 유령 위치의 남은 공간에 맞춰 정한 --bubble-w/h 를 그대로 쓴다(이미 화면 안). */
+#panel { position:relative; width:var(--bubble-w,400px);
+  display:flex; flex-direction:column; max-height:var(--bubble-h,456px); }
 /* 에디터에서는 높이를 정해 두어 제안문 칸이 공간을 채우며 커지고, 버튼이 아래에 고정된다. */
-#panel.tall { height:min(var(--bubble-h,456px), calc(100vh - 184px)); }
+#panel.tall { height:var(--bubble-h,456px); }
 header { flex:none; padding:11px 11px 8px 19px; gap:3px; }
 .brand { padding:5px; font:bold 16px/1 var(--mono); letter-spacing:1px; }
 #level { padding:2px 8px; margin-left:2px; border-radius:6px; color:var(--purple); font:bold 12px/1.5 var(--mono); }
@@ -155,11 +157,17 @@ dl div:last-child { border-right:none; }
 dt { font-size:12px; color:var(--muted); } dd { margin:4px 0; font:bold 19px/1.2 var(--mono); }
 .note { font-size:12px; color:var(--muted); line-height:1.7; word-break:keep-all; }
 .wide { width:100%; }
-/* 말풍선 크기 조절 손잡이: 오른쪽 아래 모서리. 창은 활성화되지 않으므로 포커스를 뺏지 않는다. */
-#resizer { position:absolute; right:0; bottom:0; width:22px; height:22px; padding:3px; z-index:2;
-  display:flex; align-items:flex-end; justify-content:flex-end; color:#b4a9d6; cursor:nwse-resize; touch-action:none; }
+/* 말풍선 크기 조절 손잡이: 유령에서 먼 모서리(layout 이 위치를 정한다). 창은 활성화되지 않아 포커스를 안 뺏는다. */
+#resizer { position:absolute; width:22px; height:22px; padding:3px; z-index:3;
+  display:flex; color:#b4a9d6; touch-action:none; }
 #resizer:hover { color:var(--purple); }
 #resizer svg { width:11px; height:11px; stroke:currentColor; stroke-width:1.5; fill:none; stroke-linecap:round; }
+#resizer[data-corner="br"], #resizer[data-corner="tl"] { cursor:nwse-resize; }
+#resizer[data-corner="bl"], #resizer[data-corner="tr"] { cursor:nesw-resize; }
+#resizer[data-corner="tl"], #resizer[data-corner="tr"] { align-items:flex-start; }
+#resizer[data-corner="bl"], #resizer[data-corner="br"] { align-items:flex-end; }
+#resizer[data-corner="tl"], #resizer[data-corner="bl"] { justify-content:flex-start; }
+#resizer[data-corner="tr"], #resizer[data-corner="br"] { justify-content:flex-end; }
 .resizing, .resizing * { user-select:none !important; }
 body.resizing #surface { transition:none; }
 label { justify-content:space-between; padding-block:9px; border-bottom:1px solid var(--line); cursor:pointer; }

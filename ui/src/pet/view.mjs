@@ -2,32 +2,61 @@
 // DOM 을 건드리지 않는다 — pet.mjs 가 이 값들을 받아 화면을 그린다.
 import { stages } from "./policy.mjs";
 
-// ---- 말풍선 크기 -----------------------------------------------------------
-// 말풍선(내용 영역)의 크기. 오버레이 "창"은 여기에 여백(캐릭터·꼬리·그림자)을 더한 크기다.
-//   창 폭  = 말풍선 폭  + marginW
-//   창 높이 = 말풍선 높이 + marginH   (아래쪽 캐릭터 자리)
+// ---- 말풍선 크기와 배치 ----------------------------------------------------
+// 오버레이 창은 "유령이 있는 모니터의 작업 영역 전체"를 덮는다. 유령은 그 안 어디든 놓을 수 있고,
+// 말풍선은 넓은 쪽(위/아래)으로 열리며 좁으면 그 공간에 맞춰 줄어든다. 아래는 모두 순수 함수다.
 export const BUBBLE = Object.freeze({
-  minW: 320, defaultW: 400, minH: 300, defaultH: 456, marginW: 28, marginH: 184,
+  minW: 320, defaultW: 400, minH: 300, defaultH: 456,
+  edge: 10,     // 화면 가장자리에서 띄우는 여백
+  overlap: 14,  // 말풍선 가까운 변이 유령 머리와 겹치는 정도(꼬리 자리)
+  half: 64,     // 유령 그림 반지름(128/2)
+  tail: 22,     // 꼬리가 말풍선 좌우 끝에서 유지하는 거리
 });
 
-// 말풍선 목표 크기를 화면(작업 영역) 안으로 맞춘다.
-// 최소 크기를 지키되, 화면이 그보다 작으면 화면을 우선한다 — 어떤 경우에도 화면을 넘지 않는다.
+const clamp = (v, lo, hi) => Math.round(Math.min(Math.max(v, lo), Math.max(lo, hi)));
+
+// 사용자가 정한 말풍선 크기를 모니터 안으로만 제한한다(세부 배치는 layoutBubble 이 한다).
+// 최소 크기를 지키되 화면이 더 작으면 화면을 우선한다.
 export function clampBubble(desired, viewport) {
-  const fit = (want, min, margin, screen) => {
-    const max = Math.max(1, Math.floor(screen || 0) - margin);
+  const fit = (want, min, reserve, screen) => {
+    const max = Math.max(1, Math.floor(screen || 0) - reserve);
     const lo = Math.min(min, max);
-    const w = Number.isFinite(want) ? want : min;
-    return Math.round(Math.min(Math.max(w, lo), max));
+    return clamp(Number.isFinite(want) ? want : min, lo, max);
   };
+  // 세로는 유령(128)과 꼬리 자리가 들어갈 만큼 남겨 둔다.
   return {
-    width: fit(desired?.width, BUBBLE.minW, BUBBLE.marginW, viewport?.width),
-    height: fit(desired?.height, BUBBLE.minH, BUBBLE.marginH, viewport?.height),
+    width: fit(desired?.width, BUBBLE.minW, 2 * BUBBLE.edge, viewport?.width),
+    height: fit(desired?.height, BUBBLE.minH, 2 * BUBBLE.half + 2 * BUBBLE.edge, viewport?.height),
   };
 }
 
-export const windowForBubble = b => ({ width: b.width + BUBBLE.marginW, height: b.height + BUBBLE.marginH });
-export const bubbleForWindow = w => ({ width: w.width - BUBBLE.marginW, height: w.height - BUBBLE.marginH });
 export const defaultBubble = () => ({ width: BUBBLE.defaultW, height: BUBBLE.defaultH });
+
+// 말풍선 배치. win=창(=작업 영역) 크기, anchor=유령 중심(창 좌표), desired=사용자가 정한 크기.
+//  - 위 공간이 desired 높이만큼 있으면 위로, 아니면 아래로 연다.
+//  - 둘 다 부족하면 더 넓은 쪽으로 열고 그 공간에 맞춰 높이를 줄인다.
+//  - 좌우는 화면 밖으로 나가지 않게 안쪽으로 민다(폭이 화면보다 크면 줄인다).
+//  - 꼬리(tail)는 늘 유령을 가리키고, dir 로 위/아래를 바꾼다.
+// 높이는 상한(usedH)만 정한다. 실제 말풍선 높이는 내용에 따라 더 짧을 수 있어, 렌더러가
+// 가까운 변(nearY)에 맞춰 붙인다. 유령 위치(petLeft/petTop)는 말풍선과 무관하게 고정된다.
+export function layoutBubble(win, anchor, desired) {
+  const { edge, overlap, half, tail: TAIL } = BUBBLE;
+  const W = Math.max(1, win?.width || 0), H = Math.max(1, win?.height || 0);
+  const cx = clamp(anchor?.x ?? 0, half, W - half);
+  const cy = clamp(anchor?.y ?? 0, half, H - half);
+  const spriteTop = cy - half, spriteBottom = cy + half;
+  const width = clamp(desired?.width ?? BUBBLE.minW, 1, W - 2 * edge);
+  const left = clamp(cx - width / 2, edge, W - edge - width);
+  const tail = clamp(cx - left, TAIL, width - TAIL);
+  const roomUp = (spriteTop + overlap) - edge;
+  const roomDown = (H - edge) - (spriteBottom - overlap);
+  const wantH = desired?.height ?? BUBBLE.minH;
+  const dir = roomUp >= wantH ? "up" : roomDown >= wantH ? "down" : roomUp >= roomDown ? "up" : "down";
+  const room = dir === "up" ? roomUp : roomDown;
+  const height = clamp(Math.min(wantH, room), 1, Math.max(1, room));
+  const nearY = dir === "up" ? spriteTop + overlap : spriteBottom - overlap;
+  return { dir, petLeft: cx - half, petTop: cy - half, left, width, height, tail, nearY };
+}
 
 // ---- 수정 전후 비교 --------------------------------------------------------
 // 원문(before)과 제안(after)을 토큰 단위로 비교해, 제안에서 "새로 생기거나 바뀐" 조각만 표시한다.

@@ -1,7 +1,7 @@
-import { advisorName, advisorPreview, sameAdvisorPreview, levelOf, opacity, position,
+import { advisorName, advisorPreview, sameAdvisorPreview, levelOf, opacity,
   practicePlan, visibleAdvice } from "./policy.mjs";
 import { canNudge, emptyMoves, shouldNudge, trackMoves } from "./handoff.mjs";
-import { clampBubble, defaultBubble, windowForBubble, bubbleForWindow,
+import { clampBubble, defaultBubble, layoutBubble,
   diffSpans, hasChange, resultName, resultTally, graduationView } from "./view.mjs";
 
 // GHOST 유령(pet) 오버레이. desktop 과 통합할 때는 ChatGPT·Claude 입력창의 글을
@@ -54,55 +54,67 @@ const viewport = () => ({
   width: self.screen?.availWidth || innerWidth,
   height: self.screen?.availHeight || innerHeight,
 });
-// 말풍선 크기를 적용한다: CSS 변수 → 화면 반영, 저장, 그리고 host 에 창 크기를 요청한다.
-function applyBubble(next, { persist = true, tellHost = true } = {}) {
+// 사용자가 정한 말풍선 크기(desired)를 저장한다. 모니터보다 크지 않게만 제한한다.
+// 실제 표시 크기는 layout 이 유령 위치의 남은 공간에 맞춰 더 줄일 수 있고(req: 좁으면 줄임),
+// 넓은 곳으로 옮기면 desired 그대로 다시 커진다(req: 원래 크기 복원).
+function applyBubble(next) {
   bubble = clampBubble(next, viewport());
-  const root = document.documentElement.style;
-  root.setProperty("--bubble-w", bubble.width + "px");
-  root.setProperty("--bubble-h", bubble.height + "px");
-  if (persist) { saveNum("bubbleW", bubble.width); saveNum("bubbleH", bubble.height); }
-  if (tellHost) host?.send("resize", windowForBubble(bubble));
+  saveNum("bubbleW", bubble.width);
+  saveNum("bubbleH", bubble.height);
   schedule();
 }
 function loadBubble() {
   const d = defaultBubble();
   const w = Number(get("bubbleW")), h = Number(get("bubbleH"));
-  applyBubble({ width: w > 0 ? w : d.width, height: h > 0 ? h : d.height });
+  bubble = clampBubble({ width: w > 0 ? w : d.width, height: h > 0 ? h : d.height }, viewport());
+  schedule();
 }
 
 function schedule() {
   cancelAnimationFrame(layoutFrame);
   layoutFrame = requestAnimationFrame(layout);
 }
+let lastLayout = null;
 function layout() {
   const speech = el("speech");
-  if (drag?.moved && page === "hello" && anchor.y < speech.offsetHeight + 86) {
-    show("");
-    return;
-  }
   const visible = !speech.hidden;
-  const geometry = position(innerWidth, innerHeight, anchor, speech.offsetWidth, speech.offsetHeight,
-    ["idea", "graduate", "sleep"].includes(face) ? 4 : face === "sparkle" ? 12 : 30);
-  pet.style.left = geometry.petLeft + "px";
-  pet.style.top = geometry.petTop + "px";
-  speech.style.left = geometry.left + "px";
-  speech.style.top = geometry.top + "px";
-  speech.style.setProperty("--tail", geometry.tail + "px");
-  // 크기 조절 중에는 창 전체를 받는 영역으로 둬 포인터를 놓치지 않는다(끝나면 정상 영역으로 복구).
+  // 창은 유령이 있는 모니터의 작업 영역 전체. 유령 위치(anchor)를 기준으로 말풍선을 넓은 쪽으로 연다.
+  const g = layoutBubble({ width: innerWidth, height: innerHeight }, anchor, bubble ?? defaultBubble());
+  lastLayout = g;
+  // 유령 위치는 말풍선과 무관하게 anchor 를 따른다(열림·닫힘·방향 전환에도 고정 — 화면에서 안 튄다).
+  pet.style.left = g.petLeft + "px";
+  pet.style.top = g.petTop + "px";
+  // 이 위치에서 가능한 말풍선 상한. 내용이 짧으면 실제 높이는 더 작을 수 있다.
+  const root = document.documentElement.style;
+  root.setProperty("--bubble-w", g.width + "px");
+  root.setProperty("--bubble-h", g.height + "px");
+  speech.classList.toggle("down", g.dir === "down");
+  speech.style.setProperty("--tail", g.tail + "px");
+  speech.style.left = g.left + "px";
+  const h = speech.offsetHeight;
+  const top = g.dir === "up" ? g.nearY - h : g.nearY;   // 가까운 변을 유령에 붙인다(꼬리가 유령을 가리킴)
+  speech.style.top = top + "px";
+  placeResizer(g.dir, anchor.x <= innerWidth / 2);       // 손잡이는 유령에서 먼 모서리(넓은 쪽)
+  // 받는 영역: 유령 + 말풍선. 끄는 중엔 창 전체(방향 깜빡임·포인터 놓침 방지).
   const rects = resize
     ? [{ x: 0, y: 0, width: innerWidth, height: innerHeight }]
-    : [{ x: geometry.petLeft + 7, y: geometry.petTop + 15, width: 114, height: 111 }];
-  if (!resize && visible) rects.push({ x: geometry.left, y: geometry.top, width: speech.offsetWidth, height: speech.offsetHeight + 10 });
+    : [{ x: g.petLeft + 7, y: g.petTop + 15, width: 114, height: 111 }];
+  if (!resize && visible) rects.push({ x: g.left, y: Math.max(0, top), width: g.width, height: h + 10 });
   const next = JSON.stringify(rects);
   if (next !== latestRegions) { host?.send("hit", rects); latestRegions = next; }
 }
+// 크기 손잡이를 유령에서 먼 모서리에 둔다(헤더·푸터 버튼은 피해 안쪽으로 살짝 들인다).
+function placeResizer(dir, farRight) {
+  const r = el("resizer");
+  const up = dir !== "down";
+  r.style.top = up ? "46px" : "auto";
+  r.style.bottom = up ? "auto" : "48px";
+  r.style.left = farRight ? "auto" : "2px";
+  r.style.right = farRight ? "2px" : "auto";
+  r.dataset.corner = (up ? "t" : "b") + (farRight ? "r" : "l");
+}
 new ResizeObserver(schedule).observe(el("speech"));
-// 창 크기가 바뀌면(말풍선 크기 조절·화면 변경) 캐릭터를 다시 오른쪽 아래 모서리에 맞춘다.
-// host(desktop)에서는 main 이 anchor 를 보내지 않으므로 여기서 기준점을 다시 잡는다.
-window.addEventListener("resize", () => {
-  if (host) anchor = { x: innerWidth - 126, y: innerHeight - 107 };
-  schedule();
-});
+window.addEventListener("resize", schedule);   // 창(모니터) 크기가 바뀌면 다시 배치한다
 
 function wake() {
   clearTimeout(sleepTimer);
@@ -626,10 +638,11 @@ el("resetSize").onclick = () => applyBubble(defaultBubble());
 // 모서리 손잡이로 말풍선 폭·높이 조절. 창은 활성화되지 않아 입력창 포커스를 뺏지 않는다.
 const resizer = el("resizer");
 resizer.onpointerdown = event => {
-  if (event.button !== 0 || !event.isPrimary || resize) return;
+  if (event.button !== 0 || !event.isPrimary || resize || !lastLayout) return;
   event.preventDefault();
   const b = bubble ?? defaultBubble();
-  resize = { id: event.pointerId, x: event.screenX, y: event.screenY, w: b.width, h: b.height };
+  resize = { id: event.pointerId, x: event.screenX, y: event.screenY, w: b.width, h: b.height,
+    up: lastLayout.dir !== "down", farRight: anchor.x <= innerWidth / 2 };
   resizer.setPointerCapture(event.pointerId);
   document.body.classList.add("resizing");
   latestRegions = "";       // 다음 layout 에서 "창 전체 받기"를 다시 보낸다
@@ -637,7 +650,10 @@ resizer.onpointerdown = event => {
 };
 resizer.onpointermove = event => {
   if (!resize || resize.id !== event.pointerId) return;
-  applyBubble({ width: resize.w + (event.screenX - resize.x), height: resize.h + (event.screenY - resize.y) });
+  // 유령에서 먼 쪽으로 끌면 커진다. 유령은 그대로 있고 말풍선만 커진다.
+  const dw = resize.farRight ? event.screenX - resize.x : resize.x - event.screenX;
+  const dh = resize.up ? resize.y - event.screenY : event.screenY - resize.y;
+  applyBubble({ width: resize.w + dw, height: resize.h + dh });
 };
 function endResize(event) {
   if (!resize || (event && resize.id !== event.pointerId)) return;
@@ -699,7 +715,8 @@ pet.onpointermove = event => {
   if (!drag || drag.id !== event.pointerId) return;
   const dx = event.screenX - drag.x, dy = event.screenY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 5) return;
-  if (!drag.moved && page && page !== "hello") show("");
+  // 끄는 동안은 말풍선을 접어 방향이 깜빡이지 않게 한다. 놓으면 다시 연다.
+  if (!drag.moved && page) show("");
   drag.moved = true;
   pet.classList.add("grabbed");
   if (host) host.send("move");
@@ -744,10 +761,6 @@ host?.listen((event, value) => {
     render();
   }
   if (event === "anchor") { anchor = value; schedule(); }
-  // main 이 창을 화면 안으로 맞춘 실제 크기. 그 크기에서 말풍선 크기를 되돌려 반영한다(되울림 방지).
-  if (event === "resized" && value && typeof value.width === "number" && typeof value.height === "number") {
-    applyBubble(bubbleForWindow(value), { tellHost: false });
-  }
   if (event === "action") {
     if (value === "open") show("editor");
     if (value === "progress") openRecord();
