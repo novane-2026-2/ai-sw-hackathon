@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 
@@ -8,6 +9,7 @@ namespace GhostUia
     // 화면이나 입력창에 접근하지 않고, 여기서 나온 결과로는 아무 데도 쓸 수 없다.
     //   {"kind":"target","process":"claude","url":"https://claude.ai/x","file":"C:\\...\\a.exe","controlType":..,"automationId":..,"className":..}
     //     file 이 있으면 그 파일의 실제 서명을 본다. 없으면 "signer"(유효한 서명자로 가정)를 쓴다.
+    //   {"kind":"conversation","nodes":[{"d":0,"t":"Group","k":"article","c":"클래스","n":"글","off":true,"input":false,"scroll":50}]}
     //   {"kind":"empty","text":"..","name":"..","help":".."}
     internal static class Classify
     {
@@ -26,6 +28,10 @@ namespace GhostUia
                     DraftRead d = Uia.Judge(S("text") ?? "", "test", S("name") ?? "", S("help") ?? "");
                     reply = new { empty = d.Empty, placeholder = d.PlaceholderSource != null };
                 }
+                else if (S("kind") == "conversation")
+                {
+                    reply = Conversation.Measure(r.GetProperty("nodes").EnumerateArray().Select(Node).ToList());
+                }
                 else
                 {
                     Uri? u = S("url") is { } url ? new Uri(url) : null;
@@ -38,6 +44,14 @@ namespace GhostUia
                 Console.WriteLine(JsonSerializer.Serialize(reply));
             }
             return 0;
+        }
+
+        private static Conversation.Node Node(JsonElement e)
+        {
+            string S(string name) => e.TryGetProperty(name, out JsonElement v) ? v.GetString() ?? "" : "";
+            bool B(string name) => e.TryGetProperty(name, out JsonElement v) && v.GetBoolean();
+            return new Conversation.Node(e.GetProperty("d").GetInt32(), S("t"), S("k"), S("c"), S("n"), B("off"), B("input"),
+                e.TryGetProperty("scroll", out JsonElement s) ? s.GetDouble() : null);
         }
     }
 }
