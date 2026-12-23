@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { advisorName, advisorPreview, sameAdvisorPreview, opacity, position, levelOf,
   practicePlan, remotePreview, samePreview, visibleAdvice } from "../src/pet/policy.mjs";
 import { NUDGE_AFTER, canNudge, emptyMoves, shouldNudge, trackMoves } from "../src/pet/handoff.mjs";
-import { BUBBLE, clampBubble, defaultBubble, layoutBubble,
+import { BUBBLE, clampBubble, defaultBubble, layoutBubble, TEXT_SCALE, clampTextScale, passedBySelf,
   diffSpans, hasChange, resultName, resultTally, graduationView } from "../src/pet/view.mjs";
 
 test("move nudge counts new drafts per target and suggests only once", () => {
@@ -115,6 +115,31 @@ test("result labels name the outcome without inventing the pass-clean count", ()
   const rows = resultTally({ independent: 4, applied: 2, copied: 1 });
   assert.deepEqual(rows.map(r => [r.label, r.count]),
     [["직접 고쳤어", 4], ["제안을 썼어", 3], ["이대로 충분해", null]]);  // 집계 못 하는 값은 지어내지 않는다
+});
+
+test("bubble text size stays within range and defaults sensibly", () => {
+  assert.equal(clampTextScale(1), 1);
+  assert.equal(clampTextScale(1.2), 1.2);
+  assert.equal(clampTextScale(9), TEXT_SCALE.max);          // 위로 넘치면 최대
+  assert.equal(clampTextScale(0.1), TEXT_SCALE.min);        // 아래로 넘치면 최소
+  assert.equal(clampTextScale(NaN), TEXT_SCALE.default);    // 값이 없으면 기본
+  assert.equal(clampTextScale(undefined), TEXT_SCALE.default);
+});
+
+test("'직접 고쳤어' only when advice was given and the user self-fixed a later revision", () => {
+  const advised = { draftId: "d1", revision: 2 };
+  // 지적(rev2) 뒤 사용자가 고쳐 rev3 통과 → 직접 고침.
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 3 }, null), true);
+  // 지적이 없었으면 아니다(처음부터 통과).
+  assert.equal(passedBySelf(null, { draftId: "d1", revision: 3 }, null), false);
+  // 같은/이전 개정이면 아니다.
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 2 }, null), false);
+  // 다른 초안이면 아니다.
+  assert.equal(passedBySelf(advised, { draftId: "d2", revision: 5 }, null), false);
+  // 그 개정이 제안 적용으로 통과한 것이면 "직접 고침"이 아니다.
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 3 }, { draftId: "d1", revision: 3 }), false);
+  // 적용 뒤 또 직접 고쳐(rev4) 통과하면 직접 고침이다.
+  assert.equal(passedBySelf(advised, { draftId: "d1", revision: 4 }, { draftId: "d1", revision: 3 }), true);
 });
 
 test("graduation view shows stage, next stage and a criteria checklist", () => {

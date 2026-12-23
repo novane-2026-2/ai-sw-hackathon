@@ -1,7 +1,7 @@
 import { advisorName, advisorPreview, sameAdvisorPreview, levelOf, opacity,
   practicePlan, visibleAdvice } from "./policy.mjs";
 import { canNudge, emptyMoves, shouldNudge, trackMoves } from "./handoff.mjs";
-import { clampBubble, defaultBubble, layoutBubble,
+import { clampBubble, defaultBubble, layoutBubble, TEXT_SCALE, clampTextScale, passedBySelf,
   diffSpans, hasChange, resultName, resultTally, graduationView } from "./view.mjs";
 
 // GHOST 유령(pet) 오버레이. desktop 과 통합할 때는 ChatGPT·Claude 입력창의 글을
@@ -43,8 +43,10 @@ let applied = null;
 // 같은 대상에서 새 초안을 다룬 횟수(메모리). 길이·토큰이 아니라 횟수다.
 // 기준을 넘으면 유령이 한 대화에 한 번만 "이사"를 먼저 권한다.
 let moveState = emptyMoves, nudgeActive = false;
-// 말풍선 크기(내용 영역). 저장값을 쓰되 화면 안으로 맞춘다. resize 는 끌기 중 상태.
-let bubble = null, resize = null;
+// 말풍선 크기(내용 영역). 저장값을 쓰되 화면 안으로 맞춘다. resize 는 끌기 중 상태, resizeTimer 는 안전 타임아웃.
+let bubble = null, resize = null, resizeTimer;
+// 말풍선 본문 글씨 배율. 지적 뒤 "직접 고침"을 알아보려고 지적이 있었던 초안·개정을 기억한다.
+let textScale = 1, advised = null;
 
 function saveNum(key, value) {
   try { localStorage.setItem("ghost." + key, String(Math.round(value))); } catch { /* optional */ }
@@ -68,6 +70,18 @@ function loadBubble() {
   const w = Number(get("bubbleW")), h = Number(get("bubbleH"));
   bubble = clampBubble({ width: w > 0 ? w : d.width, height: h > 0 ? h : d.height }, viewport());
   schedule();
+}
+// 말풍선 본문 글씨 배율. --text-scale 로 반영하고 % 를 저장한다.
+function applyTextScale(value) {
+  textScale = clampTextScale(value);
+  document.documentElement.style.setProperty("--text-scale", String(textScale));
+  saveNum("textScale", Math.round(textScale * 100));
+  const pct = el("textPct");
+  if (pct) pct.textContent = Math.round(textScale * 100) + "%";
+}
+function loadTextScale() {
+  const v = Number(get("textScale"));
+  applyTextScale(v > 0 ? v / 100 : TEXT_SCALE.default);
 }
 
 function schedule() {
@@ -383,9 +397,11 @@ function renderReply(level) {
   } else if (!visible) {
     area.hidden = true;
   } else if (a.status === "pass") {
-    // 지적 없이 통과. 처음부터 잘 썼는지/코칭이 필요 없었는지는 나누어 단정하지 않는다.
-    add(area, "strong", resultName("enough"));
-    add(area, "p", a.tip || "새 글을 쓰면 다시 살펴볼게.");
+    // 지적을 받은 뒤 직접 고쳐 통과했으면 "직접 고쳤어", 아니면 "이대로 충분해".
+    // (처음부터 잘 썼는지/코칭이 필요 없었는지는 나누어 단정하지 않는다. 졸업 계산과도 무관.)
+    const self = passedBySelf(advised, d, applied);
+    add(area, "strong", resultName(self ? "self" : "enough"));
+    add(area, "p", self ? "지적한 부분을 직접 고쳐서 통과했어." : (a.tip || "새 글을 쓰면 다시 살펴볼게."));
   } else if (a.status === "clarify") {
     add(area, "strong", a.question);
     const row = add(acts, "div", "", "row");
@@ -559,6 +575,12 @@ function accept(next) {
     void refreshProfile();
   }
   if (next.analysis && next.analysis.requestId !== before?.analysis?.requestId) {
+    // 지적(suggest/clarify)을 받은 초안·개정을 기억한다 — 뒤에 직접 고쳐 통과하면 "직접 고쳤어"로 알려 준다.
+    const st = next.analysis.status;
+    if ((st === "suggest" || st === "clarify") && next.draft &&
+        next.analysis.draftId === next.draft.draftId && next.analysis.revision === next.draft.revision) {
+      advised = { draftId: next.analysis.draftId, revision: next.analysis.revision };
+    }
     if (next.analysis.status === "pass" && next.settings.showHints && level <= 2) showPose("thumbs-up", 2100);
     // No draft text or excerpts on a closed bubble.
     else if (!page && !explicitlyRequested() && !pendingGraduation && !next.settings.paused &&
@@ -646,6 +668,9 @@ resizer.onpointerdown = event => {
   resizer.setPointerCapture(event.pointerId);
   document.body.classList.add("resizing");
   latestRegions = "";       // 다음 layout 에서 "창 전체 받기"를 다시 보낸다
+  // 마우스를 놓치거나 15초가 지나면 끌기를 끝내고 유령·말풍선만 눌리는 상태로 돌아온다.
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(endResize, 15000);
   schedule();
 };
 resizer.onpointermove = event => {
@@ -657,6 +682,7 @@ resizer.onpointermove = event => {
 };
 function endResize(event) {
   if (!resize || (event && resize.id !== event.pointerId)) return;
+  clearTimeout(resizeTimer);
   const id = resize.id;
   resize = null;
   document.body.classList.remove("resizing");
@@ -683,6 +709,8 @@ el("erase").onclick = async () => {
 };
 for (const key of ["paused", "autoLocal", "showHints"]) el(key).onchange = () => changeSetting(key, el(key).checked);
 el("reduce").onchange = () => { reduced = el("reduce").checked; save("quietMotion", reduced); paintFace(); };
+el("textDown").onclick = () => applyTextScale(textScale - TEXT_SCALE.step);
+el("textUp").onclick = () => applyTextScale(textScale + TEXT_SCALE.step);
 document.querySelectorAll("[data-close]").forEach(button => button.onclick = () => show(""));
 
 document.addEventListener("keydown", event => {
@@ -746,6 +774,7 @@ pet.oncontextmenu = event => {
 };
 window.addEventListener("blur", () => {
   endDrag();
+  endResize();   // 창을 벗어나 마우스를 놓치면 끌기를 끝내고 유령·말풍선만 눌리는 상태로
   if (page && page !== "hello") show("");
 });
 
@@ -769,6 +798,7 @@ host?.listen((event, value) => {
 });
 host?.send("ready");
 loadBubble();        // 저장된 말풍선 크기를 화면 안으로 맞춰 적용하고 창 크기를 요청한다
+loadTextScale();     // 저장된 본문 글씨 배율을 적용한다
 greet(greeting);
 showPose("wave", 3300);
 

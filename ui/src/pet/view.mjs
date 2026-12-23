@@ -58,6 +58,24 @@ export function layoutBubble(win, anchor, desired) {
   return { dir, petLeft: cx - half, petTop: cy - half, left, width, height, tail, nearY };
 }
 
+// ---- 말풍선 글씨 크기 ------------------------------------------------------
+// 사용자가 조절하는 본문 글씨 배율(0.85~1.4). 저장값을 범위 안으로 맞춘다.
+export const TEXT_SCALE = Object.freeze({ min: 0.85, max: 1.4, step: 0.1, default: 1 });
+export function clampTextScale(value) {
+  const v = Number.isFinite(value) ? value : TEXT_SCALE.default;
+  return Math.round(Math.min(Math.max(v, TEXT_SCALE.min), TEXT_SCALE.max) * 100) / 100;
+}
+
+// ---- "직접 고쳤어" 판정 ----------------------------------------------------
+// 지적(suggest/clarify)을 받은 뒤, 사용자가 "직접 고쳐" 더 뒤 개정에서 통과했는가?
+// 제안을 적용해 통과한 경우(applied 가 그 개정)는 제외한다. 졸업 계산과는 무관하다.
+export function passedBySelf(advised, draft, applied) {
+  if (!advised || !draft || advised.draftId !== draft.draftId) return false;
+  if (!(draft.revision > advised.revision)) return false;
+  if (applied && applied.draftId === draft.draftId && applied.revision === draft.revision) return false;
+  return true;
+}
+
 // ---- 수정 전후 비교 --------------------------------------------------------
 // 원문(before)과 제안(after)을 토큰 단위로 비교해, 제안에서 "새로 생기거나 바뀐" 조각만 표시한다.
 // 반환: [{text, changed}] — changed=true 조각만 강조한다(색과 함께 표시도 쓴다).
