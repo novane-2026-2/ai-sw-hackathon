@@ -2,9 +2,10 @@
 **/bin/
 **/obj/
 
-# Node (추후 Electron 작업용, 지금은 미사용)
+# Node / Electron
 node_modules/
 dist/
+*.tsbuildinfo
 
 # 로컬 환경/비밀값
 *.env

@@ -1,0 +1,23 @@
+// 유령 창 위치 계산(순수 함수, 테스트 가능). 좌표는 Electron 의 DIP(배율 적용 후) 단위다.
+export type Rect = { x: number; y: number; width: number; height: number }
+export type Point = { x: number; y: number }
+
+/** 창이 작업 영역(작업 표시줄 제외) 밖으로 나가지 않게 한다. 창이 영역보다 크면 왼쪽·위를 맞춘다. */
+export function clampToArea(win: Rect, area: Rect): Point {
+  const maxX = area.x + Math.max(0, area.width - win.width)
+  const maxY = area.y + Math.max(0, area.height - win.height)
+  return {
+    x: Math.round(Math.min(Math.max(win.x, area.x), maxX)),
+    y: Math.round(Math.min(Math.max(win.y, area.y), maxY)),
+  }
+}
+
+/** 드래그: 시작할 때 커서와 창 왼쪽 위의 차이를 유지하며 커서를 따라간다. */
+export function dragPosition(startCursor: Point, startWin: Point, cursor: Point): Point {
+  return { x: startWin.x + (cursor.x - startCursor.x), y: startWin.y + (cursor.y - startCursor.y) }
+}
+
+/** 처음 위치: 주 모니터 작업 영역의 오른쪽 아래. */
+export function initialPosition(area: Rect, size: { width: number; height: number }, margin = 24): Point {
+  return clampToArea({ x: area.x + area.width - size.width - margin, y: area.y + area.height - size.height - margin, ...size }, area)
+}

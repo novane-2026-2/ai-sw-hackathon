@@ -1,0 +1,38 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: transparent; font: 13px/1.45 "Malgun Gothic", "Segoe UI", sans-serif; color: #1d2445; overflow: hidden; }
+.card { margin: 8px; padding: 10px 12px 8px; background: #fffdf7; border: 2px solid #1d2445; border-radius: 12px; box-shadow: 0 4px 14px rgba(29,36,69,.25); max-height: calc(100vh - 16px); overflow-y: auto; }
+.head { display: flex; align-items: center; gap: 6px; cursor: grab; user-select: none; margin: -4px -4px 6px; padding: 4px; border-radius: 8px; }
+.head:active { cursor: grabbing; }
+.grip { opacity: .5; }
+.brand { font-weight: 700; flex: 1; }
+.conn { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #e6e9f5; }
+.conn.demo { background: #ffe9b3; }
+.conn.online { background: #c8f0dc; }
+.conn.offline { background: #f6c9c9; }
+.mascot-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.mascot { font-size: 30px; line-height: 1; }
+.status { margin: 0; flex: 1; }
+.box { border: 1px solid #d5d9ea; border-radius: 8px; padding: 6px 8px; margin: 6px 0; background: #fff; }
+.label { font-size: 11px; color: #5a6182; margin-bottom: 2px; }
+.meta { color: #8a90ab; }
+.text { margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 110px; overflow-y: auto; font: inherit; }
+.question { margin: 0 0 4px; font-weight: 700; }
+.choices { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.tip { margin: 4px 0; color: #3c4470; white-space: pre-line; word-break: break-word; }
+.row { display: flex; gap: 4px; flex-wrap: wrap; }
+button { font: inherit; border: 1.5px solid #1d2445; background: #f1fbf7; border-radius: 8px; padding: 3px 9px; cursor: pointer; }
+button:hover:not(:disabled) { background: #d4f5e7; }
+button:disabled { opacity: .45; cursor: default; }
+#apply { background: #3ecfa0; }
+#review { width: 100%; margin-top: 2px; }
+#undo { width: 100%; margin-top: 4px; background: #fff1d6; }
+.error { color: #b42318; margin: 4px 0 0; min-height: 0; }
+.error:empty { display: none; }
+.foot { margin: 6px 0 0; font-size: 10px; color: #8a90ab; text-align: center; }
+button.small { padding: 0 6px; font-size: 11px; }
+.card.paused { opacity: .7; }
+.notice { margin: 6px 0 0; color: #1f7a3d; font-weight: 600; }
+.notice:empty { display: none; }
+.stats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: 11px; opacity: .85; }
+#askModel, #askBack { width: 100%; margin-top: 4px; }
+[hidden] { display: none !important; }
