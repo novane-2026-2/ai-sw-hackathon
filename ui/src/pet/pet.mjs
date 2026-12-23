@@ -1,5 +1,6 @@
 import { advisorName, advisorPreview, sameAdvisorPreview, levelOf, opacity, position,
   practicePlan, stages, visibleAdvice } from "./policy.mjs";
+import { createTutorial } from "./tutorial.mjs";
 
 // GHOST 유령(pet) 오버레이. desktop 과 통합할 때는 ChatGPT·Claude 입력창의 글을
 // window.ghost 로 읽어 말풍선에 보여 준다. 말풍선 안에서 직접 글을 쓰지 않는다.
@@ -15,6 +16,8 @@ const place = () => document.documentElement.dataset["ghostPlace"] ?? "입력창
 const el = id => document.getElementById(id);
 const pet = el("pet");
 const host = window.ghostPet;
+const tutorialKey = "tutorial.v1";
+const tutorial = createTutorial(el("tutorialPage"), () => show("editor"));
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const get = key => { try { return localStorage.getItem("ghost." + key); } catch { return null; } };
 function save(key, enabled) {
@@ -113,6 +116,7 @@ motion.addEventListener("change", paintFace);
 
 // 입력창 포커스를 지키려고 이 화면은 어떤 요소에도 focus() 를 걸지 않는다.
 function show(pageName, preview = false) {
+  if (page === "tutorial" && pageName !== page) save(tutorialKey, true);
   previewDegree = preview;
   if (pageName !== "remote") clearPreview();
   clearTimeout(greetingTimer);
@@ -123,6 +127,11 @@ function show(pageName, preview = false) {
   wake();
   render();
   el("scroll").scrollTop = 0;
+}
+
+function openTutorial() {
+  tutorial.reset();
+  show("tutorial");
 }
 
 function greet(text, duration = 5200) {
@@ -358,6 +367,7 @@ function render() {
   el("helloText").textContent = greeting;
   pet.setAttribute("aria-expanded", String(!!page && page !== "hello"));
   el("editorPage").hidden = page !== "editor";
+  el("tutorialPage").hidden = page !== "tutorial";
   el("remotePage").hidden = page !== "remote";
   el("recordPage").hidden = page !== "record";
   el("settingsPage").hidden = page !== "settings";
@@ -464,7 +474,7 @@ function accept(next) {
     if (!page || page === "hello") {
       greet("졸업을 축하해! 졸업장 보기", 10000);
       showPose("graduate", 10000);
-    } else if (!next.settings.paused) openRecord();
+    } else if (page !== "tutorial" && !next.settings.paused) openRecord();
   } else if (level > priorLevel && before?.stats.analyzed && level < 5) {
     showPose("fade", 2800);
     if (page === "editor") message("레벨 " + level + " 달성! 이제 한 걸음 물러날게.");
@@ -480,6 +490,7 @@ function openRecord() {
   if (api) void api.command({ type: "refreshStats" }).catch(() => {});
 }
 function toggle() {
+  if (page === "tutorial") { show("editor"); return; }
   if (page && page !== "hello") { show(""); return; }
   if (pendingGraduation) { openRecord(); return; }
   show("editor");
@@ -493,6 +504,7 @@ el("previewDegree").onclick = () => show("record", !previewDegree);
 el("back").onclick = el("resume").onclick = () => show("editor");
 el("progress").onclick = el("level").onclick = () => page === "record" ? show("editor") : openRecord();
 el("prefs").onclick = () => show(page === "settings" ? "editor" : "settings");
+el("showTutorial").onclick = openTutorial;
 el("review").onclick = () => review();
 el("advise").onclick = previewAdvisor;
 el("adviseConfirmOk").onclick = confirmAdvisor;
@@ -559,7 +571,7 @@ pet.onpointermove = event => {
   if (!drag || drag.id !== event.pointerId) return;
   const dx = event.screenX - drag.x, dy = event.screenY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 5) return;
-  if (!drag.moved && page && page !== "hello") show("");
+  if (!drag.moved && page && page !== "hello" && page !== "tutorial") show("");
   drag.moved = true;
   pet.classList.add("grabbed");
   if (host) host.send("move");
@@ -589,7 +601,7 @@ pet.oncontextmenu = event => {
 };
 window.addEventListener("blur", () => {
   endDrag();
-  if (page && page !== "hello") show("");
+  if (page && page !== "hello" && page !== "tutorial") show("");
 });
 
 host?.listen((event, value) => {
@@ -611,7 +623,8 @@ host?.listen((event, value) => {
   }
 });
 host?.send("ready");
-greet(greeting);
+if (!get(tutorialKey) && (api || import.meta.env?.DEV)) openTutorial();
+else greet(greeting);
 showPose("wave", 3300);
 
 if (!api && import.meta.env?.DEV && !host) {

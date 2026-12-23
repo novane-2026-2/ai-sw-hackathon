@@ -30,6 +30,60 @@
             <button type="button" class="icon close" aria-label="말풍선 닫기" data-close>×</button>
           </header>
           <div id="scroll">
+            <section id="tutorialPage" aria-labelledby="tutorialTitle" hidden>
+              <p id="tutorialProgress" class="tutorial-progress" aria-live="polite"></p>
+              <h1 id="tutorialTitle"></h1>
+              <div data-tutorial-step="welcome">
+                <p>AI에 글을 보내기 전에, 빠진 조건을 함께 찾아보자.</p>
+                <p class="note">예시 문장으로만 연습해. 실제 입력창과 성장 기록은 그대로야.</p>
+                <div class="actions">
+                  <button type="button" class="primary" id="tutorialStart">예시로 연습하기</button>
+                  <button type="button" class="plain" id="tutorialSkip">건너뛰기</button>
+                </div>
+              </div>
+              <div data-tutorial-step="review" hidden>
+                <p class="tutorial-label">연습 입력창</p>
+                <p class="tutorial-draft" data-tutorial-draft></p>
+                <div class="actions">
+                  <button type="button" class="primary" id="tutorialReview">검토하기</button>
+                </div>
+                <div id="tutorialQuestion" hidden>
+                  <p>어떤 부분을 줄이고 싶어?</p>
+                  <div class="row">
+                    <button type="button" data-tutorial-choice="slides">슬라이드 수</button>
+                    <button type="button" data-tutorial-choice="body">장당 글자 수</button>
+                    <button type="button" data-tutorial-choice="time">발표 시간</button>
+                  </div>
+                </div>
+              </div>
+              <div data-tutorial-step="apply" hidden>
+                <p class="tutorial-label">연습 입력창</p>
+                <p class="tutorial-draft" data-tutorial-draft aria-live="polite"></p>
+                <div id="tutorialSuggestion">
+                  <p class="tutorial-label">개선안</p>
+                  <p id="tutorialRewrite" class="tutorial-draft improved"></p>
+                </div>
+                <p id="tutorialFeedback" class="note" role="status"></p>
+                <div class="actions">
+                  <button type="button" class="plain" id="tutorialBack">선택 바꾸기</button>
+                  <button type="button" class="primary" id="tutorialApply">Allow · 연습 입력창에 적용</button>
+                  <button type="button" class="primary" id="tutorialUndo" hidden>되돌리기</button>
+                  <button type="button" class="primary" id="tutorialNext" hidden>다음</button>
+                </div>
+              </div>
+              <div data-tutorial-step="ready" hidden>
+                <ol>
+                  <li>ChatGPT나 Claude 입력창에 초안을 써.</li>
+                  <li>유령을 눌러 초안이 보이면 <strong>검토하기</strong>를 눌러.</li>
+                  <li>개선안을 보고 <strong>Allow</strong>로 반영해. 복사만 가능하면 직접 붙여 넣어. 전송은 네가 해.</li>
+                </ol>
+                <p class="note">기본 검토는 기기에서 해. 외부로 보내는 조언은 이번 초안을 확인하고 매번 허용해야 해.</p>
+                <p class="note">자동 검토와 일시정지는 설정에서 바꿀 수 있어.</p>
+                <div class="actions">
+                  <button type="button" class="primary" id="tutorialDone">코칭 시작하기</button>
+                </div>
+              </div>
+            </section>
             <div id="editorPage">
               <div class="draft-head">
                 <p class="read-label" id="placeLabel">입력창에서 읽은 글</p>
@@ -85,6 +139,7 @@
               <label>움직임 줄이기<input type="checkbox" id="reduce"></label>
               <p id="preferenceNote" class="note"></p>
               <div class="actions">
+                <button type="button" id="showTutorial">튜토리얼 다시 보기</button>
                 <button id="position">위치 복원</button>
                 <button id="erase" class="plain">기록 삭제</button>
                 <button id="quit" class="plain">종료</button>

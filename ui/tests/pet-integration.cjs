@@ -128,6 +128,51 @@ async function smoke() {
     const calls = type => page.evaluate(t => window.events.filter(e => e.type === t), type);
     const click = id => el(id).click();
     const draft = "  합성 초안\n이 PPT 좀 줄여줘. ";
+    await page.setViewportSize({width:360, height:480});
+    assert.ok(await el("tutorialPage").isVisible());
+    await page.evaluate(text => window.navigate(text), draft);
+    await click("tutorialStart");
+    await click("tutorialReview");
+    const choose = choice => page.locator(`[data-tutorial-choice="${choice}"]`).click();
+    const practiceDraft = el("tutorialPage").locator('[data-tutorial-step="apply"] [data-tutorial-draft]');
+    const sample = "이 PPT 좀 줄여줘.";
+    await choose("slides");
+    assert.match(await el("tutorialRewrite").textContent(), /슬라이드 수를 줄여줘/);
+    await click("tutorialBack");
+    await choose("time");
+    assert.match(await el("tutorialRewrite").textContent(), /5분 분량/);
+    await click("tutorialBack");
+    await choose("body");
+    const rewrite = await el("tutorialRewrite").textContent();
+    assert.match(rewrite, /수치와 출처/);
+    assert.equal(await practiceDraft.textContent(), sample);
+    await click("tutorialApply");
+    assert.equal(await practiceDraft.textContent(), rewrite);
+    await click("tutorialUndo");
+    assert.equal(await practiceDraft.textContent(), sample);
+    await click("tutorialNext");
+    await click("tutorialDone");
+    assert.equal(await el("draftView").textContent(), draft);
+    for (const command of ["review", "apply", "undo", "settings", "advise"]) {
+      assert.deepEqual(await calls(command), []);
+    }
+
+    await page.reload();
+    assert.ok(await el("tutorialPage").isHidden());
+    await click("pet");
+    await click("prefs");
+    await click("showTutorial");
+    assert.match(await el("tutorialTitle").textContent(), /첫 코칭/);
+    await click("tutorialSkip");
+    assert.ok(await el("editorPage").isVisible());
+
+    // Skipping on the first launch also prevents automatic reopening.
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await click("tutorialSkip");
+    await page.reload();
+    assert.ok(await el("tutorialPage").isHidden());
+    await page.setViewportSize({width:396, height:640});
     await click("pet");
     await page.evaluate(text => window.navigate(text), draft);
     assert.equal(await el("draftView").textContent(), draft);
@@ -206,7 +251,7 @@ async function smoke() {
     assert.ok(await el("speech").isHidden());
     assert.equal((await calls("review")).some(c => c.remote), false);
     assert.deepEqual(errors, []);
-    console.log("PASS synthetic pet overlay, choice/apply/undo, model guide, one-shot approval, copy-only, skills, handoff");
+    console.log("PASS synthetic pet overlay, onboarding and replay, choice/apply/undo, model guide, one-shot approval, copy-only, skills, handoff");
   } finally { await browser.close(); }
 }
 smoke().catch(error => { console.error(error); process.exitCode = 1; });
