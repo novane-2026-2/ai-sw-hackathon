@@ -353,6 +353,14 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     s = await wait((s) => s.analysis && s.analysis.status === 'clarify')
     await g.command({ type: 'review', draftId: d.draftId, revision: d.revision, choiceId: 'body', remote: false })
     s = await wait((s) => s.analysis && s.analysis.status === 'suggest')
+    // 모델 추천: 버튼을 눌러 묻고, 돌아오면 같은 제안이 그대로 있어야 한다.
+    const before = s.analysis.suggestionId
+    document.getElementById('askModel').click()
+    s = await wait((s) => s.draft && s.draft.source === 'manual' && s.analysis)
+    const ask = { status: s.analysis.status, skill: s.analysis.skill, shown: document.getElementById('tip').textContent.length > 0, applyHidden: document.getElementById('apply').hidden }
+    document.getElementById('askBack').click()
+    s = await wait((s) => s.draft && s.draft.source !== 'manual')
+    ask.sameSuggestion = s.analysis !== null && s.analysis.suggestionId === before
     const a = s.analysis
     const forged = await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision, text: 'x' })
     await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision })
@@ -363,7 +371,7 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     if (s.connection !== 'demo') s = await wait((s) => s.stats.applied === 1)
     await g.command({ type: 'undo', undoId: s.undoId })
     s = await wait((s) => s.undoId === null && !s.busy && s.stats.undone === 1)
-    return { forged: forged.code, second: second.code, appliedText, appliedMessage, engine: a.usage.engine, model: a.usage.model, stats: s.stats, restored: s.draft.text }
+    return { forged: forged.code, second: second.code, appliedText, appliedMessage, ask, engine: a.usage.engine, model: a.usage.model, stats: s.stats, restored: s.draft.text }
   })()`)
   // 클릭 통과: 처음엔 통과 → 카드 위 포인터면 받음 → 투명 모서리면 다시 통과. 일시정지 왕복.
   const readStyle = async (): Promise<Record<string, unknown>> => (helper ? await helper.windowStyle(hwndOf(win)) : {})
@@ -420,7 +428,9 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
   checks['clickOk'] = clickOk
   const pauseOk = pause['mascot'] === 'sleep' && pause['draftCleared'] === true
   const flow = checks['flow'] as Record<string, unknown>
-  const flowOk = flow['forged'] === 'BAD_REQUEST' && flow['second'] === 'STALE'
+  const ask = flow['ask'] as Record<string, unknown>
+  const askOk = ask['status'] === 'tip' && (ask['skill'] === 'model' || (REAL && ask['skill'] === 'skills')) && ask['shown'] === true && ask['applyHidden'] === true && ask['sameSuggestion'] === true
+  const flowOk = askOk && flow['forged'] === 'BAD_REQUEST' && flow['second'] === 'STALE'
     && typeof flow['appliedText'] === 'string' && (flow['appliedText'] as string).startsWith('슬라이드 수와 순서를 유지')
     && flow['appliedMessage'] === '적용했어요! 확인하고 직접 전송하세요.'
     && (!REAL || flow['engine'] === 'local')

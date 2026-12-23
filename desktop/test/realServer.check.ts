@@ -8,6 +8,7 @@ import { after, before, test } from 'node:test'
 import type { Analysis, AnalyzeRequest } from '../src/contract'
 import type { ApiClient } from '../src/main/apiClient'
 import { ApiServer, isPortFree, realServerSpec, resolveServerRoot } from '../src/main/apiServer'
+import { modelQuestion } from '../src/modelQuestion'
 import { PPT, pollAndSettle, run, setup } from './helpers'
 
 const CLEAR = '대학 신입생에게 보낼 동아리 환영 문자를 존댓말로 두 문장 써줘.'
@@ -70,6 +71,12 @@ test('공통 인수 3: MCP 질문은 ask 에서 tip', async () => {
   const a = await ask('MCP는 언제 쓰면 좋아?', 'ask')
   assert.equal(a.status, 'tip')
   assert.equal(a.skill, 'mcp')
+})
+
+test('모델 추천: 초안과 함께 물으면 ask 로 팁을 받는다', async () => {
+  assert.equal((await ask(modelQuestion('이 코드 고쳐줘'), 'ask', { source: 'manual' })).skill, 'model')
+  // 지금 엔진은 도구 이름이 있는 초안에 모델 대신 도구를 알려 준다. 규격에 맞는 팁인지만 본다.
+  for (const d of ['발표 PPT 만들어줘', 'MCP 서버 연결해줘']) assert.equal((await ask(modelQuestion(d), 'ask', { source: 'manual' })).status, 'tip')
 })
 
 for (const text of ['발표 PPT 만들어줘', '교수님께 메일 써줘', '이 코드 고쳐줘']) {

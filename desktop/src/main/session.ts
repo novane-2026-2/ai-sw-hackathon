@@ -12,6 +12,8 @@
 //  - Undo 는 undoId 로 한 번만. 되돌리지 못해도 원문은 메모리에 남겨 복사할 수 있다.
 //  - 자동 분석(autoLocal)은 글이 700ms 동안 그대로이고 한글 조합 중이 아닐 때만, revision 마다 한 번.
 //    조합 여부를 알 수 없으면(null) 700ms 안정만 본다. main 이 직접 쓴 글(적용·되돌리기)은 자동 분석하지 않는다.
+//  - ask(활용법·모델 추천 질문)는 별도 수동 초안으로 보여 준다. 원래 초안·제안·승인은 main 에 그대로 두고,
+//    그 수동 초안에 keep 을 보내면 원래 화면으로 돌아간다. 입력창에는 아무것도 쓰지 않는다.
 //  - 통계와 레벨은 서버 값만 쓴다. 이벤트는 ID·종류·분류만 보내고, 보내지 못하면 같은 eventId 로 메모리에
 //    남겼다가 다음 기회에 보낸다. 데모(connection='demo')만 메모리에서 따로 센다.
 import { randomUUID } from 'node:crypto'
@@ -51,6 +53,8 @@ type Bound = {
   helped: boolean      // 제안을 적용하거나 복사했다(독립 작성이 아님)
   independentSent: boolean
 }
+/** 질문과 답. analysis 가 null 이면 기다리는 중. */
+type Asked = { draftId: string; requestId: string; platform: Platform; text: string; analysis: Analysis | null; abort: AbortController }
 type Suggestion = { suggestionId: string; rewrite: string; targetId: string; draftId: string; revision: number; skill: Skill; consumed: boolean }
 type UndoEntry = { undoId: string; helperUndoId: string; targetId: string; draftId: string; revision: number; skill: Skill; original: string }
 
@@ -77,6 +81,7 @@ export class Session {
   /** 되돌리기에 실패했을 때 복사할 수 있게 남겨 둔 원문(메모리에만). */
   private recoverable: string | null = null
   private activeRequest: { requestId: string; abort: AbortController } | null = null
+  private asked: Asked | null = null
   private writing = false
   private polling = false
   private helperDown = false
@@ -128,11 +133,11 @@ export class Session {
   /** 분석기를 붙이거나 뗀다(서버 연결·끊김). 끊기면 진행 중 분석을 취소한다. 데모로 바꾸지 않는다. */
   setAnalyzer(a: Analyzer | null): void {
     this.analyzer = a
-    if (!a && this.activeRequest) {
-      this.activeRequest.abort.abort()
-      this.activeRequest = null
-      this.publish()
-    }
+    if (a || (!this.activeRequest && !this.asked)) return
+    this.activeRequest?.abort.abort()
+    this.activeRequest = null
+    if (this.asked && !this.asked.analysis) this.closeAsk()
+    this.publish()
   }
 
   /** 명령과 무관하게 생긴 문제(서버 시작 실패 등)를 화면에 알린다. */
@@ -192,7 +197,7 @@ export class Session {
         return { ok: true }
       case 'settings':
         return this.applySettings(cmd.settings)
-      case 'ask':
+      case 'ask': return this.ask(cmd.text, cmd.remote)
       case 'manual':
       case 'startCapture':
       case 'stopCapture':
@@ -323,6 +328,7 @@ export class Session {
     const b = this.bound
     if (!b || b.targetId !== r.targetId) {
       if (b) this.clearDraft('다른 입력창')
+      this.closeAsk()
       this.bound = {
         targetId: r.targetId, platform: r.platform, draftId: this.id('draft'), revision: 1, text: r.text, canApply: r.canApply,
         changedAt: this.now(), autoDone: false,
@@ -393,15 +399,53 @@ export class Session {
     return { ok: true }
   }
 
-  private async runAnalysis(req: AnalyzeRequest, targetId: string, abort: AbortController): Promise<void> {
+  /** 활용법 질문. 결과는 별도 수동 초안(source='manual')으로 보여 주고 원래 초안과 제안은 건드리지 않는다. */
+  private ask(text: string, remote: boolean): Receipt {
+    if (remote) return this.reject(fail('BAD_REQUEST', '원격 분석은 이번 단계에서 지원하지 않습니다.'))
+    if (isBlankOrPlaceholder(text)) return this.reject(fail('BAD_REQUEST', '질문을 적어 주세요.'))
+    if (codePoints(text) > MAX_TEXT) return this.reject(fail('BAD_REQUEST', '질문이 16000자를 넘어 보내지 않습니다.'))
+    if (!this.analyzer) return this.reject(fail('UNAVAILABLE', '분석 서버에 연결되어 있지 않습니다.', true))
+    this.closeAsk()
+    this.error = null
+    const asked: Asked = {
+      draftId: this.id('ask'), requestId: this.id('req'), platform: this.bound?.platform ?? 'other', text,
+      analysis: null, abort: new AbortController(),
+    }
+    this.asked = asked
+    if (this.demo) this.stats.analyzed++
+    const req: AnalyzeRequest = {
+      requestId: asked.requestId, draftId: asked.draftId, revision: 1, platform: asked.platform, source: 'manual',
+      text, context: '', mode: 'ask', choiceId: null, level: this.stats.level, remoteAllowed: false,
+    }
+    this.publish()
+    this.track((async () => {
+      const r = await this.callAnalyzer(req, asked.abort)
+      if (this.asked !== asked) return // 돌아갔거나 다시 물었다
+      if ('analysis' in r) {
+        asked.analysis = r.analysis
+        this.syncHistory()
+      } else {
+        this.closeAsk()
+        if (r.failure.code !== 'CANCELLED') this.error = r.failure
+      }
+      this.publish()
+    })())
+    return { ok: true }
+  }
+
+  private closeAsk(): void {
+    this.asked?.abort.abort()
+    this.asked = null
+  }
+
+  /** 시간 제한을 두고 분석기를 부르고 응답이 규격에 맞는지 확인한다. */
+  private async callAnalyzer(req: AnalyzeRequest, abort: AbortController): Promise<{ analysis: Analysis } | { failure: Failure }> {
     const analyzer = this.analyzer
-    if (!analyzer) return
+    if (!analyzer) return { failure: fail('UNAVAILABLE', '분석 서버에 연결되어 있지 않습니다.', true) }
     const timeoutMs = this.deps.analyzeTimeoutMs ?? 10_000
     let timer: NodeJS.Timeout | undefined
-    let result: unknown
-    let failure: Failure | null = null
     try {
-      result = await Promise.race([
+      const result: unknown = await Promise.race([
         analyzer.analyze(req, abort.signal),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
@@ -410,11 +454,16 @@ export class Session {
           }, timeoutMs)
         }),
       ])
+      return isValidAnalysis(result, req) ? { analysis: result } : { failure: fail('INTERNAL', '분석 결과를 읽지 못했어요. 다시 눌러 주세요.', true) }
     } catch (e) {
-      failure = e instanceof AnalyzeError ? e.failure : fail('INTERNAL', '분석 중 오류가 났습니다.', true)
+      return { failure: e instanceof AnalyzeError ? e.failure : fail('INTERNAL', '분석 중 오류가 났습니다.', true) }
     } finally {
       if (timer) clearTimeout(timer)
     }
+  }
+
+  private async runAnalysis(req: AnalyzeRequest, targetId: string, abort: AbortController): Promise<void> {
+    const r = await this.callAnalyzer(req, abort)
 
     // 늦은 응답: 그 사이 다른 요청이 시작됐거나 초안이 바뀌었으면 버린다.
     if (this.activeRequest?.requestId !== req.requestId) return
@@ -424,11 +473,10 @@ export class Session {
       this.publish()
       return
     }
-    if (failure) {
-      if (failure.code !== 'CANCELLED') this.error = failure
-    } else if (!isValidAnalysis(result, req)) {
-      this.error = fail('INTERNAL', '분석 결과를 읽지 못했어요. 다시 눌러 주세요.', true)
+    if ('failure' in r) {
+      if (r.failure.code !== 'CANCELLED') this.error = r.failure
     } else {
+      const result = r.analysis
       this.analysis = result
       b.skill = result.skill
       if (result.status === 'suggest' && result.suggestionId && result.rewrite) {
@@ -529,6 +577,12 @@ export class Session {
   }
 
   private keep(draftId: string, revision: number): Receipt {
+    if (this.asked && this.asked.draftId === draftId) {
+      // 질문 답을 닫고 원래 초안과 제안으로 돌아간다. 제안을 고른 것이 아니므로 기록하지 않는다.
+      this.closeAsk()
+      this.publish()
+      return { ok: true }
+    }
     if (!this.matches(draftId, revision)) return this.reject(fail('STALE', '초안이 바뀌었습니다.', true))
     this.activeRequest?.abort.abort()
     this.activeRequest = null
@@ -584,6 +638,7 @@ export class Session {
   }
 
   private invalidate(reason: string): void {
+    this.closeAsk()
     if (this.activeRequest) {
       this.activeRequest.abort.abort()
       this.activeRequest = null
@@ -629,8 +684,8 @@ export class Session {
 
   private mascot(): Snapshot['mascot'] {
     if (this.settings.paused) return 'sleep'
-    if (this.writing || this.activeRequest) return 'reading'
-    const st = this.analysis?.status
+    if (this.writing || this.activeRequest || (this.asked && !this.asked.analysis)) return 'reading'
+    const st = (this.asked?.analysis ?? this.analysis)?.status
     if (st === 'pass') return 'thumbs-up'
     if (st === 'clarify' || st === 'suggest' || st === 'tip') return 'idea'
     return this.bound ? 'wave' : 'idle'
@@ -638,14 +693,17 @@ export class Session {
 
   private build(): Snapshot {
     const b = this.bound
-    const draft: Draft | null = b
+    const q = this.asked
+    const draft: Draft | null = q
+      ? { draftId: q.draftId, revision: 1, platform: q.platform, source: 'manual', text: q.text, canApply: false }
+      : b
       ? { draftId: b.draftId, revision: b.revision, platform: b.platform, source: 'accessibility', text: b.text, canApply: b.canApply }
       : null
-    const analysis = this.analysis && b && this.analysis.draftId === b.draftId && this.analysis.revision === b.revision ? this.analysis : null
+    const analysis = q ? q.analysis : this.analysis && b && this.analysis.draftId === b.draftId && this.analysis.revision === b.revision ? this.analysis : null
     return {
       seq: this.seq, panel: this.panel, mascot: this.mascot(), connection: this.connection, capture: 'off',
       settings: { ...this.settings }, draft, analysis,
-      busy: this.writing || this.activeRequest !== null,
+      busy: this.writing || this.activeRequest !== null || (q !== null && q.analysis === null),
       undoId: this.undo?.undoId ?? null, stats: { ...this.stats }, error: this.error,
     }
   }
