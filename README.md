@@ -2,6 +2,24 @@
 
 [담당 경로와 검증 명령](AGENTS.md) · [통합 규격과 프롬프트](docs/GHOST%20_%204인%20개발용%20Codex%20프롬프트와%20통합%20규격%20v1.0.md)
 
+## 통합 앱 실행
+
+`integration/ghost` 루트에서 Python 3.12, Node 22.14 이상 22.x, npm과 .NET 10 SDK를 사용한다. Windows PowerShell 기준으로 처음 한 번 아래 명령을 실행한다.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r engine/requirements.txt -r server/requirements-dev.txt
+npm --prefix ui ci
+npm --prefix desktop ci
+```
+
+```powershell
+.\.venv\Scripts\python.exe tools/dev.py
+.\.venv\Scripts\python.exe tools/check.py
+```
+
+첫 명령으로 시연 창을 연다. 앱을 종료한 뒤 두 번째 명령으로 전체 검사를 실행한다. 앱 안의 시연용 입력창에서 로컬 엔진으로 코칭을 받아 적용하고 되돌릴 수 있다. [통합 검증과 90초 시연](docs/INTEGRATION.md)에서 지원 범위와 패키징 방법을 확인할 수 있다.
+
 ## 각자 시작하기
 
 같은 PC에서는 준비된 .worktrees/engine, .worktrees/desktop, .worktrees/api, .worktrees/ui 중 자기 폴더 자체를 Codex 프로젝트로 연다. 이 폴더들은 로컬 전용이다.

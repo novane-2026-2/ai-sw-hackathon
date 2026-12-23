@@ -1,0 +1,24 @@
+appId: org.novane.ghost
+productName: GHOST
+compression: normal
+directories:
+  output: ../release/installer
+files:
+  - dist/desktop/src/**/*.js
+  - "!**/*.test.js"
+extraResources:
+  - from: ../ui/dist
+    to: ui/dist
+  - from: ../contracts/schema.json
+    to: contracts/schema.json
+  - from: ../release/ghost-service
+    to: service
+  - from: ../release/helper
+    to: helper
+win:
+  target: nsis
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

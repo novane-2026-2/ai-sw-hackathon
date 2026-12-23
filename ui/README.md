@@ -14,6 +14,6 @@ http://127.0.0.1:5173 에서 장당 글자 수 → 미리보기 → Allow → �
 
 개발 중 브리지가 없을 때만 MockBridge가 동작한다. 분석은 예시 규칙이며 캡처·원격 요청·시작 설정·통계는 메모리 시뮬레이션이다. 복사는 브라우저 클립보드를 사용한다. 자동 전송은 없다. 실제 통계는 Snapshot.stats를 사용한다.
 
-2번은 개발 주소 또는 dist/index.html을 열고 window.ghost를 제공한다. 배포판은 브리지가 없으면 오류를 표시한다. 화면 선택은 startCapture 수신 시 데스크톱이 처리한다. 투명 창 위치와 클릭 통과, 실제 입력 대상 검증 및 적용·복원, 캡처 종료, 원격 요청, 데이터 삭제는 통합 확인 대상이다. 3번의 contracts/ghost.ts 병합 후 src/contract.ts를 타입 재수출로 바꾼다.
+통합 실행은 저장소 루트에서 `python tools/dev.py`로 시작한다. Electron은 `#workspace`에서 전용 입력창과 실제 window.ghost 브리지를 사용한다. 이 경로에서는 개발 중에도 MockBridge를 주입하지 않는다. 공용 타입은 `src/contract.ts`에서 다시 내보낸다.
 
 사용자 제공 1680×1250 캐릭터 시트를 src/assets/ghost/sheet.png에 보관한다. src/sprite.ts에서 8개 영역을 읽는다. 같은 폴더의 idle, wave, reading, idea, thumbs-up, sparkle, sleep, fade 이름에 .png를 붙인 투명 이미지를 넣으면 각각 우선 사용한다.

@@ -99,4 +99,4 @@ python -m server.experiment run --tasks tasks.json --trials 3 --out server/exper
 
 - 실제 구현: API 전 경로, 인증과 차단, 중복 방지, 취소와 제한 시간, SQLite 저장, 통계와 숙련도, 비교 계산, 실측 실행기.
 - 테스트 대역: `GHOST_ENGINE=mock`의 분석 결과. 공유 인수 테스트의 예시만 흉내 낸다.
-- 남은 연결: 1번 엔진과의 `--real` 검증, 2번 Electron의 실행·종료·재연결. 넘길 사항은 [HANDOFF.md](HANDOFF.md)에 있다.
+- 통합 앱은 `tools/service.py`에서 같은 FastAPI 앱을 구동한다. [통합 검증](../docs/INTEGRATION.md)과 [HANDOFF.md](HANDOFF.md)를 참고한다.

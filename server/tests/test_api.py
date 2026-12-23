@@ -64,7 +64,8 @@ class AccessTest(ServerCase):
         connection = self.connect()
         connection.request(
             "POST", "/v1/analyze", chunks,
-            {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json", "Transfer-Encoding": "chunked"},
+            {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"},
+            encode_chunked=True,
         )
         self.assertEqual(connection.getresponse().status, 400)
 

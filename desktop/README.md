@@ -1,9 +1,10 @@
 # GHOST desktop (2번 담당)
 
-이 폴더는 GHOST 2번 "데스크톱 앱과 화면 인식" 담당 영역이다. 지금 단계는 전체 Electron
-앱이 아니라, 가장 위험하고 불확실한 한 가지만 먼저 시험한다:
+## 통합 브랜치의 Electron 실행 경로
 
-> **크롬 ChatGPT 입력창을 Windows UI Automation으로 안전하게 읽고, 직접 바꾸고, 되돌릴 수 있는가?**
+저장소 루트의 [설치 및 실행 안내](../README.md)를 따른다. `python tools/dev.py`가 Vite를 준비하고 Electron을 시작한다. main이 인증 토큰을 만들고 Python 서비스를 관리한다. `src/contract.ts`가 공용 타입을 내보내며 preload는 getState, subscribe, command를 제공한다.
+
+시연에서는 앱 내부의 전용 입력창만 교체한다. 초안 변경이나 창 포커스 이탈은 기존 승인과 복원 권한을 만료시킨다. 로그인 시 실행, 외부 창 오버레이, OCR, 원격 분석은 지원하지 않는다. 아래 도우미는 Chrome 대상의 독립 시험 도구다. Electron은 이 도구를 자동으로 실행하지 않는다.
 
 ## uia-helper — 입력창 시험 도우미 (C#, Windows 전용)
 
@@ -69,8 +70,3 @@ dotnet build desktop/uia-helper -c Debug
     사용자가 확인 중이다. 도구는 전송(Enter·버튼)을 절대 하지 않는다.
   - Chrome·ChatGPT 업데이트 후에도 `ValuePattern` 쓰기가 계속 지원되는지. 지원이 사라지면 도구는
     우회 없이 "복사만 가능"으로 보고하고 멈춘다(canApply=false 경로).
-
-## 아직 안 만든 것 (다음 단계)
-
-Electron main/preload, 오버레이 창, 트레이, FastAPI 연동, `src/contract.ts` 등 §2의 나머지는
-아직이다. 이번에는 입력창 직접 쓰기 가능성만 검증한다.

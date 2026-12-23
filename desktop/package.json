@@ -1,0 +1,23 @@
+{
+  "name": "ghost-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "main": "dist/desktop/src/main.js",
+  "scripts": {
+    "dev": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test dist/desktop/src/session.test.js test/service.test.cjs",
+    "build": "tsc",
+    "package": "npm run build && electron-builder --win --x64 --publish never",
+    "smoke": "electron . --ghost-test"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "electron": "^41.0.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "~5.9.3"
+  }
+}

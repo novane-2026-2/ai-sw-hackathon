@@ -46,10 +46,11 @@ const metrics = {
   measuredCoachTokens: "코치 토큰 · 실측",
   estimatedCoachTokens: "코치 토큰 · 추정",
 };
+const integrated = location.hash === "#workspace";
 let demo: MockBridge | undefined;
 async function init() {
   await loadFrames().catch(() => undefined);
-  if (import.meta.env.DEV && !window.ghost) {
+  if (import.meta.env.DEV && !integrated && !window.ghost) {
     demo = new (await import("./mock")).MockBridge();
     window.ghost = demo;
     demo.edit(demo.s.draft!.text);
@@ -91,7 +92,7 @@ function View({ s, api }: { s: Snapshot; api: GhostBridge }) {
     composing = useRef(false),
     pending = useRef(false);
   const [chat, write] = useState(d?.text ?? "");
-  const small = !demo && panel === "overlay";
+  const small = !integrated && !demo && panel === "overlay";
   useEffect(() => {
     if (d?.source !== "manual" && !composing.current) write(d?.text ?? "");
     confirm("");
@@ -194,7 +195,7 @@ function View({ s, api }: { s: Snapshot; api: GhostBridge }) {
   );
   const prefs = (Object.keys(options) as (keyof Settings)[]).map((k) => (
     <label key={k}>
-      <input type="checkbox" checked={settings[k]} onChange={() => toggle(k)} />
+      <input type="checkbox" disabled={integrated && k === "startAtLogin"} checked={settings[k]} onChange={() => toggle(k)} />
       {options[k]}
     </label>
   ));
@@ -218,6 +219,11 @@ function View({ s, api }: { s: Snapshot; api: GhostBridge }) {
         </header>
       )}
       <main>
+        {integrated && (
+          <div className="badge">
+            {s.connection === "online" ? "● 로컬 엔진 연결됨" : "로컬 서버 연결 중…"}
+          </div>
+        )}
         {demo && <div className="badge">●　로컬 데모　/　가상 데이터</div>}
         {capture && (
           <button
@@ -274,14 +280,14 @@ function View({ s, api }: { s: Snapshot; api: GhostBridge }) {
             </h1>
             <p>
               초안을 확인하고 제안을 골라 보세요. Allow는 입력창만 바꿔요.
-              전송은 직접 해 주세요.
+              {integrated ? "시연용 입력창에서 연습할 수 있어요." : "전송은 직접 해 주세요."}
             </p>
             {prefs}
             <h2>화면 인식</h2>
             <p>
-              선택한 화면의 글을 읽어요. 원격 분석은 매번 별도로 동의해야 해요.
+              {integrated ? "이 버전에서는 화면 캡처가 꺼져 있어요." : "선택한 화면의 글을 읽어요. 원격 분석은 매번 별도로 동의해야 해요."}
             </p>
-            {!capture &&
+            {!integrated && !capture &&
               (demo ? (
                 <>
                   <select
@@ -468,10 +474,10 @@ function View({ s, api }: { s: Snapshot; api: GhostBridge }) {
                               {s.error ? "다시 시도" : "로컬 검토"}
                             </button>
                             <button
-                              disabled={blocked || invalid}
+                              disabled={integrated || blocked || invalid}
                               onClick={() => confirm(preview ? "" : key)}
                             >
-                              원격 검토
+                              {integrated ? "원격 검토 꺼짐" : "원격 검토"}
                             </button>
                             {["도움말", "수동 입력"].map((m) => (
                               <button
@@ -657,6 +663,13 @@ function View({ s, api }: { s: Snapshot; api: GhostBridge }) {
               </button>
             ))}
           </details>
+        )}
+        {integrated && (
+          <section className="composer" hidden={panel !== "overlay"}>
+            <label htmlFor="ghost-editor">시연용 입력창 · 전송 기능 없음</label>
+            <textarea id="ghost-editor" ref={box} spellCheck={false}
+              placeholder="초안을 입력해 보세요" />
+          </section>
         )}
       </main>
     </div>
