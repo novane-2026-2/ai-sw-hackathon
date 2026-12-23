@@ -67,6 +67,12 @@ export class MockBridge implements GhostBridge {
   };
   listeners = new Set<(s: Snapshot) => void>();
   prior: Draft | null = null;
+  private beforeAsk: {
+    draft: Draft;
+    analysis: Analysis | null;
+    undoId: Snapshot["undoId"];
+    prior: Draft | null;
+  } | null = null;
   ticket = 0;
   deny = false;
   slow = false;
@@ -85,6 +91,7 @@ export class MockBridge implements GhostBridge {
   edit(text: string, canApply = true, manual = false, auto = true) {
     this.ticket++;
     this.prior = null;
+    this.beforeAsk = null;
     const { draft, analysis, settings } = this.s;
     this.improved =
       !manual &&
@@ -236,10 +243,15 @@ export class MockBridge implements GhostBridge {
       case "manual":
         this.edit(c.text, false, true);
         break;
-      case "ask":
+      case "ask": {
+        const saved = d && d.source !== "manual"
+          ? { draft: d, analysis: a, undoId: this.s.undoId, prior: this.prior }
+          : this.beforeAsk;
         this.edit(c.text, false, true, false);
+        this.beforeAsk = saved;
         this.analyze(this.s.draft!, null, true);
         break;
+      }
       case "review":
         if (!d || settings.paused || this.s.busy) return bad();
         this.analyze(d, c.choiceId);
@@ -287,6 +299,13 @@ export class MockBridge implements GhostBridge {
         break;
       case "keep":
         this.ticket++;
+        if (d?.source === "manual" && this.beforeAsk) {
+          const { prior, ...restored } = this.beforeAsk;
+          this.prior = prior;
+          this.beforeAsk = null;
+          this.emit({ ...restored, busy: false, mascot: "idle" });
+          break;
+        }
         stats.kept++;
         this.emit({ analysis: null, busy: false, stats, mascot: "idle" });
         break;

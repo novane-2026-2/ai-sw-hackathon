@@ -16,6 +16,30 @@ function Pet({ face, width }: { face: string; width?: number }) {
 const sites = { ChatGPT: "https://chatgpt.com/", Claude: "https://claude.ai/new" };
 const fmt = (n: number) => n.toLocaleString("ko-KR");
 
+// The sandboxed file:// handoff window may lack Clipboard API permission.
+// The fallback only copies text selected in this window, never reads clipboard data.
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    if (location.protocol !== "file:") throw Error("Clipboard unavailable");
+  }
+  const field = document.createElement("textarea");
+  const previous = document.activeElement;
+  field.readOnly = true;
+  field.value = text;
+  field.style.cssText = "position:fixed;left:-9999px;top:0";
+  document.body.append(field);
+  try {
+    field.select();
+    if (!document.execCommand("copy")) throw Error("Manual copy needed");
+  } finally {
+    field.remove();
+    if (previous instanceof HTMLElement) previous.focus({preventScroll:true});
+  }
+}
+
 function Handoff() {
   const [count, setCount] = useState(0);
   const [editing, edit] = useState(false);
@@ -44,20 +68,21 @@ function Handoff() {
     lock(true);
     show("");
     try {
-      await navigator.clipboard.writeText(text);
-      say(site ? "복사했어요. 새 대화에서 직접 붙여 넣고 확인해 주세요." : "정리 부탁 글을 복사했어요. 지금 대화 중인 AI에게 직접 보내 주세요.");
-      if (site) window.open(sites[site], "_blank", "noopener,noreferrer");
+      await copyText(text);
+      say(site ? "복사했어요. 새 대화가 열리지 않으면 직접 열고 붙여 넣어 주세요." : "정리 부탁 글을 복사했어요. 지금 대화 중인 AI에게 직접 보내 주세요.");
     } catch {
       say("복사 권한이 없어요. 아래 글을 선택해 직접 복사해 주세요.");
       show(text);
+      return;
     } finally {
       lock(false);
     }
+    if (site) window.open(sites[site], "_blank", "noopener,noreferrer");
   }
 
   return <div className="demo handoff" data-ghost-interactive>
     <header><strong><Pet width={42} face="idle" /> GHOST</strong>
-      <span className="badge">●　시연용 예시 · 추정값</span></header>
+      <span className="badge">{real ? "●　내 대화 · 기기 내 편집" : "●　시연용 예시 · 추정값"}</span></header>
     <main>
       <h1>새 대화로 이사</h1>
       <div className="columns">
@@ -133,7 +158,7 @@ function Handoff() {
             <div className="row">{(["ChatGPT","Claude"] as const).map(site =>
               <button key={site} className={site === "ChatGPT" ? "primary" : "choice"}
                 disabled={busy || values.some(s => !s.trim())} onClick={() => copy(site)}>복사하고 {site} 열기</button>)}</div>
-            <small>새 탭만 열어요. 붙여넣기와 전송은 직접 해 주세요.</small>
+            <small>새 대화만 열어요. 붙여넣기와 전송은 직접 해 주세요.</small>
           </section>}
         </div>
       </div>

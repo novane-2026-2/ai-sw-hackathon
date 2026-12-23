@@ -236,15 +236,36 @@ test('GHOST_SERVER_ROOT: 폴더를 고르고, 빠진 것이 있으면 이유를 
     touch('server', 'ghost_api', '__main__.py')
     assert.match(message(), /engine/)
     touch('engine', 'ghost_ai', 'engine.py')
-    assert.match(message(), /server\/\.venv/)
+    assert.match(message(), /\.venv/)
     touch('server', '.venv', 'Scripts', 'python.exe')
     touch('server', '.venv', 'bin', 'python')
     const r = realServerSpec(root, { GHOST_PORT: '50001' })
     assert.ok(!('code' in r))
+    assert.ok(r.command.startsWith(path.join(root, 'server', '.venv')))
+    touch('.venv', 'Scripts', 'python.exe')
+    touch('.venv', 'bin', 'python')
+    const preferred = realServerSpec(root, {})
+    assert.ok(!('code' in preferred) && preferred.command.startsWith(path.join(root, '.venv')))
     assert.deepEqual([r.args, r.cwd, r.preferredPort], [['-m', 'server.ghost_api'], root, 50001])
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('졸업하면 자동 분석을 쉬고 사용자가 직접 요청한 검토만 처리한다', async () => {
+  const analyzer = new MockAnalyzer(0)
+  const { session, advance } = setup({ analyzer })
+  session.setConnection('online')
+  session.setHistory({
+    stats: async () => ({ ...session.getState().stats, level: 5 }),
+    clearHistory: async () => {}, sendEvent: async () => {},
+  })
+  const d = (await pollAndSettle(session)).draft!
+  advance(1200)
+  await pollAndSettle(session)
+  assert.equal(analyzer.calls, 0)
+  await run(session, { type: 'review', draftId: d.draftId, revision: d.revision, choiceId: null, remote: false })
+  assert.equal(analyzer.calls, 1)
 })
 
 test('통계 응답은 정해진 모양과 레벨 1~5 만 받는다', () => {

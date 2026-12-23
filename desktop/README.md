@@ -1,69 +1,40 @@
-# GHOST desktop (2번 담당)
+# GHOST desktop
 
-## 통합 브랜치의 Electron 실행 경로
+[통합 실행과 다른 PC 검증](../docs/INTEGRATION.md)을 따른다. 기본 진입점 `src/entry.ts`는 `src/main/main.ts`를 한 번만 띄우고, `--workspace`와 기존 워크스페이스 검사만 `src/main.ts`로 분기한다. 기본 실행은 Windows UI Automation 도우미와 인증된 로컬 서비스, 드래그 가능한 투명 펫 한 개를 사용한다.
 
-저장소 루트의 [설치 및 실행 안내](../README.md)를 따른다. `python tools/dev.py`가 Vite를 준비하고 Electron을 시작한다. main이 인증 토큰을 만들고 Python 서비스를 관리한다. `src/contract.ts`가 공용 타입을 내보내며 preload는 getState, subscribe, command를 제공한다.
+설치 후 저장소 루트에서 실행한다.
 
-기본 창은 항상 위에 표시되는 투명 펫이다. 클릭으로 코칭을 열고 드래그로 이동한다. 우클릭과 트레이에서 숨기기, 위치 복원과 종료를 선택할 수 있다. `--workspace`는 기존 시연 창을 연다. `pet-window.ts`가 디스플레이 좌표와 클릭 영역을 관리한다. `window.ghostPet`은 펫 문서의 창 제어 전용이며 공용 v1 명령은 그대로 유지한다.
-
-앱 내부의 전용 입력창만 교체한다. 초안 변경이나 창 포커스 이탈은 기존 승인과 복원 권한을 만료시킨다. 로그인 시 실행, OCR, 원격 분석은 지원하지 않는다. 아래 도우미는 Chrome 대상의 독립 시험 도구다. Electron은 이 도구를 자동으로 실행하지 않는다.
-
-## Electron 앱
-
-요구: Windows 11, Node.js 22.14 이상 22.x, npm, .NET SDK(도우미 빌드용).
-
-```
-cd desktop
-npm install
-npm run typecheck     # main·preload·test / renderer 두 설정 모두 strict 검사
-npm test              # 자동 테스트(가짜 입력창·가짜 도우미·실제 GhostUia.exe 비대상 검사)
-npm run build         # dist/ 생성 + UIA 도우미 Release 빌드
-npm run smoke         # 실제 Electron 창을 띄워 브리지·창 속성·흐름을 스스로 검사하고 종료(가짜 입력창 사용)
-npm run smoke:api     # 같은 검사를 가짜 분석 서버(HTTP·토큰)로. 직접 띄운 서버가 종료됐는지도 확인
-npm run smoke:offline # 서버 폴더가 없을 때 "연결 안 됨"이고 데모로 바뀌지 않는지 확인
-npm run test:real     # 실제 서버 + 엔진 자동 시험(GHOST_SERVER_ROOT 필요, 가짜 입력창·임시 DB)
-npm run smoke:real    # 실제 Electron 창 + 실제 서버 + 엔진(GHOST_SERVER_ROOT 필요, 가짜 입력창·임시 DB)
-npm run dev:real      # 실사용: 실제 UIA 도우미 + 실제 서버 + 엔진(GHOST_SERVER_ROOT 필요)
-npm run dev           # dev:real 과 같지만 GHOST_API_EXTERNAL 등 개발용 옵션을 쓸 수 있다
-npm run dev:fakeapi   # 실사용 경로를 desktop/test 의 가짜 서버로 + 실제 UIA 도우미
-npm run dev:demo      # 가짜 분석기(서버 없이) + 실제 UIA 도우미(실제 ChatGPT 입력창)
-npm run dev:demo:fake # 가짜 분석기 + 가짜 입력창(Chrome 없이 화면만)
+```powershell
+.\.venv\Scripts\python.exe tools/dev.py                # 실제 입력창과 서버
+.\.venv\Scripts\python.exe tools/dev.py --smoke-pet    # 합성 입력창과 실제 규칙 엔진
+.\.venv\Scripts\python.exe tools/check.py              # 전체 검사
+npm.cmd --prefix desktop run dev:demo                 # 합성 입력창과 가짜 분석기
 ```
 
 ### 구조
 
-`시험 화면(renderer) → window.ghost → preload → main(Session) → UIA 도우미(serve)`.
-분석은 실제 서버(`dev:real`)가 한다. `MockAnalyzer`는 `dev:demo` 전용이다(`connection='demo'`, `usage.engine='mock'`).
-
-- **preload**: `contextIsolation`·`sandbox`·`nodeIntegration=false`. `window.ghost`에는
-  `getState`·`subscribe`·`command`만 공개한다.
-- **main**: 정해진 화면(`dist/ui/renderer/overlay.html`)에서 온 IPC 만 받고, 명령은 키까지 정확히 검증한다.
-  `apply`는 `suggestionId`·`draftId`·`revision`만 받으며 적용할 글은 main 이 저장한 제안이다.
-- **오버레이 창**: `focusable:false`(Windows `WS_EX_NOACTIVATE`) + `showInactive`. 창을 눌러도 활성화되지
-  않으므로 Chrome 입력창 포커스가 유지되고, 도우미의 "같은 입력창 포커스" 확인을 **풀지 않고** 통과한다.
-- **도우미 연결**: `GhostUia.exe serve`를 자식 프로세스로 띄우고 stdin/stdout JSON 으로 주고받는다.
-  입력창 글은 명령줄 인자로 넘기지 않는다. 250ms 마다 포커스된 입력창을 읽는다(읽기만).
-- 직접 쓸 수 있으면 `canApply=true`로 Allow 시 바로 적용, 아니면 `canApply=false`로 **복사만**.
-  자동 전송·자동 붙여넣기는 없다.
-- `--demo`가 아니면 분석기는 "연결 안 됨"이며 **몰래 데모로 바꾸지 않는다.**
-- 앱 종료: 트레이 메뉴의 "종료"(또는 실행한 터미널에서 `Ctrl+C`).
+- `ui/pet.html`에서 `window.ghost`의 getState, subscribe, command로 초안과 분석 결과를 확인한다. `window.ghostPet`은 창 제어, 모델 확인, 성장 기록, 대화 이사와 조언 승인에 사용한다. 렌더러에 토큰과 키를 전달하지 않는다.
+- Electron main은 허용된 최상위 펫 문서에서 온 명령만 받는다. `GhostUia.exe serve`와 표준입출력으로 통신하며 250ms마다 포커스된 편집 요소를 읽는다. 승인된 제안만 적용하며 직접 쓸 수 없으면 복사를 제공한다.
+- 검토와 모델 추천은 로컬 분석 경로를 쓴다. 프롬프트 조언은 사용자가 모델과 초안을 확인한 클릭에 한해 별도 경로로 전송한다. 요청 직전에 입력창·원문·버전을 다시 비교한다. 모델 설정은 [실행 가이드](../docs/INTEGRATION.md)에 있다.
+- 대화 이사 창에는 펫의 preload와 입력창 내용을 전달하지 않는다. 입력한 대화로 이어쓰기용 문장을 만들고 직접 복사할 수 있다.
+- 서비스 연결이 끊기면 연결 상태를 표시한다. 트레이에서 다시 연결하거나 종료할 수 있다.
 
 ### 유령 창
 
 - **투명·항상 위·테두리 없음**, 작업 표시줄에 나오지 않는다. 처음 위치는 주 모니터 오른쪽 아래.
 - **포커스를 뺏지 않음:** `focusable:false`(WS_EX_NOACTIVATE) + `showInactive`. 버튼·캐릭터를 눌러도
   창이 활성화되지 않아 Chrome 입력창 포커스가 유지된다.
-- **클릭 통과:** 처음엔 창 전체가 클릭 통과. preload 가 포인터가 `data-ghost-interactive` 위에 있다고
+- **클릭 통과:** 처음엔 창 전체가 클릭 통과. preload 가 포인터가 펫이나 말풍선 위에 있다고
   알리면 그때만 마우스를 받고, 투명 영역으로 나가면 다시 통과시킨다(내부 IPC, `window.ghost`에 없음).
-- **드래그:** 머리줄(`data-ghost-drag`)을 끌면 main 이 커서를 따라 창을 옮긴다. OS 제목 표시줄 끌기는
+- **드래그:** 유령을 끌면 main 이 커서를 따라 창을 옮긴다. OS 제목 표시줄 끌기는
   창을 활성화할 수 있어 쓰지 않는다(규격과 다름 → `HANDOFF.md`). 커서가 있는 모니터의 작업 영역 안으로
   맞추고, 놓을 때 다시 맞춘다(다중 모니터·음수 좌표·배율은 Electron DIP 좌표로 처리).
 - **트레이:** 상태·분석 연결 표시, 일시정지, 유령 보이기/숨기기, 되돌리지 못한 원문 복사, 종료.
   트레이 아이콘을 누르면 유령을 보이거나 숨긴다.
 - **일시정지:** 화면의 "일시정지" 버튼, 트레이, `Ctrl+Alt+G`. 일시정지하면 입력창을 읽지 않고
   초안·제안·되돌리기를 지운다(캐릭터 `sleep`).
-- **자동 검사(`npm run smoke`):** 실제 창 속성을 도우미로 읽어 `noActivate`·`topmost`·처음 클릭 통과·
-  카드 위에서 마우스 받기·투명 영역에서 다시 통과·전경 창이 되지 않음·일시정지·트레이를 확인한다.
+- **자동 검사(`python tools/dev.py --smoke-pet`):** 실제 창 속성을 도우미로 읽어 `noActivate`·`topmost`·처음 클릭 통과·
+  유령 위에서 마우스 받기·투명 영역에서 다시 통과·전경 창이 되지 않음·일시정지·트레이를 확인한다.
   포인터는 합성 마우스 이벤트로 흉내 낸 것이라 **실제 마우스 클릭으로 Chrome 포커스가 유지되는지는
   사용자 확인 항목**이다.
 
@@ -86,7 +57,7 @@ npm run dev:demo:fake # 가짜 분석기 + 가짜 입력창(Chrome 없이 화면
   되돌리지 않는다. 이때도 원문은 메모리에 남아 복사할 수 있다(트레이 메뉴, 4단계).
 - 자동 분석(`autoLocal`, 기본 켬)은 **글이 700ms 동안 그대로일 때만**, revision 마다 한 번, `mode='auto'`,
   `remoteAllowed=false`, `context=''`. 조합 중이라고 알려지면 보류하고 조합이 끝난 뒤 700ms 를 다시 센다.
-  main 이 직접 쓴 글(적용·되돌리기)은 다시 자동 분석하지 않는다.
+  main 이 직접 쓴 글(적용·되돌리기)은 다시 자동 분석하지 않는다. 졸업 후에는 수동 요청만 분석한다.
 - 빈 입력창(안내 문구 포함, 공백·폭 없는 문자만 있는 글)은 초안이 아니다. 도우미 판정 + main 의 2차 판정.
 
 **한계:** UI Automation 으로는 한글 조합 중인지 알 수 없어 실제 도우미는 `composing=null`을 보낸다.

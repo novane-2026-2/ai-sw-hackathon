@@ -28,6 +28,32 @@ export function samePreview(a, b) {
     a.text === b.text && a.command.draftId === b.command.draftId && a.command.revision === b.command.revision;
 }
 
+// An overlay approval is separate from asking a question. A readable but
+// copy-only composer may be reviewed without granting write access to it.
+export function advisorName(target) {
+  switch (target) {
+    case "ollama": return "이 PC의 Ollama";
+    case "google": return "Google AI Studio";
+    case "openai": return "OpenAI";
+    default: return null;
+  }
+}
+
+export function advisorPreview(state, target, place) {
+  const draft = state?.draft;
+  if (!advisorName(target) || !place?.trim() || state?.connection !== "online" || state.busy ||
+      state.settings?.paused !== false || draft?.source !== "accessibility" ||
+      !draft.draftId || !Number.isSafeInteger(draft.revision) || draft.revision < 1 ||
+      !draft.text?.trim() || [...draft.text].length > 16000) return null;
+  return {draftId:draft.draftId, revision:draft.revision, text:draft.text,
+    level:levelOf(state.stats), target, place, seq:state.seq};
+}
+
+export function sameAdvisorPreview(previous, current) {
+  return !!previous && !!current &&
+    ["draftId","revision","text","target","place","level","seq"].every(k => previous[k] === current[k]);
+}
+
 const practice = {
   goal: ["목표", "바꿀 대상과 원하는 결과를 한 문장에 담아 봐."],
   audience: ["독자", "누가 읽을지 한 단어로 적어 봐."],

@@ -6,7 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { resolveHelperPath } from '../src/main/helperClient'
 
-const desktopRoot = path.resolve(__dirname, '..', '..')
+const desktopRoot = path.resolve(__dirname, '..', '..', '..')
 const helperDir = path.join(desktopRoot, 'uia-helper')
 const source = (name: string) => readFileSync(path.join(helperDir, name), 'utf8')
 

@@ -11,8 +11,8 @@
 //   electron . --fake-api         실사용 경로를 desktop/test 의 가짜 서버로 시험(3번 서버가 없을 때)
 //   GHOST_API_EXTERNAL=1          이미 떠 있는 개발 서버에 GHOST_API_TOKEN·GHOST_PORT 로 연결
 // 서버 연결에 실패하면 "연결 안 됨"으로 표시한다. 몰래 데모로 바꾸지 않는다.
-import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -26,6 +26,9 @@ import { Session } from './session'
 import { FakeTarget, UnavailableTarget, type TargetPort } from './target'
 import { trayPng } from './trayIcon'
 import { fail, parseCommand } from './validate'
+import { allowedHandoffLink, requestAdvice } from './advisor'
+import type { ApiClient } from './apiClient'
+import { isolateProvider } from '../remote'
 
 const argv = process.argv
 const REAL = argv.includes('--real')
@@ -34,28 +37,34 @@ const SMOKE = argv.includes('--smoke')
 // 자동 검사(--smoke)는 사용자의 실제 입력창을 읽지 않도록 항상 가짜 입력창을 쓴다.
 const FAKE_TARGET = (!REAL && argv.includes('--fake-target')) || SMOKE
 const FAKE_API = !REAL && argv.includes('--fake-api')
-const EXTERNAL_API = !REAL && process.env['GHOST_API_EXTERNAL'] === '1'
+const EXTERNAL_API = !REAL && !SMOKE && process.env['GHOST_API_EXTERNAL'] === '1'
+const externalEnv = EXTERNAL_API ? { GHOST_API_TOKEN: process.env.GHOST_API_TOKEN, GHOST_PORT: process.env.GHOST_PORT } : {}
 // 자동 검사용: 서버 폴더가 없는 상황을 만든다.
 const NO_SERVER = SMOKE && argv.includes('--no-server')
 const llm = SMOKE || DEMO || FAKE_API ? { mode: 'off' as const, env: {} } : allowedLlmEnv(process.env)
+// Only the service gets the selected provider's credentials. UIA and renderers inherit none.
+isolateProvider(process.env, false)
 // 자동 검사는 사용자의 실제 기록 DB 를 열지 않는다.
-const smokeDataDir = SMOKE && !DEMO ? mkdtempSync(path.join(os.tmpdir(), 'ghost-smoke-')) : null
+const smokeDataDir = SMOKE ? mkdtempSync(path.join(os.tmpdir(), 'ghost-smoke-')) : null
+if (smokeDataDir) app.setPath('userData', smokeDataDir)
 const POLL_MS = 250
-const OVERLAY_SIZE = { width: 360, height: 540 }
+const OVERLAY_SIZE = { width: 396, height: 640 }
 const PAUSE_SHORTCUT = 'CommandOrControl+Alt+G'
 const CONNECTED_LABEL = '로컬 분석'
 
 const desktopRoot = app.getAppPath()
-// 기본 화면: 4번 ui 의 유령(pet). 환경변수로 기존 네모 시험 창을 다시 열 수 있다.
-// 자동 검사(--smoke)는 네모 창의 DOM 을 확인하므로 항상 네모 창을 쓴다.
-const CLASSIC = SMOKE || process.env['GHOST_CLASSIC'] === '1' || process.env['GHOST_OVERLAY'] === 'box'
-const classicHtml = path.join(desktopRoot, 'dist', 'ui', 'renderer', 'overlay.html')
-const petHtml = path.join(desktopRoot, '..', 'ui', 'dist', 'pet.html')
-// ui 를 아직 빌드하지 않았으면(유령 파일 없음) 네모 창으로 안전하게 되돌아간다.
-const overlayHtml = !CLASSIC && existsSync(petHtml) ? petHtml : classicHtml
-const USING_PET = overlayHtml === petHtml
-const overlayUrl = sameDrive(pathToFileURL(overlayHtml).href)
-const preloadJs = path.join(desktopRoot, 'dist', 'src', 'preload', 'preload.js')
+// Both packaged and development builds open the team's pet. No automatic switch
+// to the old box renderer if a build is missing.
+const uiRoot = path.resolve(app.isPackaged ? process.resourcesPath : path.join(desktopRoot, '..'), 'ui', 'dist')
+const dev = !app.isPackaged && process.env.GHOST_DEV === '1'
+const pageUrl = (page: string) => dev ? 'http://127.0.0.1:5173/' + page
+  : sameDrive(pathToFileURL(path.join(uiRoot, page)).href)
+const overlayUrl = pageUrl('pet.html')
+const preloadJs = path.join(__dirname, '..', 'preload', 'preload.js')
+const helperPath = () => app.isPackaged
+  ? path.join(process.resourcesPath, 'helper', 'GhostUia.exe') : resolveHelperPath(desktopRoot)
+let client: ApiClient | null = null
+let handoff: BrowserWindow | null = null
 
 let overlay: BrowserWindow | null = null
 let session: Session | null = null
@@ -86,7 +95,7 @@ function makeTarget(): TargetPort {
     return fake
   }
   if (process.platform !== 'win32') return new UnavailableTarget('Windows 전용 도우미입니다. 이 OS 는 아직 지원하지 않습니다.')
-  const exe = resolveHelperPath(desktopRoot)
+  const exe = helperPath()
   if (!exe) return new UnavailableTarget('GhostUia.exe 가 없습니다. npm run build 로 도우미를 빌드하세요.')
   helper = new HelperClient(exe)
   helper.start()
@@ -103,11 +112,14 @@ function serverSpec(): ServerSpec | Failure {
   if (FAKE_API) {
     // Electron 실행 파일을 Node 로 써서 가짜 서버를 띄운다.
     return {
-      command: process.execPath, args: [path.join(desktopRoot, 'dist', 'test', 'fakeApiServer.js')], cwd: desktopRoot,
+      command: process.execPath, args: [path.join(desktopRoot, 'dist', 'desktop', 'test', 'fakeApiServer.js')], cwd: desktopRoot,
       env: { ELECTRON_RUN_AS_NODE: '1' }, preferredPort,
     }
   }
-  const spec = realServerSpec(NO_SERVER ? path.join(desktopRoot, 'no-such-server') : resolveServerRoot(desktopRoot))
+  const spec: ServerSpec | Failure = app.isPackaged && !NO_SERVER
+    ? { command: path.join(process.resourcesPath, 'service', 'ghost-service.exe'), args: [],
+        cwd: process.resourcesPath, preferredPort, startupTimeoutMs: 30_000 }
+    : realServerSpec(NO_SERVER ? path.join(desktopRoot, 'no-such-server') : resolveServerRoot(desktopRoot))
   if ('code' in spec) return spec
   const extraEnv: NodeJS.ProcessEnv = { ...llm.env, ...(smokeDataDir ? { GHOST_DATA_DIR: smokeDataDir } : {}) }
   return Object.keys(extraEnv).length ? { ...spec, env: { ...spec.env, ...extraEnv } } : spec
@@ -117,16 +129,18 @@ async function connectApi(): Promise<void> {
   if (DEMO || !session || connecting || quitting) return
   connecting = true
   const s = session
+  client = null
   s.notice(null)
   log(EXTERNAL_API ? '실행 중인 분석 서버에 연결합니다(GHOST_API_EXTERNAL=1).' : FAKE_API ? '가짜 분석 서버를 띄웁니다(--fake-api).' : '분석 서버를 띄웁니다(python -m server.ghost_api).')
   try {
     let r
     if (EXTERNAL_API) {
-      r = await ApiServer.attach(process.env)
+      r = await ApiServer.attach(externalEnv)
     } else {
       apiServer = apiServer ?? new ApiServer()
       apiServer.onExit = () => {
         log('분석 서버가 종료되었습니다. 연결 안 됨으로 표시합니다(데모로 바꾸지 않음).')
+        client = null
         s.setAnalyzer(null)
         s.setHistory(null)
         s.setConnection('offline')
@@ -143,7 +157,8 @@ async function connectApi(): Promise<void> {
       s.notice(r.engineError)
       log('분석 엔진을 불러오지 못했습니다(503). 서버를 다시 띄우지 않고 연결 안 됨으로 표시합니다.')
     } else if ('ok' in r) {
-      r.client.onConnection = (online) => s.setConnection(online ? 'online' : 'offline')
+      client = r.client
+      r.client.onConnection = (online) => { if (client === r.client) s.setConnection(online ? 'online' : 'offline') }
       s.setAnalyzer(r.client)
       s.setConnection('online')
       s.setHistory(r.client)
@@ -162,7 +177,52 @@ async function connectApi(): Promise<void> {
 
 function trusted(e: IpcMainInvokeEvent | IpcMainEvent): boolean {
   const frameUrl = (e.senderFrame?.url ?? '').split('#')[0] ?? ''
-  return overlay !== null && e.sender === overlay.webContents && sameDrive(frameUrl) === overlayUrl
+  return overlay !== null && !overlay.isDestroyed() && e.sender === overlay.webContents &&
+    e.senderFrame === e.sender.mainFrame && sameDrive(frameUrl) === overlayUrl
+}
+
+function restrictPage(win: BrowserWindow, allowHandoff = false): void {
+  const web = win.webContents
+  web.on('will-navigate', event => event.preventDefault())
+  web.on('will-attach-webview', event => event.preventDefault())
+  web.setWindowOpenHandler(({ url }) => {
+    if (allowHandoff && allowedHandoffLink(url)) void shell.openExternal(url).catch(() => {})
+    return { action: 'deny' }
+  })
+  web.session.setPermissionRequestHandler((_wc, _permission, respond) => respond(false))
+  web.session.setPermissionCheckHandler(() => false)
+  web.session.webRequest.onBeforeRequest((request, done) => {
+    const u = new URL(request.url)
+    const local = ['blob:', 'data:'].includes(u.protocol) ||
+      (dev && ['http:', 'ws:'].includes(u.protocol) && u.host === '127.0.0.1:5173') ||
+      (!dev && u.protocol === 'file:' && sameDrive(u.href).startsWith(new URL('.', overlayUrl).href))
+    done({ cancel: !local })
+  })
+}
+
+async function showHandoff(): Promise<void> {
+  if (handoff && !handoff.isDestroyed()) {
+    if (handoff.isMinimized()) handoff.restore()
+    handoff.focus()
+    return
+  }
+  // Separate navigation, no preload, credentials, draft state or second server.
+  const win = new BrowserWindow({
+    width: 930, height: 810, minWidth: 420, minHeight: 520, title: 'GHOST · 새 대화로 이사',
+    autoHideMenuBar: true, show: false,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false,
+      devTools: !app.isPackaged, partition: 'ghost-handoff' }
+  })
+  handoff = win
+  restrictPage(win, true)
+  win.once('closed', () => { handoff = null })
+  try {
+    await win.loadURL(pageUrl('index.html') + '#handoff')
+    if (!win.isDestroyed()) win.show()
+  } catch {
+    if (!win.isDestroyed()) win.destroy()
+    throw new Error('handoff unavailable')
+  }
 }
 
 function createOverlay(): BrowserWindow {
@@ -195,8 +255,7 @@ function createOverlay(): BrowserWindow {
     },
   })
   win.setAlwaysOnTop(true, 'floating')
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  win.webContents.on('will-navigate', (e) => e.preventDefault())
+  restrictPage(win)
   win.once('ready-to-show', () => win.showInactive())
   // 처음에는 전부 클릭 통과. preload 가 포인터가 버튼·캐릭터 위에 있다고 알리면 그때만 마우스를 받는다.
   win.setIgnoreMouseEvents(true, { forward: true })
@@ -205,7 +264,10 @@ function createOverlay(): BrowserWindow {
     overlay = null
     stopDrag()
   })
-  void win.loadFile(overlayHtml, llm.mode === 'off' ? undefined : { hash: 'llm=' + llm.mode })
+  void win.loadURL(overlayUrl).catch(() => {
+    console.error('[ghost] 유령 화면이 없습니다. ui 빌드와 경로를 확인하세요.')
+    app.quit()
+  })
   return win
 }
 
@@ -283,7 +345,7 @@ function toggleOverlay(): void {
   else {
     overlay.showInactive()
     // 유령(pet) 화면이면 다시 보일 때 코칭 말풍선을 연다(창은 활성화하지 않는다).
-    if (USING_PET) overlay.webContents.send('ghostpet:event', 'action', 'open')
+    overlay.webContents.send('ghostpet:event', 'action', 'open')
   }
 }
 
@@ -300,6 +362,7 @@ function updateTray(s: Snapshot): void {
     { type: 'separator' },
     { label: '일시정지', type: 'checkbox', checked: s.settings.paused, accelerator: shortcutRegistered ? PAUSE_SHORTCUT : undefined, click: togglePause },
     { label: overlay?.isVisible() === false ? '유령 보이기' : '유령 숨기기', click: () => { toggleOverlay(); updateTray(s) } },
+    { label: '새 대화로 이사', click: () => void showHandoff().catch(() => session?.notice(fail('UNAVAILABLE', '이사 화면을 열 수 없어요.'))) },
     { label: '되돌리지 못한 원문 복사', enabled: session?.hasRecoverable() === true, click: () => void session?.copyRecoverable() },
     ...(DEMO ? [] : [{ label: '분석 서버 다시 연결', enabled: s.connection !== 'online' && !connecting, click: () => void connectApi() }]),
     { type: 'separator' },
@@ -335,6 +398,16 @@ function registerIpc(): void {
     else if (event === 'quit') app.quit()
     // 'move'·'ready' 는 둘 일이 없다(끌기는 커서를 따라 간다).
   })
+  ipcMain.handle('ghostpet:advisor', e => trusted(e) ? client?.advisor ?? null : null)
+  ipcMain.handle('ghostpet:profile', e => trusted(e) ? client?.profile ?? {} : {})
+  ipcMain.handle('ghostpet:handoff', e => {
+    if (!trusted(e) || !overlay?.isVisible()) throw new Error('untrusted')
+    return showHandoff()
+  })
+  ipcMain.handle('ghostpet:advise', (e, value: unknown) => {
+    if (!trusted(e) || !session || !overlay?.isVisible()) return fail('UNAUTHORIZED', '승인을 확인할 수 없어요.')
+    return requestAdvice(value, client?.advisor ?? null, session)
+  })
   ipcMain.handle('ghost:getState', (e) => {
     if (!trusted(e) || !session) throw new Error('untrusted')
     e.sender.send('ghost:place', session.place())
@@ -344,6 +417,7 @@ function registerIpc(): void {
     if (!trusted(e) || !session) return fail('UNAUTHORIZED', '허용되지 않은 화면입니다.')
     const cmd = parseCommand(raw)
     if (!cmd) return fail('BAD_REQUEST', '잘못된 명령입니다.')
+    if ('remote' in cmd && cmd.remote) return fail('BAD_REQUEST', '초안 확인이 필요해요.')
     return session.command(cmd)
   })
 }
@@ -366,7 +440,7 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
   checks['focusedAfterShow'] = win.isFocused()
   if (!helper && process.platform === 'win32') {
     // 창 속성 확인에만 도우미를 쓴다(입력창은 읽지 않음).
-    const exe = resolveHelperPath(desktopRoot)
+    const exe = helperPath()
     if (exe) helper = new HelperClient(exe)
   }
   if (helper) checks['windowStyle'] = await helper.windowStyle(hwndOf(win))
@@ -379,10 +453,10 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
       const s = await g.getState()
       const d = s.draft
       const r = d ? await g.command({ type: 'review', draftId: d.draftId, revision: d.revision, choiceId: null, remote: false }) : null
-      return { connection: s.connection, error: s.error && s.error.code, review: r && r.code, label: document.getElementById('conn').textContent }
+      return { connection: s.connection, error: s.error && s.error.code, review: r && r.code, label: document.getElementById('lamp').className }
     })()`)
     const off = checks['offline'] as Record<string, unknown>
-    const ok = off['connection'] === 'offline' && off['review'] === 'UNAVAILABLE' && off['error'] === 'UNAVAILABLE' && off['label'] === '연결 안 됨'
+    const ok = off['connection'] === 'offline' && off['review'] === 'UNAVAILABLE' && off['error'] === 'UNAVAILABLE' && off['label'] === 'offline'
     console.log('[ghost-smoke] ' + JSON.stringify(checks))
     console.log(ok ? '[ghost-smoke] OK (연결 안 됨, 데모로 바꾸지 않음)' : '[ghost-smoke] FAIL')
     return ok ? 0 : 1
@@ -395,28 +469,37 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
       const off = g.subscribe((s) => { if (pred(s)) { clearTimeout(t); off(); res(s) } })
       g.getState().then((s) => { if (pred(s)) { clearTimeout(t); off(); res(s) } })
     })
+    const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     let s = await wait((s) => s.draft !== null)
+    if (document.getElementById('editorPage').hidden) document.getElementById('pet').click()
+    await paint()
     const d = s.draft
     await g.command({ type: 'review', draftId: d.draftId, revision: d.revision, choiceId: null, remote: false })
     s = await wait((s) => s.analysis && s.analysis.status === 'clarify')
     await g.command({ type: 'review', draftId: d.draftId, revision: d.revision, choiceId: 'body', remote: false })
     s = await wait((s) => s.analysis && s.analysis.status === 'suggest')
     // 모델 추천: 버튼을 눌러 묻고, 돌아오면 같은 제안이 그대로 있어야 한다.
+    await paint()
     const before = s.analysis.suggestionId
     document.getElementById('askModel').click()
     s = await wait((s) => s.draft && s.draft.source === 'manual' && s.analysis)
-    const ask = { status: s.analysis.status, skill: s.analysis.skill, shown: document.getElementById('tip').textContent.length > 0, applyHidden: document.getElementById('apply').hidden }
+    await paint()
+    const ask = { status: s.analysis.status, skill: s.analysis.skill,
+      shown: !!s.analysis.tip && document.getElementById('reply').textContent.includes(s.analysis.tip),
+      applyHidden: !document.getElementById('apply') }
     document.getElementById('askBack').click()
     s = await wait((s) => s.draft && s.draft.source !== 'manual')
+    await paint()
     ask.sameSuggestion = s.analysis !== null && s.analysis.suggestionId === before
     const a = s.analysis
     const applyLabel = document.getElementById('apply').textContent
     const forged = await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision, text: 'x' })
     await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision })
     s = await wait((s) => s.undoId !== null && !s.busy)
+    await paint()
+    const appliedMessage = document.getElementById('reply').textContent.includes('적용했어')
     const second = await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision })
     const appliedText = s.draft.text
-    const appliedMessage = document.getElementById('notice').textContent
     if (s.connection !== 'demo') s = await wait((s) => s.stats.applied === 1)
     await g.command({ type: 'undo', undoId: s.undoId })
     s = await wait((s) => s.undoId === null && !s.busy && s.stats.undone === 1)
@@ -445,8 +528,8 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     await new Promise((r) => setTimeout(r, 200))
     checks['styleInitial'] = await readStyle()
     await win.webContents.executeJavaScript(`(() => {
-      const r = document.getElementById('card').getBoundingClientRect()
-      window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + r.width / 2, clientY: r.top + 20 }))
+      const r = document.getElementById('pet').getBoundingClientRect()
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))
     })()`)
     await new Promise((r) => setTimeout(r, 200))
     checks['styleOverCard'] = await readStyle()
@@ -463,7 +546,7 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     await g.command({ type: 'settings', settings: { ...s0.settings, paused: true } })
     const s1 = await g.getState()
     await g.command({ type: 'settings', settings: { ...s1.settings, paused: false } })
-    return { mascot: s1.mascot, draftCleared: s1.draft === null, label: document.getElementById('pause').textContent }
+    return { mascot: s1.mascot, draftCleared: s1.draft === null }
   })()`)
   checks['tray'] = tray !== null
   const pause = checks['pause'] as Record<string, unknown>
@@ -478,10 +561,10 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
   const pauseOk = pause['mascot'] === 'sleep' && pause['draftCleared'] === true
   const flow = checks['flow'] as Record<string, unknown>
   const ask = flow['ask'] as Record<string, unknown>
-  const askOk = ask['status'] === 'tip' && (ask['skill'] === 'model' || (REAL && ask['skill'] === 'skills')) && ask['shown'] === true && ask['applyHidden'] === true && ask['sameSuggestion'] === true
+  const askOk = ask['status'] === 'tip' && ask['skill'] === 'model' && ask['shown'] === true && ask['applyHidden'] === true && ask['sameSuggestion'] === true
   const flowOk = askOk && flow['forged'] === 'BAD_REQUEST' && flow['second'] === 'STALE'
     && typeof flow['appliedText'] === 'string' && (flow['appliedText'] as string).startsWith('슬라이드 수와 순서를 유지')
-    && flow['appliedMessage'] === '적용했어요! 확인하고 직접 전송하세요.' && flow['applyLabel'] === 'Allow · ChatGPT에 적용'
+    && flow['appliedMessage'] === true && flow['applyLabel'] === 'Allow · ChatGPT에 적용'
     && (!REAL || flow['engine'] === 'local')
     && flow['restored'] === '이 PPT 좀 줄여줘.' && fakeTarget?.textOf('fake-1') === '이 PPT 좀 줄여줘.'
   checks['flowOk'] = flowOk
@@ -490,7 +573,7 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     && checks['requireHidden'] === true && checks['stateSeq'] === true && checks['rendered'] === true
     && checks['focusable'] === false && checks['focusedAfterShow'] === false
     && (style === undefined || (style['ok'] === true && style['noActivate'] === true && style['foreground'] === false))
-  console.log('[ghost-smoke] ' + JSON.stringify(checks))
+  console.log('[ghost-smoke] ' + JSON.stringify({ flowOk, askOk, clickOk, pauseOk, connection: conn }))
   console.log(ok ? '[ghost-smoke] OK' : '[ghost-smoke] FAIL')
   return ok ? 0 : 1
 }
@@ -521,13 +604,23 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     target = makeTarget()
     const { analyzer, connection } = makeAnalyzer()
-    session = new Session({ target, analyzer, connection, clipboard, log, allowAdvise: llm.mode !== 'off' })
+    session = new Session({ target, analyzer, connection, clipboard, log, allowAdvise: !DEMO && !SMOKE && !FAKE_API })
     registerIpc()
     overlay = createOverlay()
+    let lastConnection: Snapshot['connection'] | undefined
+    let lastProfile: ApiClient['profile'] | undefined
     session.subscribe((s) => {
       if (overlay && !overlay.isDestroyed()) {
         overlay.webContents.send('ghost:place', session?.place() ?? null) // 상태보다 먼저 보낸다
         overlay.webContents.send('ghost:state', s)
+        if (s.connection !== lastConnection) {
+          lastConnection = s.connection
+          overlay.webContents.send('ghostpet:event', 'advisor', s.connection === 'online' ? client?.advisor ?? null : null)
+        }
+        if (lastProfile !== client?.profile) {
+          lastProfile = client?.profile
+          overlay.webContents.send('ghostpet:event', 'profile', lastProfile ?? {})
+        }
       }
       updateTray(s)
     })
@@ -558,6 +651,10 @@ if (!app.requestSingleInstanceLock()) {
   }).catch(() => {
     console.error('[ghost] 시작 실패')
     void stopServer().finally(() => app.exit(1))
+  })
+  app.on('second-instance', () => {
+    if (!overlay || !overlay.isVisible()) toggleOverlay()
+    else overlay.webContents.send('ghostpet:event', 'action', 'open')
   })
   app.on('before-quit', (e) => {
     if (quitting) return

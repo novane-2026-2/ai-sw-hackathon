@@ -9,7 +9,7 @@ import { asciiJson, resolveHelperPath } from '../src/main/helperClient'
 import { KNOWN_PLACEHOLDERS, isBlankOrPlaceholder } from '../src/main/session'
 import { pollAndSettle, run, setup } from './helpers'
 
-const desktopRoot = path.resolve(__dirname, '..', '..')
+const desktopRoot = path.resolve(__dirname, '..', '..', '..')
 const exe = process.platform === 'win32' ? resolveHelperPath(desktopRoot) : null
 const skip = exe === null ? 'GhostUia.exe 없음(npm run build 필요)' : false
 

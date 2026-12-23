@@ -20,7 +20,7 @@ let n = 0
 const texts = new Set<string>()
 
 before(async () => {
-  const spec = realServerSpec(resolveServerRoot(path.resolve(__dirname, '..', '..')))
+  const spec = realServerSpec(resolveServerRoot(path.resolve(__dirname, '..', '..', '..')))
   assert.ok(!('code' in spec), 'code' in spec ? spec.message : '')
   const r = await srv.start({ ...spec, env: { ...spec.env, GHOST_DATA_DIR: dataDir } })
   assert.ok('ok' in r, JSON.stringify(r))
@@ -75,8 +75,10 @@ test('공통 인수 3: MCP 질문은 ask 에서 tip', async () => {
 
 test('모델 추천: 초안과 함께 물으면 ask 로 팁을 받는다', async () => {
   assert.equal((await ask(modelQuestion('이 코드 고쳐줘'), 'ask', { source: 'manual' })).skill, 'model')
-  // 지금 엔진은 도구 이름이 있는 초안에 모델 대신 도구를 알려 준다. 규격에 맞는 팁인지만 본다.
-  for (const d of ['발표 PPT 만들어줘', 'MCP 서버 연결해줘']) assert.equal((await ask(modelQuestion(d), 'ask', { source: 'manual' })).status, 'tip')
+  for (const d of ['발표 PPT 만들어줘', 'MCP 서버 연결해줘']) {
+    const a = await ask(modelQuestion(d), 'ask', { source: 'manual' })
+    assert.deepEqual([a.status, a.skill], ['tip', 'model'])
+  }
 })
 
 for (const text of ['발표 PPT 만들어줘', '교수님께 메일 써줘', '이 코드 고쳐줘']) {

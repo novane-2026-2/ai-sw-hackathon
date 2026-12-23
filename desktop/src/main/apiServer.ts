@@ -57,6 +57,8 @@ export function parsePort(v: string | undefined): number | null {
 /** <서버 폴더>/server/.venv 의 Python. GHOST_PYTHON 으로 바꿀 수 있다. */
 export function defaultPython(serverRoot: string, env: NodeJS.ProcessEnv = process.env): string {
   if (env['GHOST_PYTHON']) return env['GHOST_PYTHON']
+  const rootPython = path.join(serverRoot, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
+  if (existsSync(rootPython)) return rootPython
   const venv = path.join(serverRoot, 'server', '.venv')
   return process.platform === 'win32' ? path.join(venv, 'Scripts', 'python.exe') : path.join(venv, 'bin', 'python')
 }
@@ -76,7 +78,7 @@ export function realServerSpec(serverRoot: string, env: NodeJS.ProcessEnv = proc
   }
   const command = defaultPython(serverRoot, env)
   if (!env['GHOST_PYTHON'] && !existsSync(command)) {
-    return fail('UNAVAILABLE', '분석 서버용 Python 이 없어요. 서버 폴더의 server/.venv 를 먼저 만들어 주세요.')
+    return fail('UNAVAILABLE', '분석 서버용 Python 이 없어요. 저장소 루트의 .venv 를 먼저 만들어 주세요.')
   }
   return {
     command, args: ['-m', 'server.ghost_api'], cwd: serverRoot,
@@ -86,7 +88,7 @@ export function realServerSpec(serverRoot: string, env: NodeJS.ProcessEnv = proc
 
 /** 자식 서버에 넘길 환경. 원격 모델 설정과 테스트 대역 설정을 뺀다. */
 export function serverEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const blocked = /^(OPENAI_.*|GHOST_LLM_.*|GHOST_EXPERIMENT_.*|GHOST_ENGINE|GHOST_API_EXTERNAL|GHOST_API_TOKEN|GHOST_PORT)$/i
+  const blocked = /^(OPENAI_.*|GHOST_LLM_.*|GHOST_EXPERIMENT_.*|GHOST_ENGINE|GHOST_ENABLE_REMOTE|GHOST_API_EXTERNAL|GHOST_API_TOKEN|GHOST_PORT)$/i
   return Object.fromEntries(Object.entries(env).filter(([k]) => !blocked.test(k)))
 }
 
@@ -94,20 +96,23 @@ export type LlmMode = 'off' | 'local' | 'remote'
 
 /** 프롬프트 조언용 허용 LLM 환경만 선별한다(로컬 루프백 Ollama 또는 Google AI Studio). */
 export function allowedLlmEnv(env: NodeJS.ProcessEnv = process.env): { mode: LlmMode; env: NodeJS.ProcessEnv } {
-  const base = env['GHOST_LLM_BASE_URL']?.trim() ?? ''
-  const model = env['GHOST_LLM_MODEL']?.trim() ?? ''
-  const key = env['GHOST_LLM_API_KEY']?.trim() ?? ''
-  if (!base || !model || !key) return { mode: 'off', env: {} }
-  try {
-    const parsed = new URL(base)
-    let mode: LlmMode = 'off'
-    if (parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) mode = 'local'
-    else if (parsed.protocol === 'https:' && parsed.hostname === 'generativelanguage.googleapis.com') mode = 'remote'
-    if (mode === 'off') return { mode: 'off', env: {} }
-    return { mode, env: { GHOST_LLM_BASE_URL: base, GHOST_LLM_MODEL: model, GHOST_LLM_API_KEY: key } }
-  } catch {
-    return { mode: 'off', env: {} }
+  const base = (env.GHOST_LLM_BASE_URL?.trim() ?? '').replace(/\/$/, '')
+  const model = env.GHOST_LLM_MODEL?.trim() ?? ''
+  const key = env.GHOST_LLM_API_KEY?.trim() ?? ''
+  const off = { mode: 'off' as const, env: {} }
+  if (model && !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,179}$/.test(model)) return off
+  if (model && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):11434\/v1$/.test(base)) {
+    return { mode: 'local', env: { GHOST_LLM_BASE_URL: base, GHOST_LLM_MODEL: model } }
   }
+  if (env.GHOST_ENABLE_REMOTE !== '1') return off
+  if (base === 'https://generativelanguage.googleapis.com/v1beta/openai' && model && /^[!-~]+$/.test(key)) {
+    return { mode: 'remote', env: { GHOST_ENABLE_REMOTE: '1', GHOST_LLM_BASE_URL: base, GHOST_LLM_MODEL: model, GHOST_LLM_API_KEY: key } }
+  }
+  const openai = env.OPENAI_API_KEY?.trim() ?? ''
+  if (!env.GHOST_LLM_BASE_URL?.trim() && !key && /^[!-~]+$/.test(openai)) {
+    return { mode: 'remote', env: { GHOST_ENABLE_REMOTE: '1', OPENAI_API_KEY: openai, GHOST_LLM_MODEL: model } }
+  }
+  return off
 }
 
 export type ServerSpec = {
@@ -152,10 +157,12 @@ export class ApiServer {
     const env: NodeJS.ProcessEnv = { ...serverEnv(process.env), ...spec.env, GHOST_API_TOKEN: token, GHOST_PORT: String(port) }
     let child: ChildProcess
     try {
-      child = spawn(spec.command, spec.args, { cwd: spec.cwd, env, stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true })
+      child = spawn(spec.command, spec.args, { cwd: spec.cwd, env, stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true })
     } catch {
       return fail('UNAVAILABLE', '분석 서버를 실행하지 못했습니다.')
     }
+    // The packaged service watches stdin for parent exit. Never pipe output to logs.
+    child.stdin?.on('error', () => {})
     this.child = child
     this.exited = null
     const spawnError = new Promise<void>((resolve) => child.once('error', () => resolve()))
@@ -202,6 +209,7 @@ export class ApiServer {
       if (this.exited) return resolve()
       child.once('exit', () => resolve())
     })
+    child.stdin?.end()
     child.kill()
     const t = setTimeout(() => {
       // 그래도 남아 있으면 우리가 띄운 PID 의 프로세스 트리만 끝낸다.

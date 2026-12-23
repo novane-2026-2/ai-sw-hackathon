@@ -13,10 +13,10 @@ from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 
+from server.ghost_api import prompt_advisor
 from server.ghost_api.config import Config
 from server.ghost_api.engine_runner import Analyze, EngineRunner, load_engine
 from server.ghost_api.errors import ApiError, bad_request, unavailable
@@ -36,20 +36,12 @@ def _remote_target(config: Config) -> str | None:
     if not config.enable_remote or config.engine != "real":
         return None
     try:
-        from engine.ghost_ai.provider import configuration
+        from engine.ghost_ai.provider import OPENAI_BASE, configuration
 
         settings = configuration()
-        if not settings:
-            return None
-        base = settings[0]
-        url = urlsplit(base)
-        if (not url.hostname or url.username is not None or url.password is not None
-                or url.query or url.fragment or "\\" in base or url.port == 0):
-            return None
-        if url.scheme == "https":
-            return "openai" if url.hostname == "api.openai.com" else "configured"
-        if url.scheme == "http" and url.hostname in {"localhost", "127.0.0.1", "::1"}:
-            return "configured"
+        # Other providers require the stricter, explicit /advise workflow.
+        if settings and settings[0] == OPENAI_BASE:
+            return "openai"
     except (ImportError, ValueError):
         pass
     return None
@@ -70,6 +62,7 @@ class Service:
     def __init__(self, config: Config, engine: Analyze | None = None):
         self.config = config
         self.remote_target = _remote_target(config)
+        self.advisor = prompt_advisor.configured(config)
         self._temp_dir: Path | None = None
         data_dir = config.data_dir
         if data_dir is None:
@@ -91,9 +84,12 @@ class Service:
     def health(self) -> None:
         self._engine.require()
 
-    async def analyze(self, request: AnalyzeRequest, disconnected: Callable[[], Awaitable[None]]) -> Analysis:
+    async def analyze(self, request: AnalyzeRequest, disconnected: Callable[[], Awaitable[None]],
+                      *, advise: bool = False) -> Analysis:
+        if advise:
+            prompt_advisor.require_review(request)
         self._engine.require()
-        entry = await self._entry_for(request)
+        entry = await self._entry_for(request, advise=advise)
         entry.waiters += 1
         gone = asyncio.create_task(disconnected())
         try:
@@ -155,15 +151,16 @@ class Service:
 
     # --- 내부 ---
 
-    async def _entry_for(self, request: AnalyzeRequest) -> _Entry:
+    async def _entry_for(self, request: AnalyzeRequest, *, advise: bool) -> _Entry:
         """같은 requestId의 처리 중·완료 항목에 합류하거나 새 처리를 시작한다."""
         request_id = request.requestId
-        fingerprint = hashlib.sha256(request.model_dump_json().encode()).digest()
+        route = b"advise:" if advise else b"analyze:"
+        fingerprint = hashlib.sha256(route + request.model_dump_json().encode()).digest()
         while True:
             self._purge()
             entry = self._entries.get(request_id)
             if entry is None:
-                return self._start(request, fingerprint, reclaim=False)
+                return self._start(request, fingerprint, reclaim=False, advise=advise)
             if entry.fingerprint != fingerprint:
                 raise bad_request("같은 requestId를 다른 내용으로 사용할 수 없습니다.")
             if entry.result is not None:
@@ -176,13 +173,13 @@ class Service:
             # 실패했거나 취소된 요청. 원격 호출은 이미 과금되었을 수 있어 다시 실행하지 않는다.
             if entry.remote:
                 raise bad_request(REUSED)
-            return self._start(request, fingerprint, reclaim=True)
+            return self._start(request, fingerprint, reclaim=True, advise=advise)
 
-    def _start(self, request: AnalyzeRequest, fingerprint: bytes, reclaim: bool) -> _Entry:
+    def _start(self, request: AnalyzeRequest, fingerprint: bytes, reclaim: bool, *, advise: bool) -> _Entry:
         entry = _Entry(fingerprint, request.remoteAllowed)
         self._entries[request.requestId] = entry
         self._entries.move_to_end(request.requestId)
-        entry.task = asyncio.create_task(self._process(request, reclaim))
+        entry.task = asyncio.create_task(self._process(request, reclaim, advise=advise))
 
         def finished(task: asyncio.Task[Analysis]) -> None:
             entry.finished_at = time.monotonic()
@@ -194,7 +191,7 @@ class Service:
         entry.task.add_done_callback(finished)
         return entry
 
-    async def _process(self, request: AnalyzeRequest, reclaim: bool) -> Analysis:
+    async def _process(self, request: AnalyzeRequest, reclaim: bool, *, advise: bool) -> Analysis:
         started = time.monotonic()
         try:
             await self._in_db(self._store.claim, request, reclaim)
@@ -208,13 +205,18 @@ class Service:
             # Fingerprinting and retry rules above deliberately use the original consent.
             # A missing capability or an ineligible source can only fall back to local.
             effective = request
-            if request.remoteAllowed and not (
+            if advise or request.remoteAllowed and not (
                 self.remote_target and request.mode in ("review", "ask")
                 and request.source != "ocr" and not request.context and request.choiceId is None
             ):
                 effective = request.model_copy(update={"remoteAllowed": False})
             profile = await self._in_db(self._store.profile) if self._personalized else None
             analysis = self._check(effective, await self._engine.run(effective.model_dump(), profile))
+            if advise and self.config.engine == "real":
+                result = await prompt_advisor.advise(
+                    self.advisor, request, analysis, started, session_token=self.config.token,
+                )
+                analysis = self._check(request, result)
         except asyncio.CancelledError:
             self._abandon(request.requestId, "cancelled")
             raise

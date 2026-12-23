@@ -2,7 +2,11 @@
 
 [담당 경로와 검증 명령](AGENTS.md) · [통합 규격과 프롬프트](docs/GHOST%20_%204인%20개발용%20Codex%20프롬프트와%20통합%20규격%20v1.0.md)
 
-## Windows에서 펫 바로 실행
+## 팀 통합본 실행
+
+현재 브랜치 **integration/ghost-unified**의 기본 앱은 Windows의 ChatGPT·Claude 입력창을 읽는 Electron 펫이다. [다른 PC 설치, Ollama 검증, 실제 입력창 확인](docs/INTEGRATION.md) 순서로 진행한다. 로컬 규칙 검토와 모델 추천은 키 없이 쓸 수 있다. 모델에 보내는 프롬프트 조언에는 매번 확인이 필요하다.
+
+## Windows 휴대용 펫 별도 실행
 
 배포본 `GHOST-Pet-Coach-v2.zip`을 **모두 압축 풀기**한 뒤 `GHOST/GHOST.cmd`를 더블클릭한다. Windows x64용 Python과 Tk가 포함돼 있다. 저장소에서 직접 실행할 때는 Tk가 포함된 Python 3.12 이상으로 `GHOST.pyw`를 연다. 기본 로컬 코칭은 별도 서버나 API 키 없이 동작한다.
 
@@ -20,7 +24,7 @@
 
 ## Electron 통합 앱 실행
 
-`integration/ghost` 루트에서 Python 3.12, Node 22.14 이상 22.x, npm과 .NET 10 SDK를 사용한다. Windows PowerShell 기준으로 처음 한 번 아래 명령을 실행한다.
+저장소 루트에서 Python 3.12, Node 22.14 이상 22.x, npm과 .NET 10 SDK를 사용한다. Windows PowerShell 기준으로 처음 한 번 아래 명령을 실행한다.
 
 ```powershell
 py -3.12 -m venv .venv

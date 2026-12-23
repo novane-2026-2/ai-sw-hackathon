@@ -4,6 +4,8 @@
 //  - main 쪽 시간 제한 10초. 임의로 다시 시도하지 않는다. signal 이 취소되면 연결을 끊는다(서버가 분석을 멈춘다).
 //  - main 의 fetch 로만 부른다. Origin 헤더가 붙으면 서버가 401 로 막는다.
 //  - 이벤트에는 ID·종류·분류만 넣는다. 원문·개선문은 넣지 않는다.
+import { parseProfile, type Profile } from '../profile'
+import { parseAdvisor, type AdvisorTarget } from './advisor'
 import type { AnalyzeRequest, Analysis, Failure, GhostEvent, Stats } from '../contract'
 import { AnalyzeError, type Analyzer, type HistoryPort } from './analyzer'
 import { fail, isValidAnalysis, isValidStats } from './validate'
@@ -44,6 +46,8 @@ function parseFailure(body: unknown, status: number): Failure {
 export type ApiOptions = { baseUrl: string; token: string; analyzeTimeoutMs?: number; fetchImpl?: typeof fetch }
 
 export class ApiClient implements Analyzer, HistoryPort {
+  advisor: AdvisorTarget | null = null
+  profile: Profile = {}
   private readonly fetchImpl: typeof fetch
   private readonly analyzeTimeoutMs: number
   /** 분석할 수 있는지가 바뀔 때 main 에 알린다. 통계 응답만으로는 online 이라고 하지 않는다. */
@@ -89,6 +93,11 @@ export class ApiClient implements Analyzer, HistoryPort {
     }
     if (timedOut) throw new AnalyzeError(fail('TIMEOUT', TIMED_OUT, true))
     if (signal?.aborted) throw new AnalyzeError(fail('CANCELLED', '분석을 취소했습니다.', true))
+    if (res.status === 200) {
+      if (path === '/v1/health') this.advisor = parseAdvisor(res.headers?.get('X-Ghost-Advisor'))
+      if (path === '/v1/stats') this.profile = parseProfile(res.headers?.get('X-Ghost-Profile') ?? null)
+      if (path === '/v1/history' && method === 'DELETE') this.profile = {}
+    }
     return { status: res.status, body: parsed }
   }
 
@@ -122,8 +131,11 @@ export class ApiClient implements Analyzer, HistoryPort {
   }
 
   async advise(req: AnalyzeRequest, signal?: AbortSignal): Promise<Analysis> {
-    const r = await this.call('POST', '/v1/advise', req, this.analyzeTimeoutMs, signal)
-    this.onConnection?.(r.status !== 503)
+    if (!this.advisor || req.mode !== 'review' || !req.remoteAllowed || req.choiceId !== null ||
+        req.context || req.source === 'ocr' || signal?.aborted) {
+      throw new AnalyzeError(fail('BAD_REQUEST', '승인한 초안만 조언을 요청할 수 있어요.'))
+    }
+    const r = await this.call('POST', '/v1/advise', req, 50_000, signal)
     const a = this.unwrap(r)
     if (!isValidAnalysis(a, req)) throw new AnalyzeError(fail('INTERNAL', '프롬프트 조언 결과를 읽지 못했어요. 다시 눌러 주세요.', true))
     return a

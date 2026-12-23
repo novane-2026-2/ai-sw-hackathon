@@ -84,6 +84,19 @@ it("provides MCP example separately", async () => {
     tip: expect.stringContaining("이슈"),
   });
 });
+it("returns from model guidance to the unmodified draft and suggestion", async () => {
+  const m = new MockBridge();
+  m.edit(sample);
+  vi.runAllTimers();
+  const { draft, analysis } = m.s;
+  await m.command({ type: "ask", text: "어떤 모델이 좋아?", remote: false });
+  vi.runAllTimers();
+  const { draftId, revision } = m.s.draft!;
+  await m.command({ type: "keep", draftId, revision });
+  expect(m.s.draft).toEqual(draft);
+  expect(m.s.analysis).toEqual(analysis);
+  expect(m.s.stats.kept).toBe(0);
+});
 it("stops capture and clears history", async () => {
   const m = new MockBridge();
   await m.command({ type: "startCapture" });

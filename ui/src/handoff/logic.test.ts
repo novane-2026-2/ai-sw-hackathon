@@ -31,12 +31,21 @@ it("8회부터 반올림 전 절감률 30% 이상일 때만 제안한다", () =>
 
 it("서비스와 유형에 맞는 이름을 사용한다", () => {
   for (const [task, kind] of [["문장 교정", "fast"], ["검토", "reasoning"], ["긴 문서", "long"]]) {
-    const names = modelNames(recommend(task)[0]);
+    const names = modelNames(recommend(task)[0], new Date(2026, 11, 23));
     for (const platform of ["chatgpt", "claude"] as const) {
       expect(names[platform]).toBeTruthy();
       expect(names[platform]).toBe(labels.find(r => r.kind === kind && r.platform === platform)?.displayName);
     }
   }
+});
+
+it("서비스 이름은 엔진과 같이 확인일 이후 30일까지만 표시한다", () => {
+  const model = "빠른 모델";
+  for (const day of [new Date(2026, 11, 22), new Date(2027, 0, 23)]) {
+    expect(modelNames(model, day)).toEqual({chatgpt:model, claude:model});
+  }
+  expect(modelNames(model, new Date(2027, 0, 22)).chatgpt).toBe(
+    labels.find(r => r.platform === "chatgpt" && r.kind === "fast")?.displayName);
 });
 
 it("네 줄을 읽고 수정한 내용을 새 대화 글에 반영한다", () => {

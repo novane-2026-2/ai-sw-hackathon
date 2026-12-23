@@ -31,31 +31,30 @@
           </header>
           <div id="scroll">
             <div id="editorPage">
-              <div class="switch" role="group" aria-label="코칭 모드">
-                <button id="reviewMode" aria-pressed="true">프롬프트 다듬기</button>
-                <button id="askMode" aria-pressed="false">사용법 질문</button>
+              <div class="draft-head">
+                <p class="read-label" id="placeLabel">입력창에서 읽은 글</p>
+                <button id="handoff" class="plain" title="새 대화로 이사" hidden>대화 이사 ↗</button>
               </div>
-              <textarea rows="3" spellcheck="false" id="ghost-editor" aria-label="내 프롬프트" placeholder="AI에게 물어볼 내용을 적어 줘."></textarea>
-              <textarea rows="3" spellcheck="false" id="ghost-question" aria-label="사용법 질문" placeholder="예를 들어, MCP는 언제 쓰면 좋아?" hidden></textarea>
+              <div id="draftView" class="draft" aria-live="polite"></div>
               <div class="actions">
-                <button id="fresh" class="plain">새 초안</button>
+                <button id="askBack" class="plain" hidden>원래 제안으로</button>
+                <button id="askModel" class="plain" title="이 작업엔 어떤 모델이 좋아?" hidden>모델 추천</button>
+                <button id="advise" hidden>프롬프트 조언</button>
                 <span class="space"></span>
-                <button id="remote" hidden>외부 검토</button>
                 <button class="primary" id="review">검토하기</button>
               </div>
               <div id="reply" aria-live="polite" hidden></div>
               <div id="notice" role="status"></div>
             </div>
             <section id="remotePage" aria-labelledby="remoteTitle" hidden>
-              <h1 id="remoteTitle">이번 한 번만 외부 검토할까?</h1>
+              <h1 id="remoteTitle">이 초안만 검토할까?</h1>
               <p id="remoteScope" class="note"></p>
               <div id="remotePreview" tabindex="0" aria-label="보낼 글 전체"></div>
-              <p class="note">이 글에 개인정보가 있다면 먼저 지워 줘. 검토 비용이 발생할 수 있어.
-                로컬에서 해결되거나 외부 응답을 쓸 수 없으면 로컬 결과를 보여 줄게.</p>
+              <p id="remoteNote" class="note"></p>
               <div class="actions">
-                <button id="remoteCancel">취소</button>
+                <button id="adviseConfirmCancel">취소</button>
                 <span class="space"></span>
-                <button class="primary" id="remoteConfirm">이번만 전송 허용</button>
+                <button class="primary" id="adviseConfirmOk">이번 한 번만 허용</button>
               </div>
             </section>
             <div id="recordPage" hidden>

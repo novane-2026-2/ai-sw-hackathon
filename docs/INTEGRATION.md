@@ -1,5 +1,57 @@
 # GHOST v1.0.0 통합 실행과 시연
 
+## 다른 Windows PC에서 통합본 검증
+
+Python 3.12, Node 22.14 이상 22.x, npm, .NET 10 SDK가 필요하다. 기존 작업 폴더와 겹치지 않는 곳에서 PowerShell을 연다. 아래 명령은 처음 설치할 때만 실행한다.
+
+```powershell
+git clone -b integration/ghost-unified https://github.com/novane-2026-2/ai-sw-hackathon.git ghost-unified
+cd ghost-unified
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r engine/requirements.txt -r server/requirements-dev.txt
+npm.cmd --prefix ui ci
+npm.cmd --prefix desktop ci
+```
+
+### 1. 모델을 호출하지 않고 통합 검사
+
+실행 중인 GHOST와 5173 포트를 쓰는 개발 서버를 먼저 닫는다. 저장소 루트에서 실행한다.
+
+```powershell
+.\.venv\Scripts\python.exe tools/check.py
+```
+
+엔진·서버 테스트, 계약 검사, HTTP 동작, UI와 데스크톱 빌드·테스트, 실제 규칙 엔진 연동, 시연 창과 펫의 Electron 검사를 순서대로 실행한다. 마지막 펫 검사는 합성 입력과 임시 DB를 쓴다. 정상일 때 마지막 검사는 `[ghost-smoke] OK`와 종료 코드 0을 출력한다. 펫만 다시 검사하려면 `.\.venv\Scripts\python.exe tools/dev.py --smoke-pet`을 실행한다.
+
+### 2. Ollama가 설치된 PC에서만 실모델 한 번 확인
+
+Ollama를 실행하고 목록의 NAME 열에서 이미 설치된 로컬 텍스트 모델을 고른다. 같은 PowerShell 창에서 아래를 실행한다. 별도 API 키는 필요 없다.
+
+```powershell
+ollama list
+$env:GHOST_LLM_MODEL = Read-Host 'Ollama NAME'
+$env:GHOST_LLM_BASE_URL = 'http://127.0.0.1:11434/v1'
+.\.venv\Scripts\python.exe -B -m tools.verify_ollama --live
+```
+
+검사기는 임시 인증 토큰과 DB로 서버를 시작하고 합성 초안 한 건을 `POST /v1/advise`로 검토한 다음 종료한다. `{"state": "ollama"}`와 종료 코드 0이 모두 있어야 모델 응답을 검증한 것이다. `fallback`은 규칙 엔진으로 처리된 경우다. 이때 서버 실행 여부, 설치된 모델명, 출력 형식과 43초 응답 제한을 확인한다. `startup_failed`면 Python 의존성과 가상 환경부터 확인한다.
+
+### 3. 실제 오버레이 확인
+
+같은 PowerShell 창에서 `.\.venv\Scripts\python.exe tools/dev.py`를 실행한다. 이 명령만 실행하면 Ollama 설정이 없는 PC에서도 로컬 규칙 엔진으로 작동한다. 이전 시연용 입력창은 `--workspace` 옵션으로만 연다.
+
+1. Chrome에서 chatgpt.com과 claude.ai의 새 대화를 차례로 연다. Windows 데스크톱 앱도 설치돼 있으면 각각 확인한다. 전송하지 말고 입력창에 **이 PPT 좀 줄여줘.** 를 쓴다.
+2. 유령을 끌어 옮기고 클릭한다. 위치 이름과 수정 전 원문이 일치하는지 본다. **검토하기 → 장당 글자 수**를 선택한다. 모델 추천을 보고 돌아오면 같은 제안이 보여야 한다.
+3. **Allow** 전에는 입력창이 그대로여야 한다. 직접 쓰기가 허용된 창에서는 적용 후 되돌리기를 눌러 원문 복원을 확인한다. 쓰기 권한이 없으면 복사만 제공한다. 어떤 경우에도 자동 전송하지 않는다.
+4. **프롬프트 조언**을 열고 모델과 초안을 확인한다. 탭을 바꾸거나 텍스트를 수정하면 이전 확인이 취소돼야 한다. 실제 호출을 원할 때만 합성 초안으로 **이번 한 번만 허용**을 누른다. 성공하면 **Ollama 조언 결과**가 보인다. 이 버튼은 입력창 적용과 별개다.
+5. **대화 이사**에서 별도 창이 열리는지 확인한다. 원래 입력창은 자동으로 전달하지 않는다. 트레이 또는 Ctrl+Alt+G로 일시정지하면 읽기가 중단된다. 성장 기록에서 졸업식도 미리 볼 수 있다.
+
+허용 대상과 복사 전용 조건은 [데스크톱 가이드](../desktop/README.md)에 있다. 실제 앱의 버전, 언어, 입력창 접근성 속성에 따라 인식이 달라질 수 있다.
+
+### 선택 사항 · Google AI Studio
+
+Ollama와 별도로 새 PowerShell에서 `GHOST_ENABLE_REMOTE=1`, `GHOST_LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`, `GHOST_LLM_MODEL`에 사용 가능한 모델명, `GHOST_LLM_API_KEY`에 로컬 비밀 관리 도구로 주입한 키를 설정하고 앱을 다시 시작한다. 키는 저장소와 로그에 남기지 않는다. 외부 검토는 비용이 발생할 수 있다. 일반 검토와 모델 추천은 로컬에서 동작하며 외부 조언은 확인한 한 건만 요청한다. 실패하면 로컬 결과와 사유를 표시한다.
+
 ## GHOST 펫
 
 | 실행 경로 | 사용법 | 데이터 |
@@ -7,7 +59,7 @@
 | Windows 휴대용 빌드 | ZIP 전체를 풀고 `GHOST/GHOST.cmd`를 실행한다. 소스 실행은 루트의 `GHOST.pyw`로 가능하다. | `%LOCALAPPDATA%\GHOST\native-pet.json`에 위치와 설정, 최근 과제의 직접 개선 여부, 역량별 통계, 졸업 축하 표시 여부를 보관한다. |
 | Electron | `python tools/dev.py` 또는 새로 빌드한 앱을 실행한다. 이전 시연 창은 `--workspace`로 연다. | 기존 로컬 서비스가 통계를 관리한다. 셸의 사용자 데이터 폴더에 위치, 브라우저 로컬 저장소에 움직임 설정과 졸업 축하 표시 여부를 저장한다. |
 
-두 실행 방식은 같은 로컬 분석 엔진과 숙련도 산식을 사용한다. 프로필은 서로 독립적이다. 펫은 다른 창 위에 남으며 말풍선 안의 초안과 AI 사용법 질문만 처리한다. 화면 수집과 외부 입력창 변경, 자동 전송은 하지 않는다. [선택적 외부 코칭과 검증](COACH_VALIDATION.md)은 건별 동의 방식으로 동작한다. 아래의 과거 설치형 빌드 기록과 구분한다.
+두 실행 방식은 같은 로컬 분석 엔진과 숙련도 산식을 사용하며 프로필은 서로 독립적이다. 휴대용 펫은 말풍선 내부의 초안을 처리한다. 통합 Electron 펫은 Windows UI Automation으로 허용된 입력창의 글을 읽는다. 화면 녹화와 자동 전송은 하지 않는다. [선택적 외부 코칭과 검증](COACH_VALIDATION.md)은 건별 동의 방식으로 동작한다.
 
 ### 성장과 졸업
 
@@ -36,7 +88,7 @@ npm --prefix desktop test
 
 휴대용 빌드에는 python.org의 Windows x64 CPython 3.14와 Tk 8.6이 필요하다. 빌드 도구는 지정한 런타임 파일, 엔진, 합성 실험 도구, 카탈로그, GIF와 정적 이미지만 골라 임시 디렉터리에서 테스트한 후 `release/GHOST-Pet-Coach-v2.zip`을 만든다. 일반 사용자 PC에서는 빌드가 필요 없다.
 
-이번 변경에서 Windows 펫 테스트 14개, 엔진 테스트 95개, 화면 배치와 개입 정책 테스트 5개, 데스크톱 세션 테스트 9개를 확인했다. 실제 Windows 배포본의 기동과 종료, 테스트 응답을 사용한 Chromium 렌더러의 드래그와 검토, 졸업 장면도 확인했다. Electron 전체 빌드와 전체 서비스 테스트는 개발 의존성이 설치된 환경에서 추가 검증해야 한다.
+이전 휴대용 빌드에서 Windows 펫 테스트 14개, 엔진 테스트 95개, 화면 배치와 개입 정책 테스트 5개, 데스크톱 세션 테스트 9개를 확인했다. 현재 통합본은 위의 절차로 별도 검증한다.
 
 ## 이전 통합본의 검증 기록
 

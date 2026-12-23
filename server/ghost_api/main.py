@@ -134,17 +134,26 @@ def create_app(config: Config | None = None, engine: Analyze | None = None) -> F
         result = reply(Health(ok=True, version=VERSION))
         if app.state.service.remote_target:
             result.headers["X-Ghost-Remote"] = app.state.service.remote_target
+        if app.state.service.advisor is not None:
+            result.headers["X-Ghost-Advisor"] = app.state.service.advisor.label
         return result
 
-    @app.post("/v1/analyze")
-    async def analyze(request: Request) -> Response:
+    async def review(request: Request, *, advise: bool) -> Response:
         payload = await read(request, AnalyzeRequest)
 
         async def disconnected() -> None:
             while (await request.receive())["type"] != "http.disconnect":
                 pass
 
-        return reply(await app.state.service.analyze(payload, disconnected))
+        return reply(await app.state.service.analyze(payload, disconnected, advise=advise))
+
+    @app.post("/v1/analyze")
+    async def analyze(request: Request) -> Response:
+        return await review(request, advise=False)
+
+    @app.post("/v1/advise")
+    async def advise(request: Request) -> Response:
+        return await review(request, advise=True)
 
     @app.post("/v1/events")
     async def events(request: Request) -> Response:

@@ -1,6 +1,6 @@
-// desktop 빌드: TypeScript(main·preload·renderer) → dist, 화면 자원 복사, Windows 에서는 UIA 도우미 빌드.
+// desktop 빌드: TypeScript(main·preload) → dist, pet·handoff 화면 자원 확인, Windows 에서는 UIA 도우미 빌드.
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -19,9 +19,11 @@ function run(cmd, args, label) {
 rmSync(path.join(root, 'dist'), { recursive: true, force: true })
 run(process.execPath, [tsc, '-p', 'tsconfig.json'], 'tsc main/preload/test')
 run(process.execPath, [tsc, '-p', 'tsconfig.renderer.json'], 'tsc renderer')
-const out = path.join(root, 'dist', 'ui', 'renderer')
-mkdirSync(out, { recursive: true })
-for (const f of ['overlay.html', 'overlay.css']) cpSync(path.join(root, 'src', 'renderer', f), path.join(out, f))
+// Vite's module links use CORS by default. Electron loads both local pages over file:.
+for (const page of ['index.html', 'pet.html']) {
+  const file = path.join(root, '..', 'ui', 'dist', page)
+  if (existsSync(file)) writeFileSync(file, readFileSync(file, 'utf8').replaceAll(' crossorigin', ''))
+}
 
 if (process.platform === 'win32' && !skipHelper) {
   run('dotnet', ['build', path.join(root, 'uia-helper'), '-c', 'Release', '-nologo', '-v', 'q'], 'UIA 도우미(dotnet build)')

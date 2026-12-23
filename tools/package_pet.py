@@ -16,7 +16,7 @@ APP = ("GHOST.pyw", "tools/native_pet.py", "tools/test_native_pet.py", "server/g
        "server/ghost_api/__init__.py", "engine/__init__.py")
 MODULES = ("__init__ engine protocol skills skill_edits coach rules composite compression provider "
            "intent retrieval anticipation validation personalization "
-           "demo check_model benchmark benchmark_checks verify")
+           "demo check_model benchmark benchmark_checks verify model_guide")
 DLLS = """_asyncio.pyd _bz2.pyd _ctypes.pyd _decimal.pyd _hashlib.pyd _lzma.pyd
           _multiprocessing.pyd _overlapped.pyd _queue.pyd _socket.pyd _ssl.pyd _tkinter.pyd
           _uuid.pyd _wmi.pyd _zoneinfo.pyd _zstd.pyd libcrypto-3.dll libffi-8.dll libssl-3.dll
@@ -63,7 +63,7 @@ def application(folder):
     files = [Path(name) for name in APP] + [ENGINE / (m + ".py") for m in MODULES.split()]
     files += [ENGINE / "data" / name for name in ("agenticskills.json", "skill_policy.json",
                                                  "lessons.tsv", "topics.tsv", "variants.tsv", "semantic.json",
-                                                 "bench_tasks.tsv", "bench_writing.tsv")]
+                                                 "bench_tasks.tsv", "bench_writing.tsv", "model_labels.json")]
     for face in "idle wave reading idea thumbs-up sparkle sleep fade graduate".split():
         files.extend(ASSETS / (face + ext) for ext in (".gif", ".png"))
     for file in files:

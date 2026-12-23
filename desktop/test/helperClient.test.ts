@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { HelperClient, asciiJson, resolveHelperPath } from '../src/main/helperClient'
 
 const fake = path.join(__dirname, 'fakeHelper.js')
-const desktopRoot = path.resolve(__dirname, '..', '..')
+const desktopRoot = path.resolve(__dirname, '..', '..', '..')
 
 test('asciiJson 은 한글·이모지·줄바꿈을 \\u 로 보내고 그대로 복원된다', () => {
   const s = '한글 👻\n"따옴표" \\ 끝'

@@ -9,8 +9,8 @@
     "noUncheckedIndexedAccess": true,
     "noImplicitReturns": true,
     "skipLibCheck": true,
-    "rootDir": "src",
-    "outDir": "dist/ui"
+    "rootDir": "..",
+    "noEmit": true
   },
   "include": ["src/renderer/**/*.ts"]
 }

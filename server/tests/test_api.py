@@ -1,9 +1,11 @@
 import json
 import logging
+import os
 import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
 from server.ghost_api import service
 from server.ghost_api.main import MAX_BODY
@@ -24,7 +26,7 @@ class AccessTest(ServerCase):
     def test_authentication_is_required_everywhere(self):
         for method, path in (
             ("GET", "/v1/health"), ("POST", "/v1/analyze"), ("POST", "/v1/events"), ("GET", "/v1/stats"),
-            ("DELETE", "/v1/history"), ("GET", "/docs"), ("GET", "/openapi.json"),
+            ("DELETE", "/v1/history"), ("GET", "/docs"), ("GET", "/openapi.json"), ("POST", "/v1/advise"),
         ):
             for header in (None, "Bearer " + "0" * 64, TOKEN, f"bearer{TOKEN}"):
                 with self.subTest(path=path, header=header):
@@ -100,6 +102,45 @@ class AccessTest(ServerCase):
         self.assertFails(self.analyze(mode="auto", remoteAllowed=True), 400, "BAD_REQUEST")
         self.assertFails(self.analyze(context="맥락", remoteAllowed=True), 400, "BAD_REQUEST")
         self.assertEqual(self.analyze(remoteAllowed=True)[0], 200)
+
+
+class AdvisorApiTest(ServerCase):
+    def health(self, authenticated):
+        client = self.connect()
+        headers = {"Authorization": "Bearer " + TOKEN} if authenticated else {}
+        client.request("GET", "/v1/health", headers=headers)
+        response = client.getresponse()
+        return response.status, response.headers, json.loads(response.read())
+
+    def test_advisor_header_exposes_only_label_after_auth(self):
+        env = {"GHOST_LLM_BASE_URL": "http://127.0.0.1:11434/v1", "GHOST_LLM_MODEL": "synthetic-profile"}
+        with patch.dict(os.environ, env), patch("server.ghost_api.prompt_advisor._complete") as complete:
+            complete.return_value = (dict(status="suggest", skill="format", tip="읽기 쉬워.",
+                                          addition="결정 사항부터 정리해줘."), "ollama", (5, 2))
+            self.serve(passes)
+            status, headers, _ = self.health(False)
+            self.assertEqual(status, 401)
+            self.assertNotIn("X-Ghost-Advisor", headers)
+            status, headers, body = self.health(True)
+            self.assertEqual(status, 200)
+            self.assertEqual(headers["X-Ghost-Advisor"], "ollama")
+            self.assertNotIn("synthetic-profile", str(headers))
+            self.assertEqual(set(body), {"ok", "version"})
+            self.assertFails(self.call("POST", "/v1/advise", REQUEST), 400, "BAD_REQUEST")
+            data = REQUEST | {"remoteAllowed": True, "text": "팀 회의록 정리해줘."}
+            self.assertFails(self.call("POST", "/v1/advise", data, {"Origin": "null"}), 401, "UNAUTHORIZED")
+            complete.assert_not_awaited()
+            status, result = self.call("POST", "/v1/advise", data)
+            self.assertEqual((status, result["status"]), (200, "suggest"))
+            self.assertEqual(self.call("POST", "/v1/advise", data)[1], result)
+            self.assertFails(self.call("POST", "/v1/analyze", data), 400, "BAD_REQUEST")
+            self.assertEqual(self.stats()["measuredCoachTokens"], 7)
+            complete.assert_awaited_once()
+
+    def test_unconfigured_health_omits_header(self):
+        with patch.dict(os.environ, {"GHOST_LLM_BASE_URL": "", "GHOST_LLM_API_KEY": ""}):
+            self.serve(passes)
+            self.assertNotIn("X-Ghost-Advisor", self.health(True)[1])
 
 
 class EngineTest(ServerCase):

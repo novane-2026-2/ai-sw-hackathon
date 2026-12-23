@@ -111,10 +111,25 @@ export function estimate(count: number, values: string[]) {
   return { rounds, previous, keep, move, ...comparison(count, keep, move) };
 }
 
-export function modelNames(model: string) {
+// Keep the same verified-label lifetime as engine/ghost_ai/model_guide.py.
+const trusted = {
+  chatgpt: ["https://help.openai.com/en/articles/"],
+  claude: ["https://support.claude.com/en/articles/", "https://claude.com/changelog/",
+    "https://academy.claude.com/tutorials/"],
+};
+
+export function modelNames(model: string, today = new Date()) {
   const kind = model === "긴 문서용 모델" ? "long" : model === "추론에 강한 모델" ? "reasoning" : "fast";
-  const name = (platform: string) => labels.find(row =>
-    row.platform === platform && row.kind === kind && row.verified)?.displayName;
+  const current = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const name = (platform: keyof typeof trusted) => {
+    const matches = labels.filter(row => row.platform === platform && row.kind === kind);
+    if (matches.length !== 1) return model;
+    const row = matches[0];
+    const age = (current - Date.parse(row.checkedOn + "T00:00:00Z")) / 86400000;
+    return row.verified === true && age >= 0 && age <= 30 && row.sources?.length &&
+      row.sources.every(url => trusted[platform].some(prefix => url.startsWith(prefix))) &&
+      /^[A-Za-z][A-Za-z0-9 .-]{0,48}$/.test(row.displayName) ? row.displayName : model;
+  };
   return { chatgpt: name("chatgpt"), claude: name("claude") };
 }
 

@@ -83,6 +83,7 @@ export class Session {
   private recoverable: string | null = null
   private activeRequest: { requestId: string; abort: AbortController } | null = null
   private asked: Asked | null = null
+  private confirming = false
   private writing = false
   private polling = false
   private helperDown = false
@@ -176,9 +177,32 @@ export class Session {
     }
   }
 
+  // Re-read the focused field just before sending the approved bytes. The 250 ms poll
+  // may still hold a previous tab, or keep the previous draft during a brief focus loss.
+  async adviseCurrent(draftId: string, revision: number, text: string): Promise<Receipt> {
+    const stale = () => fail('STALE', '초안이나 입력창이 변경됐어요. 다시 확인해 주세요.', true)
+    const b = this.bound
+    const current = () => b && this.bound === b && b.draftId === draftId && b.revision === revision &&
+      b.text === text && !this.asked && !this.settings.paused && !this.activeRequest &&
+      !this.writing && this.connection === 'online'
+    if (!b || this.confirming || !current()) return stale()
+    this.confirming = true
+    try {
+      const fresh = await this.deps.target.capture().catch(() => null)
+      if (!current() || !fresh?.ok || fresh.composing || fresh.empty || fresh.placeholder ||
+          fresh.targetId !== b.targetId || fresh.place !== b.place || fresh.platform !== b.platform ||
+          fresh.text !== text) return stale()
+      return this.review(draftId, revision, null, true, 'review')
+    } finally {
+      this.confirming = false
+    }
+  }
+
   async command(cmd: Command): Promise<Receipt> {
     switch (cmd.type) {
-      case 'review': return this.review(cmd.draftId, cmd.revision, cmd.choiceId, cmd.remote, 'review')
+      case 'review': return cmd.remote
+        ? fail('BAD_REQUEST', '조언은 별도 확인 버튼으로 요청해 주세요.')
+        : this.review(cmd.draftId, cmd.revision, cmd.choiceId, false, 'review')
       case 'apply': return this.apply(cmd.suggestionId, cmd.draftId, cmd.revision)
       case 'copy': return this.copy(cmd.suggestionId, cmd.draftId, cmd.revision)
       case 'keep': return this.keep(cmd.draftId, cmd.revision)
@@ -366,8 +390,8 @@ export class Session {
   /** 700ms 동안 그대로인 초안만 자동 분석한다. */
   private maybeAutoAnalyze(): void {
     const b = this.bound
-    if (!b || b.autoDone || !this.settings.autoLocal || this.settings.paused) return
-    if (!this.analyzer || this.activeRequest || this.writing || this.analysis) return
+    if (!b || b.autoDone || !this.settings.autoLocal || this.settings.paused || this.stats.level >= 5) return
+    if (!this.analyzer || this.activeRequest || this.writing || this.confirming || this.analysis) return
     if (this.now() - b.changedAt < STABLE_MS) return
     b.autoDone = true
     const r = this.review(b.draftId, b.revision, null, false, 'auto')
@@ -450,7 +474,7 @@ export class Session {
   private async callAnalyzer(req: AnalyzeRequest, abort: AbortController, useAdvisor = false): Promise<{ analysis: Analysis } | { failure: Failure }> {
     const analyzer = this.analyzer
     if (!analyzer) return { failure: fail('UNAVAILABLE', '분석 서버에 연결되어 있지 않습니다.', true) }
-    const timeoutMs = this.deps.analyzeTimeoutMs ?? 10_000
+    const timeoutMs = useAdvisor ? 52_000 : (this.deps.analyzeTimeoutMs ?? 10_000)
     let timer: NodeJS.Timeout | undefined
     try {
       const call = useAdvisor && analyzer.advise ? analyzer.advise(req, abort.signal) : analyzer.analyze(req, abort.signal)

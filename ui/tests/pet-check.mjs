@@ -1,6 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { opacity, position, levelOf, practicePlan, remotePreview, samePreview, visibleAdvice } from "../src/pet/policy.mjs";
+import { advisorName, advisorPreview, sameAdvisorPreview, opacity, position, levelOf,
+  practicePlan, remotePreview, samePreview, visibleAdvice } from "../src/pet/policy.mjs";
+
+test("pet approval is exact, including time, location, provider and copy-only drafts", () => {
+  const draft = {draftId:"d", revision:1, source:"accessibility", text:"  합성\n초안 ", canApply:false};
+  const state = {seq:2, connection:"online", settings:{paused:false}, stats:{level:2}, busy:false, draft};
+  for (const target of ["openai", "google", "ollama"]) {
+    const check = (update = {}, where = "Claude 앱") => advisorPreview({...state, ...update}, target, where);
+    const first = check();
+    assert.ok(advisorName(target));
+    assert.deepEqual(first, {draftId:"d", revision:1, text:draft.text, target, seq:2, level:2, place:"Claude 앱"});
+    assert.ok(sameAdvisorPreview(first, check()));
+    assert.ok(!sameAdvisorPreview(first, check({}, "ChatGPT 웹")));
+    assert.ok(!sameAdvisorPreview(first, {...first, target:"other"}));
+    for (const delta of [{seq:3}, {stats:{level:4}}, {connection:"offline"}, {busy:true},
+      {settings:{paused:true}}, {draft:null}, ...[{revision:2},{draftId:"e"},{text:draft.text.trim()},
+        {source:"manual"},{source:"ocr"},{text:" "},{text:"a".repeat(16001)}].map(fields => ({draft:{...draft, ...fields}}))]) {
+      assert.equal(sameAdvisorPreview(first, check(delta)), false);
+    }
+  }
+  for (const bad of [undefined, null, "configured", "https://example.invalid", "__proto__"]) {
+    assert.equal(advisorPreview(state, bad, "Claude 앱"), null);
+  }
+});
 
 test("growth prioritizes repeated misses and caps the plan at three topics", () => {
   const rows = practicePlan({

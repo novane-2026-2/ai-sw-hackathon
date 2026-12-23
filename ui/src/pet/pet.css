@@ -33,7 +33,7 @@ button:focus-visible,input:focus-visible { outline:3px solid #9273ee; outline-of
 .tail { position:absolute; top:calc(100% - 10px); left:calc(var(--tail) - 9px); width:18px; height:18px;
   border-radius:1px 0 4px 0; transform:rotate(45deg); border:solid var(--ink); border-width:0 2px 2px 0;
   background:linear-gradient(135deg,#fff 58%,#e8e2fd 58%); }
-#greeting,#hello,header,footer,.actions,.switch,label,.row { display:flex; align-items:center; }
+#greeting,#hello,header,footer,.actions,label,.row { display:flex; align-items:center; }
 #greeting { max-width:calc(100vw - 28px); padding:5px 5px 7px 8px; }
 #hello, #hello:hover, .brand, .brand:hover { background:transparent; gap:12px; }
 #hello { padding:9px 8px 9px 11px; font-size:14px; text-align:left; letter-spacing:-.4px; }
@@ -50,13 +50,6 @@ header { flex:none; padding:11px 11px 8px 19px; gap:3px; }
 #level { padding:2px 8px; margin-left:2px; border-radius:6px; color:var(--purple); font:bold 12px/1.5 var(--mono); }
 .space { flex:1; }
 #scroll { overflow-y:auto; padding:6px 18px 12px; scrollbar-width:thin; scrollbar-color:#d5cbea transparent; }
-.switch { border-radius:12px; background:#f2eff9; padding:3px; margin-bottom:12px; gap:3px; }
-.switch button { background:transparent; color:var(--muted); flex:1; border-radius:9px; }
-.switch button[aria-pressed="true"] { color:var(--purple); box-shadow:0 1px 3px #251a5e1a; background:#fff; }
-textarea { border:1px solid #d6d0e6; border-radius:12px; display:block; resize:none; padding:10px 11px;
-  width:100%; outline:none; user-select:text; margin-bottom:9px; scrollbar-width:thin; }
-textarea::placeholder { color:#807998; }
-textarea:focus { border-color:#9575ea; box-shadow:0 0 0 2px #f0eaff; }
 .actions,.row { gap:6px; flex-wrap:wrap; }
 .actions button { min-height:34px; }
 .primary { background:var(--purple); color:white; padding-inline:16px; }
@@ -65,16 +58,27 @@ textarea:focus { border-color:#9575ea; box-shadow:0 0 0 2px #f0eaff; }
 #reply { border-top:1px dashed #dcd6eb; margin-top:12px; padding-top:12px; }
 #reply strong { display:block; font-size:15px; margin-bottom:9px; }
 #reply p { overflow-wrap:anywhere; margin:8px 0 4px; font-size:13px; color:#564e72; user-select:text; }
-#reply p, #remotePreview { white-space:pre-wrap; }
+#reply p, #remotePreview { white-space:pre-wrap; unicode-bidi:plaintext; }
 #remotePreview { max-height:140px; overflow:auto; overflow-wrap:anywhere; padding:10px 12px; user-select:text;
   border:1px solid var(--line); border-radius:12px; background:#f7f6fc; scrollbar-width:thin; }
 #remotePage .note { margin:9px 0; }
 #reply .source { color:var(--purple); font-weight:700; margin:0 0 8px; font-size:12px; }
 #reply .suggestion { background:#f4f1ff; border-radius:12px; padding:11px 12px; margin-bottom:10px;
-  font-size:14px; color:var(--ink); white-space:pre-wrap; max-height:116px; overflow:auto; scrollbar-width:thin; }
+  font-size:14px; color:var(--ink); white-space:pre-wrap; unicode-bidi:plaintext; max-height:116px; overflow:auto; scrollbar-width:thin; }
+.draft-head { display:flex; align-items:center; gap:4px; justify-content:space-between; margin-bottom:5px; }
+#handoff { padding:3px 6px; color:var(--purple); font-size:12px; flex:none; }
+.read-label { font-size:11px; font-weight:700; color:var(--muted); margin:0; }
+#draftView.draft { border:1px solid #e0daf0; background:#faf8ff; border-radius:12px; padding:10px 11px;
+  font-size:13px; line-height:1.5; color:var(--ink); white-space:pre-wrap; unicode-bidi:plaintext; word-break:break-word; overflow-wrap:anywhere;
+  max-height:120px; overflow:auto; scrollbar-width:thin; user-select:text; min-height:38px; margin-bottom:9px; }
+#draftView.empty { color:#807998; }
+#reply .label { font-size:11px; font-weight:700; color:var(--muted); margin:10px 0 3px; }
 #reply .choice { border:1px solid #dcd4fa; background:#f8f6ff; color:#5635b6; padding:7px 10px; }
 #reply .choice:hover { background:#ede7ff; }
 #notice:not(:empty) { margin-top:10px; color:#6a4095; font-size:13px; }
+#editorPage > .actions button { padding-inline:9px; }
+#editorPage > .actions #askModel { padding-inline:3px; }
+#reply .tip { border-left:2px solid #8e72de; padding-left:9px; }
 footer { flex:none; font-size:11px; font-weight:600; color:var(--muted); border-top:1px solid var(--line);
   padding:10px 17px 14px; gap:6px; }
 #lamp { width:7px; height:7px; background:#d9a354; border-radius:50%; }

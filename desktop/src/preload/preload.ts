@@ -23,7 +23,36 @@ contextBridge.exposeInMainWorld('ghost', Object.freeze(bridge))
 // "hit"(마우스를 받을 사각형들)은 창을 옮기는 게 아니라 클릭 통과 판정이라 여기서 바로 처리한다.
 type Rect = { x: number; y: number; width: number; height: number }
 let hitRects: Rect[] = []
+// Capture before page handlers and consume the confirmation in the same click.
+// A programmatic click, keyboard shortcut in another window or generic command
+// must never grant the renderer authority to send a later draft.
+type Approval = { draftId: string; revision: number; text: string; target: string }
+let approval: Approval | null = null
+window.addEventListener('click', event => {
+  approval = null
+  const button = document.getElementById('adviseConfirmOk')
+  const preview = document.getElementById('remotePreview')
+  if (!event.isTrusted || !(button instanceof HTMLButtonElement) || button.disabled ||
+      !(event.target instanceof Node) || !button.contains(event.target) ||
+      !button.getClientRects().length || !preview?.getClientRects().length) return
+  const { draftId, revision, target } = preview.dataset
+  if (!draftId || !revision || !target || !preview.textContent) return
+  approval = { draftId, revision: Number(revision), text: preview.textContent, target }
+  setTimeout(() => { approval = null }, 0)
+}, true)
 const petHost = {
+  advisor: () => ipcRenderer.invoke('ghostpet:advisor'),
+  profile: () => ipcRenderer.invoke('ghostpet:profile'),
+  handoff: () => ipcRenderer.invoke('ghostpet:handoff'),
+  advise: (value: Approval): Promise<Receipt> => {
+    const saved = approval
+    approval = null
+    if (!saved || !value || value.draftId !== saved.draftId || value.text !== saved.text ||
+        value.revision !== saved.revision || value.target !== saved.target) {
+      return Promise.resolve({ code: 'PERMISSION_DENIED', message: '이번 초안을 확인한 뒤 승인해 주세요.', retryable: false })
+    }
+    return ipcRenderer.invoke('ghostpet:advise', saved)
+  },
   send: (event: unknown, value?: unknown) => {
     if (event === 'hit') {
       hitRects = Array.isArray(value) ? (value as Rect[]) : []
