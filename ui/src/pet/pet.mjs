@@ -1,6 +1,8 @@
 import { advisorName, advisorPreview, sameAdvisorPreview, levelOf, opacity, position,
-  practicePlan, stages, visibleAdvice } from "./policy.mjs";
+  practicePlan, visibleAdvice } from "./policy.mjs";
 import { canNudge, emptyMoves, shouldNudge, trackMoves } from "./handoff.mjs";
+import { clampBubble, defaultBubble, windowForBubble, bubbleForWindow,
+  diffSpans, hasChange, resultName, resultTally, graduationView } from "./view.mjs";
 
 // GHOST 유령(pet) 오버레이. desktop 과 통합할 때는 ChatGPT·Claude 입력창의 글을
 // window.ghost 로 읽어 말풍선에 보여 준다. 말풍선 안에서 직접 글을 쓰지 않는다.
@@ -41,6 +43,32 @@ let applied = null;
 // 같은 대상에서 새 초안을 다룬 횟수(메모리). 길이·토큰이 아니라 횟수다.
 // 기준을 넘으면 유령이 한 대화에 한 번만 "이사"를 먼저 권한다.
 let moveState = emptyMoves, nudgeActive = false;
+// 말풍선 크기(내용 영역). 저장값을 쓰되 화면 안으로 맞춘다. resize 는 끌기 중 상태.
+let bubble = null, resize = null;
+
+function saveNum(key, value) {
+  try { localStorage.setItem("ghost." + key, String(Math.round(value))); } catch { /* optional */ }
+}
+// 화면(작업 영역)이 말풍선의 최대 크기다. 창이 작아도 모니터 기준으로 잰다.
+const viewport = () => ({
+  width: self.screen?.availWidth || innerWidth,
+  height: self.screen?.availHeight || innerHeight,
+});
+// 말풍선 크기를 적용한다: CSS 변수 → 화면 반영, 저장, 그리고 host 에 창 크기를 요청한다.
+function applyBubble(next, { persist = true, tellHost = true } = {}) {
+  bubble = clampBubble(next, viewport());
+  const root = document.documentElement.style;
+  root.setProperty("--bubble-w", bubble.width + "px");
+  root.setProperty("--bubble-h", bubble.height + "px");
+  if (persist) { saveNum("bubbleW", bubble.width); saveNum("bubbleH", bubble.height); }
+  if (tellHost) host?.send("resize", windowForBubble(bubble));
+  schedule();
+}
+function loadBubble() {
+  const d = defaultBubble();
+  const w = Number(get("bubbleW")), h = Number(get("bubbleH"));
+  applyBubble({ width: w > 0 ? w : d.width, height: h > 0 ? h : d.height });
+}
 
 function schedule() {
   cancelAnimationFrame(layoutFrame);
@@ -60,13 +88,21 @@ function layout() {
   speech.style.left = geometry.left + "px";
   speech.style.top = geometry.top + "px";
   speech.style.setProperty("--tail", geometry.tail + "px");
-  const rects = [{ x: geometry.petLeft + 7, y: geometry.petTop + 15, width: 114, height: 111 }];
-  if (visible) rects.push({ x: geometry.left, y: geometry.top, width: speech.offsetWidth, height: speech.offsetHeight + 10 });
+  // 크기 조절 중에는 창 전체를 받는 영역으로 둬 포인터를 놓치지 않는다(끝나면 정상 영역으로 복구).
+  const rects = resize
+    ? [{ x: 0, y: 0, width: innerWidth, height: innerHeight }]
+    : [{ x: geometry.petLeft + 7, y: geometry.petTop + 15, width: 114, height: 111 }];
+  if (!resize && visible) rects.push({ x: geometry.left, y: geometry.top, width: speech.offsetWidth, height: speech.offsetHeight + 10 });
   const next = JSON.stringify(rects);
   if (next !== latestRegions) { host?.send("hit", rects); latestRegions = next; }
 }
 new ResizeObserver(schedule).observe(el("speech"));
-window.addEventListener("resize", schedule);
+// 창 크기가 바뀌면(말풍선 크기 조절·화면 변경) 캐릭터를 다시 오른쪽 아래 모서리에 맞춘다.
+// host(desktop)에서는 main 이 anchor 를 보내지 않으므로 여기서 기준점을 다시 잡는다.
+window.addEventListener("resize", () => {
+  if (host) anchor = { x: innerWidth - 126, y: innerHeight - 107 };
+  schedule();
+});
 
 function wake() {
   clearTimeout(sleepTimer);
@@ -277,8 +313,27 @@ function updateProfile(data) {
   add(area, "p", "다음 목표 · " + rows[0].goal);
 }
 
+// 바뀐 부분만 강조한 제안문을 그린다. 강조는 보여주기용 — 적용·복사는 엔진의 원래 제안문을 쓴다.
+function renderSuggestion(parent, before, after) {
+  const spans = diffSpans(before ?? "", after);
+  if (hasChange(spans)) {
+    const legend = add(parent, "p", "", "diff-legend");
+    legend.append("바뀐 부분은 ");
+    add(legend, "u", "강조");
+    legend.append("했어. 적용·복사에는 강조 없이 들어가.");
+  }
+  const box = add(parent, "p", "", "suggestion");
+  for (const s of spans) {
+    if (s.changed && s.text.trim()) {
+      const m = add(box, "mark", s.text, "chg");
+      m.setAttribute("aria-label", "바뀐 부분: " + s.text);
+    } else box.append(s.text);
+  }
+}
+
 function renderReply(level) {
   const area = el("reply");
+  const acts = el("replyActions");
   const d = snapshot?.draft;
   const asking = d?.source === "manual";
   const a = analysisFor();
@@ -286,10 +341,11 @@ function renderReply(level) {
   const showApplied = !asking && !!applied && !a;
   const visible = asking ? !!a : visibleAdvice(a, level, explicitlyRequested(), snapshot?.settings?.showHints, profile);
   const id = [a?.requestId, visible, undo, busy, snapshot?.busy, asking, d?.draftId, d?.revision,
-    d?.canApply, snapshot?.error?.code, snapshot?.settings?.paused, showApplied, place()].join("|");
+    d?.canApply, d?.source, a?.rewrite, snapshot?.error?.code, snapshot?.settings?.paused, showApplied, place()].join("|");
   if (lastResponse === id) return;
   lastResponse = id;
   area.replaceChildren();
+  acts.replaceChildren();
   area.hidden = false;
   if (visible && !asking && !snapshot.error && !snapshot.settings.paused) {
     const usage = a.usage;
@@ -300,46 +356,53 @@ function renderReply(level) {
     add(area, "p", origin + tokens, "source");
   }
   if (snapshot?.settings?.paused) {
-    action(area, "코칭 다시 시작", () => changeSetting("paused", false), "primary wide");
+    action(acts, "코칭 다시 시작", () => changeSetting("paused", false), "primary wide");
   } else if (snapshot?.error) {
     add(area, "p", snapshot.error.message);
   } else if (snapshot?.busy) {
     add(area, "p", asking ? "이 작업에 맞는 모델을 찾고 있어." : "잠깐만, 초안을 살펴보고 있어.");
   } else if (showApplied) {
-    add(area, "strong", "적용했어. 내용 확인 후 직접 전송해 줘.");
+    // 결과 이름표 + 입력창에 들어간 글(위 draftView 가 그 글을 "지금 입력창에 들어간 글"로 보여 준다).
+    add(area, "strong", resultName("used"));
+    add(area, "p", "내용 확인 후 직접 전송해 줘.");
   } else if (asking) {
     add(area, "strong", a?.skill === "model" ? "이런 모델이 잘 맞아." : "이 작업에 도움이 될 방법이야.");
     if (a?.tip) add(area, "p", a.tip);
   } else if (!visible) {
     area.hidden = true;
   } else if (a.status === "pass") {
-    add(area, "strong", "좋아, 이대로 물어봐도 돼!");
+    // 지적 없이 통과. 처음부터 잘 썼는지/코칭이 필요 없었는지는 나누어 단정하지 않는다.
+    add(area, "strong", resultName("enough"));
     add(area, "p", a.tip || "새 글을 쓰면 다시 살펴볼게.");
   } else if (a.status === "clarify") {
     add(area, "strong", a.question);
-    const row = add(area, "div", "", "row");
+    const row = add(acts, "div", "", "row");
     for (const choice of a.choices) action(row, choice.label, () => review(choice.id), "choice").dataset.choiceId = choice.id;
     if (a.tip) add(area, "p", a.tip);
   } else if (a.status === "suggest" && a.rewrite !== null) {
-    add(area, "strong", "이렇게 물어보면 어때?");
-    add(area, "p", "수정 후", "label");
-    add(area, "p", a.rewrite, "suggestion");
+    // 수정 전후 구분: 위 "내가 쓴 글"(회색)과 아래 "GHOST 제안"(보라, 바뀐 부분 강조).
+    add(area, "p", "GHOST 제안", "label ghost");
+    renderSuggestion(area, d?.text, a.rewrite);
     if (a.tip) add(area, "p", a.tip, "tip");
-    const row = add(area, "div", "", "actions");
     const ref = { draftId: d.draftId, revision: d.revision };
     if (d.canApply && d.source === "accessibility") {
+      const row = add(acts, "div", "", "actions");
       action(row, `Allow · ${place()}에 적용`, () => applySuggestion(a, ref, "apply"), "primary").id = "apply";
-    } else add(row, "span", place() + " · 복사만 가능", "plain");
-    action(row, "복사", () => applySuggestion(a, ref, "copy")).id = "copy";
-    action(row, "원문 유지", () => send({ type: "keep", ...ref }), "plain").id = "keep";
+      action(row, "복사", () => applySuggestion(a, ref, "copy")).id = "copy";
+      action(row, "원문 유지", () => send({ type: "keep", ...ref }), "plain").id = "keep";
+    } else {
+      add(area, "p", "여기서는 바로 바꿀 수 없어. 복사해서 입력창에 붙여 넣어 줘.", "note copy-only");
+      const row = add(acts, "div", "", "actions");
+      action(row, "복사", () => applySuggestion(a, ref, "copy"), "primary").id = "copy";
+      action(row, "원문 유지", () => send({ type: "keep", ...ref }), "plain").id = "keep";
+    }
   } else if (a.tip) {
     add(area, "p", a.tip);
   } else {
     area.hidden = true;
   }
   if (undo && !snapshot.settings.paused) {
-    area.hidden = false;
-    action(area, "되돌리기", () => send({ type: "undo", undoId: undo })).id = "undo";
+    action(acts, "되돌리기", () => send({ type: "undo", undoId: undo })).id = "undo";
   }
 }
 
@@ -362,6 +425,7 @@ function render() {
   el("helloText").textContent = greeting;
   pet.setAttribute("aria-expanded", String(!!page && page !== "hello"));
   el("editorPage").hidden = page !== "editor";
+  el("panel").classList.toggle("tall", page === "editor");
   el("remotePage").hidden = page !== "remote";
   el("recordPage").hidden = page !== "record";
   el("settingsPage").hidden = page !== "settings";
@@ -377,7 +441,7 @@ function render() {
   // 입력창에서 읽은 글(초안)을 보여 준다. 여기서는 쓰지 않는다.
   const view = el("draftView");
   el("placeLabel").textContent = !d ? "입력창 연결" : asking ? "모델 추천 질문" :
-    place() + (applied && !analysisFor() ? " · 적용 후" : " · 현재 초안");
+    (applied && !analysisFor()) ? "지금 입력창에 들어간 글" : place() + " · 내가 쓴 글";
   const content = options?.paused ? "코칭을 다시 시작하면 초안을 확인할게."
     : !d ? "ChatGPT나 Claude 입력창에 쓴 글을 여기에 보여줄게." : d.text;
   if (view.textContent !== content) view.textContent = content;
@@ -400,18 +464,37 @@ function render() {
 
   renderReply(level);
 
-  const [name, description] = stages[previewDegree ? 4 : level - 1];
+  const g = graduationView(previewDegree ? 5 : level);
   el("recordPage").classList.toggle("diploma", level === 5 || previewDegree);
   el("previewDegree").hidden = level === 5 || options?.paused;
   el("previewDegree").textContent = previewDegree ? "성장 기록으로" : "졸업식 미리보기";
   el("ribbon").textContent = previewDegree ? "미리보기 · 성장 기록은 그대로예요"
-    : level === 5 ? "GRADUATE   ·   LV. 5" : "LEVEL 0" + level + " / 05";
-  el("stage").textContent = name;
-  el("stageTip").textContent = description;
-  el("done").textContent = snapshot?.stats.independent ?? 0;
-  el("adopted").textContent = snapshot?.stats.applied ?? 0;
-  el("checked").textContent = snapshot?.stats.analyzed ?? 0;
-  document.querySelectorAll(".steps i").forEach((step, i) => step.classList.toggle("done", previewDegree || i < level));
+    : g.graduated ? "GRADUATE · LV. 5" : "LEVEL 0" + g.level + " / 05";
+  el("stage").textContent = g.current[0];
+  el("stageTip").textContent = g.current[1];
+  el("nextLabel").textContent = g.graduated ? "졸업" : "다음 단계";
+  el("nextName").textContent = g.graduated ? "GHOST 졸업장" : g.next[0];
+  el("whyGraduate").textContent = g.why;
+  const crit = el("criteria");
+  if (crit.dataset.key !== g.level + ":" + g.graduated) {
+    crit.replaceChildren();
+    for (const item of g.criteria) add(crit, "li", item, g.graduated ? "done" : "");
+    crit.dataset.key = g.level + ":" + g.graduated;
+  }
+  const tallyEl = el("tally");
+  const tally = resultTally(snapshot?.stats);
+  const sig = tally.map(r => r.count).join(",");
+  if (tallyEl.dataset.sig !== sig) {
+    tallyEl.replaceChildren();
+    for (const row of tally) {
+      const cell = add(tallyEl, "div");
+      add(cell, "dt", row.label);
+      add(cell, "dd", row.count === null ? "집계 전" : String(row.count), row.count === null ? "na" : "");
+    }
+    tallyEl.dataset.sig = sig;
+  }
+  el("recordNote").textContent = "‘이대로 충분해’ 수와 ‘최근 20개’ 기준 진행률은 아직 집계하지 못해 숫자로 보여주지 못해.";
+  document.querySelectorAll(".steps i").forEach((step, i) => step.classList.toggle("done", i < g.level));
   for (const key of ["paused", "autoLocal", "showHints"]) {
     el(key).checked = !!options?.[key] && !(key !== "paused" && level === 5);
     el(key).disabled = !options || busy || (key !== "paused" && level === 5);
@@ -538,6 +621,34 @@ el("position").onclick = () => {
   if (host) host.send("home");
   else { anchor = { x: innerWidth - 126, y: innerHeight - 107 }; show(""); }
 };
+el("resetSize").onclick = () => applyBubble(defaultBubble());
+
+// 모서리 손잡이로 말풍선 폭·높이 조절. 창은 활성화되지 않아 입력창 포커스를 뺏지 않는다.
+const resizer = el("resizer");
+resizer.onpointerdown = event => {
+  if (event.button !== 0 || !event.isPrimary || resize) return;
+  event.preventDefault();
+  const b = bubble ?? defaultBubble();
+  resize = { id: event.pointerId, x: event.screenX, y: event.screenY, w: b.width, h: b.height };
+  resizer.setPointerCapture(event.pointerId);
+  document.body.classList.add("resizing");
+  latestRegions = "";       // 다음 layout 에서 "창 전체 받기"를 다시 보낸다
+  schedule();
+};
+resizer.onpointermove = event => {
+  if (!resize || resize.id !== event.pointerId) return;
+  applyBubble({ width: resize.w + (event.screenX - resize.x), height: resize.h + (event.screenY - resize.y) });
+};
+function endResize(event) {
+  if (!resize || (event && resize.id !== event.pointerId)) return;
+  const id = resize.id;
+  resize = null;
+  document.body.classList.remove("resizing");
+  if (resizer.hasPointerCapture(id)) resizer.releasePointerCapture(id);
+  latestRegions = "";       // 정상 받기 영역(캐릭터·말풍선)으로 복구
+  schedule();
+}
+resizer.onpointerup = resizer.onpointercancel = resizer.onlostpointercapture = endResize;
 el("erase").onclick = async () => {
   if (!confirmErase) {
     confirmErase = true;
@@ -633,6 +744,10 @@ host?.listen((event, value) => {
     render();
   }
   if (event === "anchor") { anchor = value; schedule(); }
+  // main 이 창을 화면 안으로 맞춘 실제 크기. 그 크기에서 말풍선 크기를 되돌려 반영한다(되울림 방지).
+  if (event === "resized" && value && typeof value.width === "number" && typeof value.height === "number") {
+    applyBubble(bubbleForWindow(value), { tellHost: false });
+  }
   if (event === "action") {
     if (value === "open") show("editor");
     if (value === "progress") openRecord();
@@ -640,6 +755,7 @@ host?.listen((event, value) => {
   }
 });
 host?.send("ready");
+loadBubble();        // 저장된 말풍선 크기를 화면 안으로 맞춰 적용하고 창 크기를 요청한다
 greet(greeting);
 showPose("wave", 3300);
 

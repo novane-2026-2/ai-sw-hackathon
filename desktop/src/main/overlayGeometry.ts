@@ -21,3 +21,11 @@ export function dragPosition(startCursor: Point, startWin: Point, cursor: Point)
 export function initialPosition(area: Rect, size: { width: number; height: number }, margin = 24): Point {
   return clampToArea({ x: area.x + area.width - size.width - margin, y: area.y + area.height - size.height - margin, ...size }, area)
 }
+
+/** 창 크기를 최소 크기와 작업 영역 사이로 맞춘다. 화면이 최소보다 작으면 화면을 넘지 않게 화면을 우선한다. */
+export function clampSize(size: { width: number; height: number }, area: Rect,
+                         min: { width: number; height: number }): { width: number; height: number } {
+  const fit = (want: number, lo: number, max: number) =>
+    Math.round(Math.min(Math.max(Number.isFinite(want) ? want : lo, Math.min(lo, max)), Math.max(1, max)))
+  return { width: fit(size.width, min.width, area.width), height: fit(size.height, min.height, area.height) }
+}

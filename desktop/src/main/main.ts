@@ -12,7 +12,7 @@
 //   GHOST_API_EXTERNAL=1          이미 떠 있는 개발 서버에 GHOST_API_TOKEN·GHOST_PORT 로 연결
 // 서버 연결에 실패하면 "연결 안 됨"으로 표시한다. 몰래 데모로 바꾸지 않는다.
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -21,7 +21,7 @@ import { MockAnalyzer, type Analyzer } from './analyzer'
 import { allowedLlmEnv, ApiServer, DEFAULT_PORT, parsePort, realServerSpec, resolveServerRoot, type ServerSpec } from './apiServer'
 import { HelperClient, resolveHelperPath } from './helperClient'
 import { sameDrive } from './fileUrl'
-import { clampToArea, dragPosition, initialPosition, type Point } from './overlayGeometry'
+import { clampSize, clampToArea, dragPosition, initialPosition, type Point } from './overlayGeometry'
 import { Session } from './session'
 import { FakeTarget, UnavailableTarget, type TargetPort } from './target'
 import { trayPng } from './trayIcon'
@@ -48,7 +48,10 @@ isolateProvider(process.env, false)
 const smokeDataDir = SMOKE ? mkdtempSync(path.join(os.tmpdir(), 'ghost-smoke-')) : null
 if (smokeDataDir) app.setPath('userData', smokeDataDir)
 const POLL_MS = 250
-const OVERLAY_SIZE = { width: 396, height: 640 }
+// 말풍선(내용) 기본 폭 400 + 여백 28 = 창 폭 428. 최소 말풍선 320/300 + 여백 = 창 최소 348/484.
+const DEFAULT_OVERLAY = { width: 428, height: 640 }
+const MIN_OVERLAY = { width: 348, height: 484 }
+let overlaySize = { ...DEFAULT_OVERLAY }
 const PAUSE_SHORTCUT = 'CommandOrControl+Alt+G'
 const CONNECTED_LABEL = '로컬 분석'
 
@@ -225,10 +228,44 @@ async function showHandoff(): Promise<void> {
   }
 }
 
+const sizeFile = () => path.join(app.getPath('userData'), 'pet-size.json')
+function restoreSize(): { width: number; height: number } {
+  try {
+    const p = JSON.parse(readFileSync(sizeFile(), 'utf8')) as { width?: unknown; height?: unknown }
+    if (typeof p?.width === 'number' && typeof p?.height === 'number') {
+      return clampSize({ width: p.width, height: p.height }, screen.getPrimaryDisplay().workArea, MIN_OVERLAY)
+    }
+  } catch { /* 처음 실행이거나 설정이 없다 */ }
+  return { ...DEFAULT_OVERLAY }
+}
+function saveSize(): void {
+  try { writeFileSync(sizeFile(), JSON.stringify(overlaySize)) } catch { /* 크기 저장은 선택 사항 */ }
+}
+
+// 유령(pet) 화면이 요청한 말풍선 창 크기를 화면 안으로 맞춰 적용한다. 활성화·포커스는 건드리지 않는다.
+function resizeOverlay(value: unknown): void {
+  if (!overlay || overlay.isDestroyed()) return
+  const v = value as { width?: unknown; height?: unknown } | null
+  if (typeof v?.width !== 'number' || typeof v?.height !== 'number') return
+  const b = overlay.getBounds()
+  const area = screen.getDisplayMatching(b).workArea
+  const size = clampSize({ width: v.width, height: v.height }, area, MIN_OVERLAY)
+  if (size.width !== overlaySize.width || size.height !== overlaySize.height) {
+    overlaySize = size
+    // 왼쪽 위를 기준으로 늘리고, 화면을 벗어나면 작업 영역 안으로 되돌린다.
+    const p = clampToArea({ x: b.x, y: b.y, ...size }, area)
+    overlay.setBounds({ ...p, ...size })
+    saveSize()
+  }
+  // 실제 적용 크기를 화면에 알린다(렌더러가 CSS 를 맞춘다).
+  overlay.webContents.send('ghostpet:event', 'resized', overlaySize)
+}
+
 function createOverlay(): BrowserWindow {
-  const pos = initialPosition(screen.getPrimaryDisplay().workArea, OVERLAY_SIZE)
+  overlaySize = restoreSize()
+  const pos = initialPosition(screen.getPrimaryDisplay().workArea, overlaySize)
   const win = new BrowserWindow({
-    ...OVERLAY_SIZE,
+    ...overlaySize,
     ...pos,
     frame: false,
     transparent: true,
@@ -291,8 +328,8 @@ function startDrag(): void {
     const next = dragPosition(drag.startCursor, drag.startWin, cursor)
     // DPI·다중 모니터: 커서가 있는 모니터의 작업 영역 안으로 맞춘다.
     const area = screen.getDisplayNearestPoint(cursor).workArea
-    const p = clampToArea({ ...next, ...OVERLAY_SIZE }, area)
-    overlay.setBounds({ ...p, ...OVERLAY_SIZE })
+    const p = clampToArea({ ...next, ...overlaySize }, area)
+    overlay.setBounds({ ...p, ...overlaySize })
   }, 16)
   drag = { timer, startCursor, startWin, until: Date.now() + 15_000 }
 }
@@ -306,7 +343,7 @@ function stopDrag(): void {
     const b = overlay.getBounds()
     const area = screen.getDisplayMatching(b).workArea
     const p = clampToArea(b, area)
-    overlay.setBounds({ ...p, ...OVERLAY_SIZE })
+    overlay.setBounds({ ...p, ...overlaySize })
   }
 }
 
@@ -319,15 +356,15 @@ function nudgeOverlay(value: unknown): void {
   if (!dx && !dy) return
   const b = overlay.getBounds()
   const area = screen.getDisplayMatching(b).workArea
-  const p = clampToArea({ x: b.x + dx, y: b.y + dy, ...OVERLAY_SIZE }, area)
-  overlay.setBounds({ ...p, ...OVERLAY_SIZE })
+  const p = clampToArea({ x: b.x + dx, y: b.y + dy, ...overlaySize }, area)
+  overlay.setBounds({ ...p, ...overlaySize })
 }
 
 // 유령(pet) 화면의 "위치 복원".
 function homeOverlay(): void {
   if (!overlay || overlay.isDestroyed()) return
-  const pos = initialPosition(screen.getPrimaryDisplay().workArea, OVERLAY_SIZE)
-  overlay.setBounds({ ...pos, ...OVERLAY_SIZE })
+  const pos = initialPosition(screen.getPrimaryDisplay().workArea, overlaySize)
+  overlay.setBounds({ ...pos, ...overlaySize })
 }
 
 function togglePause(): void {
@@ -393,6 +430,7 @@ function registerIpc(): void {
     if (event === 'start') startDrag()
     else if (event === 'stop') stopDrag()
     else if (event === 'step') nudgeOverlay(value)
+    else if (event === 'resize') resizeOverlay(value)
     else if (event === 'home') homeOverlay()
     else if (event === 'menu') tray?.popUpContextMenu()
     else if (event === 'quit') app.quit()
@@ -497,7 +535,7 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision })
     s = await wait((s) => s.undoId !== null && !s.busy)
     await paint()
-    const appliedMessage = document.getElementById('reply').textContent.includes('적용했어')
+    const appliedMessage = document.getElementById('reply').textContent.includes('제안을 썼어')
     const second = await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision })
     const appliedText = s.draft.text
     if (s.connection !== 'demo') s = await wait((s) => s.stats.applied === 1)
@@ -518,9 +556,9 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     const area = screen.getPrimaryDisplay().workArea
     const cursor = screen.getCursorScreenPoint()
     win.setBounds({
-      ...OVERLAY_SIZE,
-      x: cursor.x < area.x + area.width / 2 ? area.x + area.width - OVERLAY_SIZE.width : area.x,
-      y: cursor.y < area.y + area.height / 2 ? area.y + area.height - OVERLAY_SIZE.height : area.y,
+      ...overlaySize,
+      x: cursor.x < area.x + area.width / 2 ? area.x + area.width - overlaySize.width : area.x,
+      y: cursor.y < area.y + area.height / 2 ? area.y + area.height - overlaySize.height : area.y,
     })
     let touched = false
     const watch = setInterval(() => { touched ||= cursorInside() }, 5)

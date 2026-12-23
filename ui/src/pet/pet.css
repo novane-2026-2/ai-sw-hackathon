@@ -44,12 +44,25 @@ button:focus-visible,input:focus-visible { outline:3px solid #9273ee; outline-of
 .icon[aria-pressed="true"] { background:#ece5ff; color:#5334b1; }
 .icon svg { width:20px; height:20px; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round; }
 .close { font:21px/1 Arial,sans-serif; }
-#panel { width:min(344px,calc(100vw - 28px)); display:flex; flex-direction:column; max-height:calc(100vh - 184px); }
+/* 말풍선 크기: 사용자가 끌어 정한 --bubble-w/h 를 쓰되 최소 320px, 화면을 넘지 않게. */
+#panel { position:relative; width:clamp(320px, var(--bubble-w,400px), calc(100vw - 28px));
+  display:flex; flex-direction:column; max-height:min(var(--bubble-h,456px), calc(100vh - 184px)); }
+/* 에디터에서는 높이를 정해 두어 제안문 칸이 공간을 채우며 커지고, 버튼이 아래에 고정된다. */
+#panel.tall { height:min(var(--bubble-h,456px), calc(100vh - 184px)); }
 header { flex:none; padding:11px 11px 8px 19px; gap:3px; }
 .brand { padding:5px; font:bold 16px/1 var(--mono); letter-spacing:1px; }
 #level { padding:2px 8px; margin-left:2px; border-radius:6px; color:var(--purple); font:bold 12px/1.5 var(--mono); }
 .space { flex:1; }
-#scroll { overflow-y:auto; padding:6px 18px 12px; scrollbar-width:thin; scrollbar-color:#d5cbea transparent; }
+#scroll { flex:1; min-height:0; overflow-y:auto; padding:6px 18px 12px; scrollbar-width:thin; scrollbar-color:#d5cbea transparent; }
+/* 에디터: 바깥 스크롤을 끄고(이중 스크롤 방지) 안쪽 #editorScroll 하나만 스크롤한다. */
+#panel.tall #scroll { display:flex; flex-direction:column; overflow:hidden; padding-bottom:4px; }
+#editorPage { display:flex; flex-direction:column; min-height:0; flex:1; }
+#editorScroll { flex:1; min-height:0; overflow-y:auto; margin:0 -4px; padding:0 4px;
+  scrollbar-width:thin; scrollbar-color:#d5cbea transparent; }
+/* 버튼은 스크롤하지 않고 항상 아래에 보인다. */
+#editorActions { flex:none; margin-top:4px; padding-top:9px; border-top:1px solid var(--line); background:var(--paper); }
+#replyActions:empty { display:none; }
+#replyActions:not(:empty) { margin-top:6px; }
 .actions,.row { gap:6px; flex-wrap:wrap; }
 .actions button { min-height:34px; }
 .primary { background:var(--purple); color:white; padding-inline:16px; }
@@ -63,14 +76,21 @@ header { flex:none; padding:11px 11px 8px 19px; gap:3px; }
   border:1px solid var(--line); border-radius:12px; background:#f7f6fc; scrollbar-width:thin; }
 #remotePage .note { margin:9px 0; }
 #reply .source { color:var(--purple); font-weight:700; margin:0 0 8px; font-size:12px; }
-#reply .suggestion { background:#f4f1ff; border-radius:12px; padding:11px 12px; margin-bottom:10px;
-  font-size:14px; color:var(--ink); white-space:pre-wrap; unicode-bidi:plaintext; max-height:116px; overflow:auto; scrollbar-width:thin; }
+/* "GHOST 제안"은 보라색. 새로 생기거나 바뀐 부분만 강조한다(색 + 밑줄·굵게로, 색만으로 구분하지 않는다). */
+#reply .suggestion { background:#f1ecff; border:1px solid #d9cffb; border-radius:12px; padding:11px 12px; margin-bottom:4px;
+  font-size:14px; color:var(--ink); white-space:pre-wrap; unicode-bidi:plaintext; user-select:text; }
+#reply .suggestion .chg { background:#e3d6ff; border-bottom:2px solid var(--purple); font-weight:700; border-radius:3px; padding:0 1px; }
+#reply .label.ghost { color:var(--purple); }
+#reply .diff-legend { font-size:11px; color:var(--purple); font-weight:700; margin:0 0 8px; }
+#reply .diff-legend u { text-decoration:none; background:#e3d6ff; border-bottom:2px solid var(--purple); border-radius:3px; padding:0 3px; }
+#reply .applied-label { color:var(--mint); }
 .draft-head { display:flex; align-items:center; gap:4px; justify-content:space-between; margin-bottom:5px; }
 #handoff { padding:3px 6px; color:var(--purple); font-size:12px; flex:none; }
 .read-label { font-size:11px; font-weight:700; color:var(--muted); margin:0; }
-#draftView.draft { border:1px solid #e0daf0; background:#faf8ff; border-radius:12px; padding:10px 11px;
-  font-size:13px; line-height:1.5; color:var(--ink); white-space:pre-wrap; unicode-bidi:plaintext; word-break:break-word; overflow-wrap:anywhere;
-  max-height:120px; overflow:auto; scrollbar-width:thin; user-select:text; min-height:38px; margin-bottom:9px; }
+/* "내가 쓴 글"(입력창의 글)은 회색 — 아래 보라색 "GHOST 제안"과 한눈에 구분된다. */
+#draftView.draft { border:1px solid #e2dfea; background:#f3f2f6; border-radius:12px; padding:10px 11px;
+  font-size:13px; line-height:1.5; color:#45425c; white-space:pre-wrap; unicode-bidi:plaintext; word-break:break-word; overflow-wrap:anywhere;
+  user-select:text; min-height:38px; margin-bottom:9px; }
 #draftView.empty { color:#807998; }
 #moveNudge { border:1px solid #d9cffb; background:#f4f1ff; border-radius:13px; padding:11px 13px; margin-bottom:10px; }
 #moveNudge strong { display:block; font-size:14px; color:var(--ink); }
@@ -100,9 +120,25 @@ h1 { font-size:17px; font-weight:800; letter-spacing:-.5px; margin:3px 0 10px; }
 #recordPage #degree { padding:11px 14px; }
 #recordPage dl { margin:10px 0 6px; }
 #recordPage .note { margin:8px 0; line-height:1.55; }
-#recordPage #stage { margin:3px 0 9px; }
-#recordPage #stageTip { margin:9px 0 0; }
+#recordPage #stage { font-size:23px; margin:2px 0 9px; }
+#recordPage #stageTip { margin:9px 0 0; font-size:14px; }
 #recordPage .actions button { flex:auto; padding-inline:8px; }
+/* 성장 화면: 지금/다음 단계를 크게, 기준은 체크리스트로, 본문은 14px 이상. */
+.stage-label { font:bold 11px/1.4 var(--mono); letter-spacing:1px; color:#8a6fd8; margin:0; }
+#nextStage { margin-top:12px; padding-top:11px; border-top:1px dashed #d8cff2; }
+#nextName { font-size:17px; color:var(--ink); }
+#whyGraduate { font-size:14px; color:#54448f; margin:6px 0 0; line-height:1.6; word-break:keep-all; }
+.diploma #whyGraduate { color:#8a5a12; }
+.record-h { font-size:14px; margin:15px 0 8px; }
+.checklist { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.checklist li { display:flex; gap:9px; align-items:flex-start; font-size:14px; line-height:1.5; word-break:keep-all; }
+.checklist li::before { content:"○"; color:var(--muted); font-weight:700; flex:none; }
+.checklist li.done::before { content:"✓"; color:var(--mint); }
+#tally { display:flex; gap:8px; margin:8px 0; }
+#tally div { flex:1; text-align:center; padding:10px 6px; background:#f6f5f8; border-radius:11px; border:none; }
+#tally dt { font-size:12px; color:var(--muted); margin-bottom:5px; word-break:keep-all; }
+#tally dd { margin:0; font:bold 20px/1.1 var(--mono); color:var(--ink); }
+#tally dd.na { font-size:13px; color:var(--muted); font-weight:700; }
 .steps { display:flex; gap:4px; max-width:195px; margin:auto; }
 .steps i { height:7px; flex:1; border-radius:2px; background:#dcd5ed; }
 .steps i.done { background:var(--purple); }
@@ -119,6 +155,13 @@ dl div:last-child { border-right:none; }
 dt { font-size:12px; color:var(--muted); } dd { margin:4px 0; font:bold 19px/1.2 var(--mono); }
 .note { font-size:12px; color:var(--muted); line-height:1.7; word-break:keep-all; }
 .wide { width:100%; }
+/* 말풍선 크기 조절 손잡이: 오른쪽 아래 모서리. 창은 활성화되지 않으므로 포커스를 뺏지 않는다. */
+#resizer { position:absolute; right:0; bottom:0; width:22px; height:22px; padding:3px; z-index:2;
+  display:flex; align-items:flex-end; justify-content:flex-end; color:#b4a9d6; cursor:nwse-resize; touch-action:none; }
+#resizer:hover { color:var(--purple); }
+#resizer svg { width:11px; height:11px; stroke:currentColor; stroke-width:1.5; fill:none; stroke-linecap:round; }
+.resizing, .resizing * { user-select:none !important; }
+body.resizing #surface { transition:none; }
 label { justify-content:space-between; padding-block:9px; border-bottom:1px solid var(--line); cursor:pointer; }
 input[type="checkbox"] { appearance:none; width:36px; height:21px; background:#dfdbe9; border-radius:15px;
   padding:3px; margin:0; cursor:pointer; }

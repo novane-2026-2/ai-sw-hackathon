@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { advisorName, advisorPreview, sameAdvisorPreview, opacity, position, levelOf,
   practicePlan, remotePreview, samePreview, visibleAdvice } from "../src/pet/policy.mjs";
 import { NUDGE_AFTER, canNudge, emptyMoves, shouldNudge, trackMoves } from "../src/pet/handoff.mjs";
+import { BUBBLE, clampBubble, defaultBubble, windowForBubble, bubbleForWindow,
+  diffSpans, hasChange, resultName, resultTally, graduationView } from "../src/pet/view.mjs";
 
 test("move nudge counts new drafts per target and suggests only once", () => {
   const draft = (id, rev = 1, source = "accessibility") => ({ draftId: id, revision: rev, source, platform: "chatgpt" });
@@ -29,6 +31,76 @@ test("the ghost never nudges first when graduated, paused or auto-bubbles off", 
   assert.equal(canNudge({ ...base, stats: { level: 5 } }), false);
   assert.equal(canNudge(null), false);
   assert.equal(canNudge({ settings: null, stats: { level: 1 } }), false);
+});
+
+test("bubble keeps within the screen: small laptop and 125% / 150% zoom", () => {
+  // 처음 폭 400, 최소 320. 창은 말풍선에 여백을 더한 크기다.
+  assert.deepEqual(defaultBubble(), { width: 400, height: 456 });
+  assert.deepEqual(windowForBubble({ width: 400, height: 456 }), { width: 428, height: 640 });
+  assert.deepEqual(bubbleForWindow({ width: 428, height: 640 }), { width: 400, height: 456 });
+
+  // 넉넉한 화면: 기본값 그대로.
+  assert.deepEqual(clampBubble(defaultBubble(), { width: 1920, height: 1040 }), { width: 400, height: 456 });
+
+  // 작은 노트북(1366×768, 작업표시줄 제외 ≈728), 100% 배율.
+  assert.deepEqual(clampBubble(defaultBubble(), { width: 1366, height: 728 }), { width: 400, height: 456 });
+  // 아주 큰 값을 끌어도 화면을 넘지 않는다.
+  assert.deepEqual(clampBubble({ width: 9000, height: 9000 }, { width: 1366, height: 728 }),
+    { width: 1338, height: 544 });
+
+  // 같은 노트북, 125% 배율 → DIP ≈ 1093×582. 높이는 화면에 맞춰 줄고 폭 400은 유지.
+  assert.deepEqual(clampBubble(defaultBubble(), { width: 1093, height: 582 }), { width: 400, height: 398 });
+  // 150% 배율 → DIP ≈ 911×485. 높이가 더 줄어든다.
+  assert.deepEqual(clampBubble(defaultBubble(), { width: 911, height: 485 }), { width: 400, height: 301 });
+
+  // 최소(320)보다도 화면이 작으면 화면을 우선한다(최소를 넘겨서라도 화면 안에).
+  const tiny = clampBubble(defaultBubble(), { width: 300, height: 300 });
+  assert.ok(tiny.width <= 300 - BUBBLE.marginW && tiny.height <= 300 - BUBBLE.marginH);
+});
+
+test("suggestion highlights only the changed parts; plain text is left for apply/copy", () => {
+  // 짧은 글: 바뀐 토큰만 changed=true.
+  const before = "이 PPT 좀 줄여줘.";
+  const after = "이 발표 자료의 분량을 5분에 맞게 줄여줘.";
+  const spans = diffSpans(before, after);
+  assert.equal(spans.map(s => s.text).join(""), after);          // 조각을 이으면 제안문 그대로
+  assert.ok(hasChange(spans));
+  assert.ok(spans.some(s => s.changed && s.text.includes("발표")));
+  assert.ok(spans.some(s => !s.changed && s.text.includes("줄여줘")));
+
+  // 바뀐 게 없으면 강조하지 않는다.
+  assert.equal(hasChange(diffSpans("같은 글", "같은 글")), false);
+
+  // 1,000자 글: 앞부분만 더해도 강조는 더한 부분에만, 나머지는 공통.
+  const base = "가".repeat(1000);
+  const grown = "먼저, " + base;
+  const big = diffSpans(base, grown);
+  assert.equal(big.map(s => s.text).join(""), grown);
+  assert.equal(big[0].changed, true);
+  assert.equal(big[0].text, "먼저, ");
+  assert.ok(big.slice(1).every(s => !s.changed));                 // 1,000자 공통 부분은 강조 없음
+});
+
+test("result labels name the outcome without inventing the pass-clean count", () => {
+  assert.equal(resultName("self"), "직접 고쳤어");
+  assert.equal(resultName("used"), "제안을 썼어");
+  assert.equal(resultName("enough"), "이대로 충분해");
+  const rows = resultTally({ independent: 4, applied: 2, copied: 1 });
+  assert.deepEqual(rows.map(r => [r.label, r.count]),
+    [["직접 고쳤어", 4], ["제안을 썼어", 3], ["이대로 충분해", null]]);  // 집계 못 하는 값은 지어내지 않는다
+});
+
+test("graduation view shows stage, next stage and a criteria checklist", () => {
+  const mid = graduationView(3);
+  assert.equal(mid.graduated, false);
+  assert.equal(mid.current[0], "스스로 다듬기");
+  assert.equal(mid.next[0], "졸업 준비");
+  assert.equal(mid.why, "이제 도움 없이도 잘 쓰니까, 먼저 끼어들지 않을게.");
+  assert.ok(mid.criteria.length >= 2);
+  const grad = graduationView(5);
+  assert.equal(grad.graduated, true);
+  assert.equal(grad.next, null);
+  assert.equal(graduationView(0).level, 1);   // 범위를 벗어나면 1단계로 본다
 });
 
 test("pet approval is exact, including time, location, provider and copy-only drafts", () => {

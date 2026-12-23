@@ -31,28 +31,33 @@
           </header>
           <div id="scroll">
             <div id="editorPage">
-              <div class="draft-head">
-                <p class="read-label" id="placeLabel">입력창에서 읽은 글</p>
-                <button id="handoff" class="plain" title="새 대화로 이사" hidden>대화 이사 ↗</button>
-              </div>
-              <div id="moveNudge" role="status" hidden>
-                <strong>여기서 여러 번 새로 물어봤네. 새 대화로 옮겨 볼까?</strong>
-                <p>대화 길이를 잰 건 아니고 새로 물어본 횟수로 어림했어. 옮기면 지금까지 정한 걸 깔끔하게 이어갈 수 있어.</p>
-                <div class="actions">
-                  <button type="button" id="moveGo" class="primary">이사하기</button>
-                  <button type="button" id="moveStay" class="plain">계속하기</button>
+              <div id="editorScroll">
+                <div class="draft-head">
+                  <p class="read-label" id="placeLabel">입력창에서 읽은 글</p>
+                  <button id="handoff" class="plain" title="새 대화로 이사" hidden>대화 이사 ↗</button>
                 </div>
+                <div id="moveNudge" role="status" hidden>
+                  <strong>여기서 여러 번 새로 물어봤네. 새 대화로 옮겨 볼까?</strong>
+                  <p>대화 길이를 잰 건 아니고 새로 물어본 횟수로 어림했어. 옮기면 지금까지 정한 걸 깔끔하게 이어갈 수 있어.</p>
+                  <div class="actions">
+                    <button type="button" id="moveGo" class="primary">이사하기</button>
+                    <button type="button" id="moveStay" class="plain">계속하기</button>
+                  </div>
+                </div>
+                <div id="draftView" class="draft mine" aria-live="polite"></div>
+                <div id="reply" aria-live="polite" hidden></div>
+                <div id="notice" role="status"></div>
               </div>
-              <div id="draftView" class="draft" aria-live="polite"></div>
-              <div class="actions">
-                <button id="askBack" class="plain" hidden>원래 제안으로</button>
-                <button id="askModel" class="plain" title="이 작업엔 어떤 모델이 좋아?" hidden>모델 추천</button>
-                <button id="advise" hidden>프롬프트 조언</button>
-                <span class="space"></span>
-                <button class="primary" id="review">검토하기</button>
+              <div id="editorActions">
+                <div class="actions">
+                  <button id="askBack" class="plain" hidden>원래 제안으로</button>
+                  <button id="askModel" class="plain" title="이 작업엔 어떤 모델이 좋아?" hidden>모델 추천</button>
+                  <button id="advise" hidden>프롬프트 조언</button>
+                  <span class="space"></span>
+                  <button class="primary" id="review">검토하기</button>
+                </div>
+                <div id="replyActions" class="actions"></div>
               </div>
-              <div id="reply" aria-live="polite" hidden></div>
-              <div id="notice" role="status"></div>
             </div>
             <section id="remotePage" aria-labelledby="remoteTitle" hidden>
               <h1 id="remoteTitle">이 초안만 검토할까?</h1>
@@ -69,17 +74,22 @@
               <div id="degree">
                 <div aria-hidden="true" class="ornaments">✦　✧　✦</div>
                 <p id="ribbon"></p>
+                <p class="stage-label">지금 단계</p>
                 <h1 id="stage"></h1>
                 <div class="steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
                 <p id="stageTip"></p>
+                <div id="nextStage">
+                  <p class="stage-label" id="nextLabel">다음 단계</p>
+                  <strong id="nextName"></strong>
+                  <p id="whyGraduate"></p>
+                </div>
               </div>
-              <dl>
-                <div><dt>직접 개선</dt><dd id="done"></dd></div>
-                <div><dt>제안 적용</dt><dd id="adopted"></dd></div>
-                <div><dt>총 분석</dt><dd id="checked"></dd></div>
-              </dl>
+              <h2 class="record-h">졸업 기준</h2>
+              <ul id="criteria" class="checklist"></ul>
+              <h2 class="record-h">지금까지</h2>
+              <dl id="tally"></dl>
               <section id="practice" aria-label="역량별 코칭" hidden></section>
-              <p class="note">최근 과제 최대 20개 중 직접 고친 초안이 15개 이상이고 비율이 80% 이상이면 졸업해. 제안을 적용하거나 복사한 초안은 직접 개선에 포함되지 않아.</p>
+              <p class="note" id="recordNote"></p>
               <div class="actions">
                 <button id="previewDegree">졸업식 미리보기</button>
                 <button class="primary" id="resume">코칭으로 돌아가기</button>
@@ -94,12 +104,16 @@
               <p id="preferenceNote" class="note"></p>
               <div class="actions">
                 <button id="position">위치 복원</button>
+                <button id="resetSize">기본 크기로</button>
                 <button id="erase" class="plain">기록 삭제</button>
                 <button id="quit" class="plain">종료</button>
               </div>
             </div>
           </div>
           <footer><span id="lamp"></span><span id="status">로컬 코치 연결 중</span><span class="space"></span><span id="detail">외부 전송 꺼짐</span></footer>
+          <div id="resizer" role="separator" aria-label="말풍선 크기 조절" title="끌어서 말풍선 크기 조절">
+            <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M9 2 2 9 M9 6 6 9"/></svg>
+          </div>
         </div>
       </div>
       <span class="tail" aria-hidden="true"></span>
