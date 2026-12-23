@@ -6,6 +6,12 @@
 .handoff .columns > div { min-width: 0 }
 .handoff section { padding: 18px 22px; margin-bottom: 16px }
 .handoff h2 { font-size: 16px }
+.handoff .guide { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 16px; padding: 0; list-style: none; font-size: 14px; font-weight: bold; color: #463f63 }
+.handoff .guide li { display: flex; align-items: center; gap: 7px }
+.handoff .step { display: inline-flex; align-items: center; justify-content: center; width: 21px; height: 21px; flex: none; border-radius: 50%; background: #5e23fa; color: white; font: bold 12px/1 monospace; vertical-align: middle }
+.handoff h2 .step, .handoff .substep .step { margin-right: 8px }
+.handoff .substep { display: flex; align-items: center; font-size: 15px; margin: 14px 0 0 }
+.handoff .optional { font-size: 11px; font-weight: normal; color: #5122c5; background: #eee6ff; border-radius: 8px; padding: 2px 7px; margin-left: 6px }
 .handoff .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap }
 .handoff .meter { margin-top: 16px }
 .handoff .meter b { color: #5e23fa; font: bold 26px monospace }

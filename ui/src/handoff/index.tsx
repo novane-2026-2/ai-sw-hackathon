@@ -85,25 +85,15 @@ function Handoff() {
       <span className="badge">{real ? "●　내 대화 · 기기 내 편집" : "●　시연용 예시 · 추정값"}</span></header>
     <main>
       <h1>새 대화로 이사</h1>
+      <ol className="guide">
+        <li><b>1</b> 내 대화 가져오기</li>
+        <li><b>2</b> 내용 확인하고 다듬기</li>
+        <li><b>3</b> 새 대화 열어 붙여넣기</li>
+      </ol>
       <div className="columns">
         <div>
           <section>
-            <div className="line"><h2>발표 PPT 만들기</h2><b>대화 {count} / {turns.length}회</b></div>
-            <div className="line meter"><span>이번에 다시 읽는 토큰(추정)</span><b>{fmt(previous)}</b></div>
-            <div className="chart" aria-hidden="true">
-              {history.map((n, i) => <div key={i}><i style={{height: i < count ? n / history[history.length - 1] * 100 + "%" : 0}} /></div>)}
-            </div>
-            <small>답변은 앞부분만 보여요. 계산에는 전체를 써요.</small>
-            <div className="exchange">
-              {count ? <><p><b>나</b> {turns[count-1][0]}</p><p><b>AI</b> {turns[count-1][1].slice(0, 76)}…</p></>
-                : <p>5분 발표를 준비하는 동안 이전 대화가 얼마나 쌓이는지 살펴보세요.</p>}
-            </div>
-            <button className="primary" disabled={playing || busy || !!real} onClick={() => {
-              setCount(1); edit(false); setDemo(sample); say(""); show("");
-            }}>{playing ? "예시 대화 재생 중…" : "예시 대화 재생"}</button>
-          </section>
-          <section>
-            <div className="line"><h2>내 대화 가져오기</h2>
+            <div className="line"><h2><span className="step">1</span>내 대화 가져오기</h2>
               <button className="choice" disabled={busy} onClick={() => copy()}>정리 부탁 글 복사</button></div>
             <p>지금 대화 중인 AI에게 복사한 글을 보내고, 받은 답을 여기에 붙여 넣으세요.</p>
             <textarea aria-label="네 칸 요약 답변" placeholder="목표, 정한 것, 지킬 조건, 남은 일 순서로 네 줄" value={answer}
@@ -111,11 +101,28 @@ function Handoff() {
                 const text = e.target.value;
                 paste(text); show("");
                 const result = parse(text);
-                if (result) {
-                  setReal(result); say("네 칸을 채웠어요. 보내기 전에 내용을 확인하세요."); show("");
+                if (result && "values" in result) {
+                  setReal(result.values); say("네 칸을 채웠어요. 보내기 전에 내용을 확인하세요.");
+                } else if (result && "ambiguous" in result) {
+                  say("어느 칸에 들어갈 내용인지 확실하지 않아요. 네 줄을 직접 확인해 바로잡아 주세요. 기존 네 칸은 유지돼요.");
                 } else say(text.trim() ? "각 줄을 ‘목표: 내용’처럼 입력해 주세요. 기존 네 칸은 유지돼요." : "");
               }} />
             {real && <button onClick={() => { setReal(null); paste(""); say(""); show(""); }}>내 요약 지우고 예시로 돌아가기</button>}
+          </section>
+          <section>
+            <div className="line"><h2>예시로 먼저 보기 <span className="optional">선택</span></h2><b>대화 {count} / {turns.length}회</b></div>
+            <div className="line meter"><span>이번에 다시 읽는 토큰(추정)</span><b>{fmt(previous)}</b></div>
+            <div className="chart" aria-hidden="true">
+              {history.map((n, i) => <div key={i}><i style={{height: i < count ? n / history[history.length - 1] * 100 + "%" : 0}} /></div>)}
+            </div>
+            <small>답변은 앞부분만 보여요. 계산에는 전체를 써요.</small>
+            <div className="exchange">
+              {count ? <><p><b>나</b> {turns[count-1][0]}</p><p><b>AI</b> {turns[count-1][1].slice(0, 76)}…</p></>
+                : <p>발표 PPT 예시로, 5분 발표를 준비하는 동안 이전 대화가 얼마나 쌓이는지 살펴보세요.</p>}
+            </div>
+            <button className="primary" disabled={playing || busy || !!real} onClick={() => {
+              setCount(1); edit(false); setDemo(sample); say(""); show("");
+            }}>{playing ? "예시 대화 재생 중…" : "예시 대화 재생"}</button>
           </section>
         </div>
         <div>
@@ -142,7 +149,7 @@ function Handoff() {
             {!editing && <button className="primary" disabled={!suggest} onClick={() => edit(true)}>이사 준비</button>}
           </section>}
           {ready && <section>
-            <h2>{real ? "내 대화" : "발표 PPT 예시"} · 이사 준비</h2>
+            <h2><span className="step">2</span>{real ? "내 대화" : "발표 PPT 예시"} 확인하고 다듬기</h2>
             <div className="fields">{titles.map((title, i) => <label key={title}>{title}
               <textarea rows={2} value={values[i]} onChange={e => {
                 const next = values.slice();
@@ -155,6 +162,7 @@ function Handoff() {
               <small>요금제에 따라 선택할 수 있는 모델이 달라요.</small>
             </article>
             <details><summary>새 대화에 넣을 글 미리보기</summary><p>{compose(values)}</p></details>
+            <h3 className="substep"><span className="step">3</span>새 대화 열기</h3>
             <div className="row">{(["ChatGPT","Claude"] as const).map(site =>
               <button key={site} className={site === "ChatGPT" ? "primary" : "choice"}
                 disabled={busy || values.some(s => !s.trim())} onClick={() => copy(site)}>복사하고 {site} 열기</button>)}</div>
