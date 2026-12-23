@@ -68,6 +68,8 @@ def advice(text: str, counts: tuple[int, int], choice: str | None, level: int) -
         return Advice()
     q = normalize("NFKC", text).strip().casefold()
     short = re.sub(r"\s+", "", q)
+    # NFKC converts compatibility jamo such as ㅠ into conjoining jamo.
+    short = re.sub(r"[큐ᅮ]+(?=[.!?~, …]*$)", "", short)
     vague = bool(short and not _VAGUE.sub("", short))
     image = bool(images and _IMAGE.search(q))
     pdf = bool(pdfs and _PDF.search(q))

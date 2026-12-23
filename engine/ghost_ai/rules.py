@@ -285,6 +285,11 @@ def inspect(text: str, context: str, choice: str | None, level: int) -> Advice:
         if choice is not None:
             return Advice("tip", "preserve", "교정 범위가 정해져 있어 이전 선택은 적용하지 않았어.")
         return Advice()
+    # Summarising existing correspondence does not imply a new recipient or channel.
+    if (re.search(r"공지|안내문|모집글|메일|편지|e-?mail", q)
+            and re.search(r"요약|간추|번역", q)
+            and not re.search(r"작성|써|만들|보내|보낼|게시|올려", q)):
+        return Advice()
     action = bool(re.search(rf"{_WRITE}|{_EDIT}|{_SHORTEN}", q))
     decision = None
     # A locked target ("장수는 그대로") excludes a choice, it does not tell us what to shorten.
@@ -311,6 +316,11 @@ def inspect(text: str, context: str, choice: str | None, level: int) -> Advice:
             return suggest(append(text, "요청한 부분만 수정하고 나머지 동작과 공개 인터페이스는 유지해줘."),
                            "preserve", level, "유지할 동작을 짚으면 코드 전체를 다시 받거나 검토할 일을 줄일 수 있어.",
                            "수정 범위와 유지할 동작을 함께 적어 봐.")
+    elif (action and re.search(r"메일|편지|e-?mail", q)
+          and re.search(r"첨부(?:했|한|드렸|한다|합니|하였|드린|하겠)|동봉(?:했|한|드렸)", q)):
+        # Telling someone a file is attached already gives the purpose.
+        if not re.search(rf"{_AUDIENCE}|{_LENGTH}|정중|존댓말", q):
+            decision = MAIL_READER
     elif action and re.search(r"메일|이메일|편지|e-?mail", q):
         if not re.search(r"문의|면담|일정|약속|미팅|신청|요청|감사|사과|제출|결석|교환|취소|회신|답장|축하|공지|안내|거절|지각|부탁드|초대|협업|휴가|연장|불참|확인", q) and not re.search(_EDIT, q):
             decision = MAIL_GOAL
@@ -320,7 +330,7 @@ def inspect(text: str, context: str, choice: str | None, level: int) -> Advice:
         if not re.search(rf"{_FORMAT}|{_LENGTH}|단톡|카톡|카카오톡|게시판|인스타|sns|디스코드|문자|채팅|슬랙", q):
             decision = NOTICE
     elif re.search(r"여행|관광|여정", q) and re.search(r"일정|코스|계획|짜\s*줘", q) and action:
-        if not re.search(rf"{_FORMAT}|예산|가성비|비용|동선|이동|휴식|여유|숙소|맛집|중심|위주|교통|걷|가족|부모님|아이와|혼자|관광지|경비|체력", q):
+        if not re.search(rf"{_FORMAT}|예산|가성비|비용|동선|이동|휴식|여유|숙소|맛집|중심|위주|교통|걷|가족|부모님|아이와|혼자|관광지|경비|체력|지하철|버스|도보|렌터카|기차|열차|\d+\s*일로\s*(?:줄|바|늘)", q):
             decision = TRAVEL
     elif document and re.search(_WRITE, q) and not re.search(_AUDIENCE, q):
         decision = PRESENT
