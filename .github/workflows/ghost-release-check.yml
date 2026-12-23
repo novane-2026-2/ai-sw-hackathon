@@ -1,16 +1,14 @@
-name: GHOST 1.1.0 in-app model setup retry
+name: GHOST CPU inference diagnostic on Linux
 on:
   push:
     branches: ['test/ghost-1.1.0-clean-win']
 permissions:
   contents: read
 jobs:
-  verify:
-    runs-on: windows-latest
-    timeout-minutes: 21
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 11
     env:
-      PYTHONUTF8: '1'
-      PYTHONDONTWRITEBYTECODE: '1'
       OLLAMA_NO_CLOUD: '1'
       OLLAMA_HOST: '127.0.0.1:11434'
       OLLAMA_NUM_PARALLEL: '1'
@@ -19,69 +17,29 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Check unused Windows VM, download the published installer, verify SHA-256
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Install isolated CPU runtime and dependencies
         run: |
-          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize,FreePhysicalMemory
-          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors
-          Get-PSDrive -PSProvider FileSystem | Select-Object Name,Free
-          if ((Get-Command ollama -ErrorAction SilentlyContinue) -or (Test-Path "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe") -or (Test-Path "$env:USERPROFILE\.ollama\models") -or (Test-Path "$env:APPDATA\GHOST\local-model.json")) { throw 'VM not fresh' }
-          $tag = gh api "repos/$env:GITHUB_REPOSITORY/commits/v1.1.0" --jq .sha
-          if ($tag -ne 'ee5fefdc393d54bebf871425cca5d09ab2eaa997') { throw 'Unexpected release revision' }
-          gh release download v1.1.0 --pattern GHOST.Setup.1.1.0.exe --repo "$env:GITHUB_REPOSITORY"
-          $hash=(Get-FileHash 'GHOST.Setup.1.1.0.exe').Hash
-          if ($hash -ne '5a1f57b213a10feab2b3cacd839ddcbae348dedebd8fde024c64d0a109ac3e69') { throw 'Unexpected release installer hash' }
-          Write-Host "CHECK verified_clean_installer $hash"
-      - name: Install EXE silently on new profile and smoke test the installed app
-        id: appcheck
-        timeout-minutes: 5
+          set -eu
+          free -h
+          df -h .
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -q -r server/requirements.txt
+          curl -fsSL --max-time 220 --retry 1 https://github.com/ollama/ollama/releases/download/v0.40.25/ollama-linux-amd64.tar.zst -o "$RUNNER_TEMP/ollama.tar.zst"
+          echo "48dae470e2cf4a5d42d36dcf8a9364facef4bd277bf2a7a5e7518a9991d4ef99  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/runtime"
+          tar -C "$RUNNER_TEMP/runtime" --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" --exclude='*cuda*' --exclude='*vulkan*' --exclude='*rocm*' --exclude='*jetpack*'
+          rm "$RUNNER_TEMP/ollama.tar.zst"
+      - name: Check the exact 9B model and compare native and extended review deadlines
         run: |
-          $dest="$env:RUNNER_TEMP\GhostQA"
-          $setup=Start-Process -FilePath .\GHOST.Setup.1.1.0.exe -ArgumentList "/S /D=$dest" -Wait -PassThru
-          if ($setup.ExitCode -ne 0) {throw 'NSIS exit error'}
-          $app="$dest\GHOST.exe"
-          $svc="$dest\resources\service\ghost-service.exe"
-          if (!(Test-Path $app) -or !(Test-Path $svc) -or !(Test-Path "$dest\resources\helper\GhostUia.exe")) { throw 'Incomplete install' }
-          "GHOST_EXE=$app" >> $env:GITHUB_ENV
-          "SERVICE_EXE=$svc" >> $env:GITHUB_ENV
-          Write-Host "CHECK installed $($setup.ExitCode)"
-          $smoke=Start-Process -FilePath $app -ArgumentList '--ghost-test' -PassThru -Wait -NoNewWindow -RedirectStandardOutput smoke.log -RedirectStandardError smoke.err
-          Get-Content smoke.log,smoke.err
-          if ($smoke.ExitCode -ne 0 -or !(Select-String -Path smoke.log,smoke.err -SimpleMatch 'PASS Electron + FastAPI + local engine')) { throw 'Installed smoke failed' }
-      - name: Fetch verified official Windows Ollama installer and test tools
-        run: |
-          npm.cmd --prefix qa install --no-save --no-audit --no-fund playwright-core@1.56.1
-          if ($LASTEXITCODE) {throw 'Playwright setup'}
-          python -m pip install tiktoken
-          if ($LASTEXITCODE) {throw 'tiktoken'}
-          $file="$env:RUNNER_TEMP\OllamaSetup.exe"
-          curl.exe -fsSL --retry 2 --max-time 330 'https://github.com/ollama/ollama/releases/download/v0.40.25/OllamaSetup.exe' -o $file
-          if ($LASTEXITCODE -or (Get-FileHash $file).Hash -ne '60604424688d1f4faf091db6fc83b7c995124f2f5880ef49385108cd8fad2489') { throw 'Ollama download checksum' }
-          "OLLAMA_SETUP_FILE=$file" >> $env:GITHUB_ENV
-          Write-Host 'CHECK verified_OllamaSetup v0.40.25'
-      - name: Exercise first-run UI, install Ollama and download qwen3.5 9B
-        timeout-minutes: 17
-        run: node qa/setup.cjs
-      - name: Test real Qwen and the installed GHOST service separately
-        id: inference
-        timeout-minutes: 8
-        run: python -u qa/probe.py
-      - name: Check verified in-app path
-        run: |
-          $r=Get-Content setup-result.json -Raw|ConvertFrom-Json
-          if (!$r.downloaded -or !$r.enabled) {throw 'Application setup not verified'}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: GHOST-110-AppCheck
-          path: |
-            setup-result.json
-          retention-days: 7
-          if-no-files-found: warn
+          set -eu
+          export PATH="$RUNNER_TEMP/runtime/bin:$PATH"
+          ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --retry-connrefused --retry 8 -fsS http://127.0.0.1:11434/api/version
+          ollama pull qwen3.5:9b > "$RUNNER_TEMP/load.log" 2>&1
+          ollama list
+          ollama list | grep -q 56671c2ab938
+          free -h
+          .venv/bin/python -u qa/linux_probe.py
+          test "$(git diff --name-only ee5fefdc393d54bebf871425cca5d09ab2eaa997 HEAD -- server engine | wc -l)" = 0
