@@ -255,7 +255,8 @@ function toggleOverlay(): void {
 
 function updateTray(s: Snapshot): void {
   if (!tray) return
-  const status = s.settings.paused ? '일시정지 중' : s.draft ? `초안 읽는 중(${s.draft.canApply ? '직접 적용 가능' : '복사만'})` : '대기 중'
+  const place = session?.place()
+  const status = s.settings.paused ? '일시정지 중' : s.draft && place ? `${place} 초안 읽는 중(${s.draft.canApply ? '직접 적용 가능' : '복사만'})` : '대기 중'
   const conn = s.connection === 'demo' ? '데모(가짜 분석)' : s.connection === 'online' ? CONNECTED_LABEL : '연결 안 됨'
   tray.setToolTip(`GHOST · ${status} · ${conn}`)
   tray.setImage(nativeImage.createFromBuffer(trayPng(s.settings.paused)))
@@ -290,6 +291,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('ghost:getState', (e) => {
     if (!trusted(e) || !session) throw new Error('untrusted')
+    e.sender.send('ghost:place', session.place())
     return session.getState()
   })
   ipcMain.handle('ghost:command', async (e, raw: unknown) => {
@@ -362,6 +364,7 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     s = await wait((s) => s.draft && s.draft.source !== 'manual')
     ask.sameSuggestion = s.analysis !== null && s.analysis.suggestionId === before
     const a = s.analysis
+    const applyLabel = document.getElementById('apply').textContent
     const forged = await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision, text: 'x' })
     await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision })
     s = await wait((s) => s.undoId !== null && !s.busy)
@@ -371,7 +374,7 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     if (s.connection !== 'demo') s = await wait((s) => s.stats.applied === 1)
     await g.command({ type: 'undo', undoId: s.undoId })
     s = await wait((s) => s.undoId === null && !s.busy && s.stats.undone === 1)
-    return { forged: forged.code, second: second.code, appliedText, appliedMessage, ask, engine: a.usage.engine, model: a.usage.model, stats: s.stats, restored: s.draft.text }
+    return { forged: forged.code, second: second.code, appliedText, appliedMessage, applyLabel, ask, engine: a.usage.engine, model: a.usage.model, stats: s.stats, restored: s.draft.text }
   })()`)
   // 클릭 통과: 처음엔 통과 → 카드 위 포인터면 받음 → 투명 모서리면 다시 통과. 일시정지 왕복.
   const readStyle = async (): Promise<Record<string, unknown>> => (helper ? await helper.windowStyle(hwndOf(win)) : {})
@@ -432,7 +435,7 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
   const askOk = ask['status'] === 'tip' && (ask['skill'] === 'model' || (REAL && ask['skill'] === 'skills')) && ask['shown'] === true && ask['applyHidden'] === true && ask['sameSuggestion'] === true
   const flowOk = askOk && flow['forged'] === 'BAD_REQUEST' && flow['second'] === 'STALE'
     && typeof flow['appliedText'] === 'string' && (flow['appliedText'] as string).startsWith('슬라이드 수와 순서를 유지')
-    && flow['appliedMessage'] === '적용했어요! 확인하고 직접 전송하세요.'
+    && flow['appliedMessage'] === '적용했어요! 확인하고 직접 전송하세요.' && flow['applyLabel'] === 'Allow · ChatGPT에 적용'
     && (!REAL || flow['engine'] === 'local')
     && flow['restored'] === '이 PPT 좀 줄여줘.' && fakeTarget?.textOf('fake-1') === '이 PPT 좀 줄여줘.'
   checks['flowOk'] = flowOk
@@ -476,7 +479,10 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc()
     overlay = createOverlay()
     session.subscribe((s) => {
-      if (overlay && !overlay.isDestroyed()) overlay.webContents.send('ghost:state', s)
+      if (overlay && !overlay.isDestroyed()) {
+        overlay.webContents.send('ghost:place', session?.place() ?? null) // 상태보다 먼저 보낸다
+        overlay.webContents.send('ghost:state', s)
+      }
       updateTray(s)
     })
     shortcutRegistered = globalShortcut.register(PAUSE_SHORTCUT, togglePause)

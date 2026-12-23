@@ -38,6 +38,9 @@
   `undoId`가 새 값으로 바뀌고 `busy=false`, `error=null`일 때로 판단한다. 실패 이유는 `Snapshot.error.message`나 `Receipt`에 있다.
 - **`ask`의 답**은 `draft.source='manual'`인 별도 초안과 그 `analysis`로 온다. 원래 제안으로 돌아가려면 그 초안의
   `draftId`·`revision`으로 `keep`을 보낸다(통계에 세지 않는다). 규격에 새 명령을 더하지 않았다.
+- **적용 위치 이름:** 규격의 `platform`으로는 Claude 웹과 앱을 가를 수 없다. 그래서 preload 가
+  `<html data-ghost-place="Claude 앱">`처럼 이름만 알려 준다(`window.ghost`와 규격은 그대로). 버튼에
+  "Claude 앱에 적용"처럼 보여 준다. 값이 없으면 입력창 초안이 없는 것이다.
 - `retry`·`completed` 버튼과 `clearHistory` 확인 단계는 화면에서 만든다. `stats`는 서버 값이다.
 
 **5번 통합**

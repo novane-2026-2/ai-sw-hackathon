@@ -36,17 +36,22 @@ function codeLen(s: string): number {
   return n
 }
 
+/** preload 가 상태와 함께 알려 주는 적용 위치(예: "Claude 앱"). */
+function place(): string {
+  return document.documentElement.dataset['ghostPlace'] ?? '입력창'
+}
+
 function statusText(s: Snapshot): string {
   if (s.settings.paused) return '일시정지 중이에요. 입력창을 읽지 않아요.'
   if (s.busy && s.draft?.source === 'manual') return '어떤 모델이 맞는지 보는 중…'
   if (s.busy) return s.analysis === null && s.undoId === null ? '살펴보는 중…' : '입력창에 쓰는 중…'
-  if (!s.draft) return 'ChatGPT 입력창에 글을 쓰면 여기에 보여요. (빈 입력창은 초안이 아니에요)'
+  if (!s.draft) return 'ChatGPT 나 Claude 입력창에 글을 쓰면 여기에 보여요. (빈 입력창은 초안이 아니에요)'
   const a = s.analysis
   if (s.draft.source === 'manual') return a?.skill === 'model' ? '이런 모델이 잘 맞아요. 바꾸는 건 직접 골라 주세요.' : '이 작업에 도움이 될 방법이에요.'
   if (!a) return '분석을 누르면 살펴볼게요.'
   if (a.status === 'pass') return '좋은 초안이에요! 바꿀 게 없어요.'
   if (a.status === 'clarify') return '하나만 골라 주세요.'
-  if (a.status === 'suggest') return s.draft.canApply ? '이렇게 바꾸면 어때요? Allow 를 눌러야 적용돼요.' : '이 입력창은 직접 바꿀 수 없어 복사만 할 수 있어요.'
+  if (a.status === 'suggest') return s.draft.canApply ? `이렇게 바꾸면 어때요? Allow 를 누르면 ${place()}에 적용돼요.` : '이 입력창은 직접 바꿀 수 없어 복사만 할 수 있어요.'
   return '팁이 있어요.'
 }
 
@@ -71,7 +76,7 @@ function render(s: Snapshot): void {
   const d = s.draft
   ui.draft.textContent = d ? d.text : '(없음)'
   const asking = d?.source === 'manual'
-  ui.draftMeta.textContent = d ? `· ${d.draftId} rev${d.revision} · ${codeLen(d.text)}자 · ${asking ? '질문' : d.canApply ? '직접 적용 가능' : '복사만'}` : ''
+  ui.draftMeta.textContent = d ? `· ${d.draftId} rev${d.revision} · ${codeLen(d.text)}자 · ${asking ? '질문' : d.canApply ? `${place()}에 적용` : `${place()} (복사만)`}` : ''
   // 질문 답은 별도 수동 초안으로 온다. 원래 초안과 제안은 main 에 그대로 있다.
   ui.draftLabel.textContent = asking ? '물어본 내용' : '읽은 초안'
   ui.review.hidden = asking
@@ -100,6 +105,7 @@ function render(s: Snapshot): void {
   ui.rewrite.textContent = suggest ? a.rewrite : ''
   ui.tip.textContent = a?.tip ?? ''
   ui.apply.hidden = !suggest
+  ui.apply.textContent = d?.canApply ? `Allow · ${place()}에 적용` : `${place()}: 복사만 가능`
   ui.copy.hidden = !suggest
   ui.apply.disabled = !suggest || s.busy || !d?.canApply
   ui.copy.disabled = !suggest || s.busy

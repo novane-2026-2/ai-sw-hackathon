@@ -103,14 +103,16 @@ npm run dev:demo:fake # 가짜 분석기 + 가짜 입력창(Chrome 없이 화면
   | 이름 | 프로세스 | 주소 | 서명자(유효해야 함) | 입력창 | 직접 적용 |
   |---|---|---|---|---|---|
   | `chatgpt-web` | chrome | https, chatgpt.com | - | 편집 요소 | 가능 |
-  | `claude-web` | chrome | https, claude.ai | - | Edit, `box`, ProseMirror | **확인 전: 복사만** |
-  | `claude-app` | claude | https, claude.ai | Anthropic, PBC | Edit, `box`, ProseMirror | **확인 전: 복사만** |
-  | `chatgpt-app` | ChatGPT | 안 읽힘(읽히면 chatgpt.com) | OpenAI OpCo, LLC | Edit, ProseMirror | **확인 전: 복사만** |
+  | `claude-web` | chrome | https, claude.ai | - | Edit, `box`, ProseMirror | 가능 |
+  | `claude-app` | claude | https, claude.ai | Anthropic, PBC | Edit, `box`, ProseMirror | 가능 |
+  | `chatgpt-app` | ChatGPT | 안 읽힘(읽히면 chatgpt.com) | OpenAI OpCo, LLC | Edit, ProseMirror | **이름이 "무엇이든 요청하세요"일 때만** |
 
   크롬 **주소창·검색창·브라우저 UI**는 웹 문서 밖이라 주소가 없어 걸러진다.
-- 확인 전 대상은 앱에서 `canApply=false`이고 도우미의 `serve`도 쓰기를 거부한다. `roundtrip`·`replace`에
-  `--target <이름>`을 **직접 적었을 때만** 써 볼 수 있다. 이때도 포커스·앱·주소·원문 확인은 똑같다.
-  실제로 확인한 뒤 `Targets.cs`에서 `Verified = true`로 바꾼다.
+- ChatGPT 앱에는 메시지 입력창과 수정 칸을 가르는 AutomationId 가 없다. 그래서 요소 이름(Name)이 확인된 안내
+  문구("무엇이든 요청하세요")와 같을 때만 쓴다. 다르거나 비어 있으면 `canApply=false`로 복사만 된다.
+  앱 언어를 바꾸거나 문구가 바뀌면 복사만 되므로, 새 문구를 확인한 뒤 `Targets.cs`의 `WriteNames`에 더한다.
+- `roundtrip`·`replace`에 `--target <이름>`을 적으면 그 대상이 아닐 때 거부한다. 새 대상을 더할 때는 `Verified`를
+  빼 두면 복사만 되고, `--target`을 직접 적었을 때만 써 볼 수 있다.
 - 다음도 만족해야 한다.
   - 포커스 요소가 **페이지 전체 문서 자체가 아닐 것**
   - **암호란이 아닐 것**, 그리고 Text/Value 패턴을 가진 **편집 요소**일 것
@@ -131,8 +133,8 @@ npm run dev:demo:fake # 가짜 분석기 + 가짜 입력창(Chrome 없이 화면
 
 - **ChatGPT 앱은 주소를 알려 주지 않는다.** 그래서 대화를 바꿨는지 주소로는 알 수 없고, 같은 입력 요소인지와
   원문이 그대로인지만 확인한다.
-- **Claude 의 빈 입력창 안내 문구는 후보만 넣었다.** 실제 문구가 다르면 빈 입력창을 사용자 글로 볼 수 있다.
-  빈 입력창에서 `probe`로 확인해 주세요. 사용자 글로 나오면 그 문구를 `Targets.cs`와 `session.ts`에 더한다.
+- **빈 입력창 안내 문구가 바뀌면** 빈 입력창을 사용자 글로 볼 수 있다. `probe`로 확인하고 새 문구를
+  `Targets.cs`와 `session.ts`에 더한다.
 
 - **확인과 쓰기 사이 간격은 0이 아니다.** UI Automation 에는 잠금이 없어서, ④ 원문 확인과
   ⑤ 쓰기 사이(수 ms)에 사용자가 친 글자는 덮어써질 수 있다. 순서를 바꿔 간격을 최소로 줄였고,
@@ -217,6 +219,9 @@ dotnet build desktop/uia-helper -c Release
   - **바꾼 글이 ChatGPT에 실제로 전송되는 것까지 확인됨(2026-12-23).** (전송은 사용자가 직접 했다.
     도구는 전송을 절대 하지 않는다.)
 - **앱에서 확인됨(2026-12-23):** 실제 ChatGPT 일반 채팅에서 읽기, 질문 선택, Allow 적용. (실제 서버를 연결하기 전이라 분석 결과는 가짜였다.)
+- **Claude 웹·Claude 앱·ChatGPT 앱에서 확인됨(2026-12-23):** `roundtrip`, `replace`, 바뀐 글이 실제로 전송되는 것
+  (전송은 사용자가 직접 했다), 빈 입력창 판정.
+- **미확인:** Claude 웹·앱과 ChatGPT 앱에서 유령 창의 Allow 로 적용하는 것, ChatGPT 앱의 수정 칸이 복사만 되는 것.
 - **미확인:** `dev:real`(실제 서버·엔진)로 실제 ChatGPT에서 하는 전체 흐름.
   빈 입력창에서 안내 문구가 실제로 접근성 텍스트에 나오는지도 아직 모른다(`probe`·`read`로 확인).
 

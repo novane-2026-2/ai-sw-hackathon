@@ -8,6 +8,7 @@ namespace GhostUia
     //
     //  - 브라우저는 주소(https + 호스트)로, 앱은 프로세스 이름 + 유효한 서명자로 확인한다.
     //  - 값이 하나라도 다르거나 확인할 수 없으면 거부한다.
+    //  - WriteNames 가 있으면 요소 이름(Name)이 그 안내 문구와 같을 때만 쓴다. 다르거나 비어 있으면 읽기와 복사만 된다.
     //  - Verified=false 는 읽기와 복사만 된다(canApply=false). 사용자가 실제 앱에서 확인한 뒤에만 true 로 바꾼다.
     internal sealed record AllowedTarget(string Id, string Platform, string Process)
     {
@@ -17,10 +18,21 @@ namespace GhostUia
         public string? ControlType { get; init; }
         public string? AutomationId { get; init; }
         public string? ClassToken { get; init; }
+        public string[]? WriteNames { get; init; }
         public bool Verified { get; init; }
+
+        // trial: 사용자가 --target 으로 이 대상을 직접 적었다. 이름 조건은 이때도 지킨다.
+        internal bool MayWrite(string elementName, bool trial, out string reason)
+        {
+            reason = "";
+            if (!Verified && !trial) { reason = "아직 직접 적용을 확인하지 않은 앱입니다(복사만 가능)."; return false; }
+            if (WriteNames is null || WriteNames.Contains(Uia.NormalizeForEmpty(elementName))) return true;
+            reason = "메시지 입력창인지 확인할 수 없습니다(복사만 가능).";
+            return false;
+        }
     }
 
-    internal sealed record Observed(string Process, string? Scheme, string? Host, string ControlType, string AutomationId, string ClassName);
+    internal sealed record Observed(string Process, string? Scheme, string? Host, string ControlType, string AutomationId, string ClassName, string Name);
 
     internal static class Targets
     {
@@ -29,13 +41,18 @@ namespace GhostUia
         internal static readonly AllowedTarget[] All =
         {
             new("chatgpt-web", "chatgpt", "chrome") { Host = "chatgpt.com", Verified = true },
-            new("claude-web", "claude", "chrome") { Host = "claude.ai", ControlType = Edit, AutomationId = "box", ClassToken = ProseMirror },
-            new("claude-app", "claude", "claude") { Host = "claude.ai", Signer = "Anthropic, PBC", ControlType = Edit, AutomationId = "box", ClassToken = ProseMirror },
-            new("chatgpt-app", "chatgpt", "ChatGPT") { HostIfRead = "chatgpt.com", Signer = "OpenAI OpCo, LLC", ControlType = Edit, ClassToken = ProseMirror },
+            new("claude-web", "claude", "chrome") { Host = "claude.ai", ControlType = Edit, AutomationId = "box", ClassToken = ProseMirror, Verified = true },
+            new("claude-app", "claude", "claude") { Host = "claude.ai", Signer = "Anthropic, PBC", ControlType = Edit, AutomationId = "box", ClassToken = ProseMirror, Verified = true },
+            // 메시지 입력창과 수정 칸을 가르는 AutomationId 가 없어 이름으로 구분한다.
+            new("chatgpt-app", "chatgpt", "ChatGPT")
+            {
+                HostIfRead = "chatgpt.com", Signer = "OpenAI OpCo, LLC", ControlType = Edit, ClassToken = ProseMirror,
+                WriteNames = new[] { "무엇이든 요청하세요" }, Verified = true,
+            },
         };
 
-        // roundtrip·replace 의 --target 으로 고를 수 있는 이름(아직 확인 전인 대상).
-        internal static IEnumerable<string> TrialIds => All.Where(t => !t.Verified).Select(t => t.Id);
+        // roundtrip·replace 의 --target 으로 고를 수 있는 이름. 적으면 그 대상이 아닐 때 거부한다.
+        internal static IEnumerable<string> TrialIds => All.Where(t => t.Id != "chatgpt-web").Select(t => t.Id);
 
         // 빈 입력창에서 접근성 텍스트로 읽힐 수 있는 안내 문구. src/main/session.ts 의 목록과 같아야 한다(테스트로 확인).
         // 끝의 말줄임표는 빼고 적는다. Claude 문구는 후보이며 실제 화면에서 확인해야 한다.

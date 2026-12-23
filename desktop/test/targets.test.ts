@@ -24,14 +24,20 @@ function classify(cases: Case[]): Judged[] {
 const EDIT = { kind: 'target', controlType: 'ControlType.Edit', className: 'tiptap ProseMirror' }
 const claudeWeb: Case = { ...EDIT, process: 'chrome', url: 'https://claude.ai/chat/abc', automationId: 'box' }
 const claudeApp: Case = { ...EDIT, process: 'claude', url: 'https://claude.ai/chat/abc', automationId: 'box', signer: 'Anthropic, PBC' }
-const chatgptApp: Case = { ...EDIT, process: 'ChatGPT', automationId: '', signer: 'OpenAI OpCo, LLC' }
+const chatgptApp: Case = { ...EDIT, process: 'ChatGPT', automationId: '', name: '무엇이든 요청하세요', signer: 'OpenAI OpCo, LLC' }
 const chatgptWeb: Case = { kind: 'target', process: 'chrome', url: 'https://chatgpt.com/c/abc' }
 const without = (c: Case, key: string): Case => Object.fromEntries(Object.entries(c).filter(([k]) => k !== key))
 
-test('허용 대상 네 곳: 크롬 chatgpt.com 만 직접 적용, 나머지는 읽기와 복사만', { skip }, () => {
+test('허용 대상 네 곳은 모두 직접 적용할 수 있다', { skip }, () => {
   assert.deepEqual(classify([chatgptWeb, claudeWeb, claudeApp, chatgptApp]).map((r) => [r.target, r.platform, r.mayWrite]), [
-    ['chatgpt-web', 'chatgpt', true], ['claude-web', 'claude', false], ['claude-app', 'claude', false], ['chatgpt-app', 'chatgpt', false],
+    ['chatgpt-web', 'chatgpt', true], ['claude-web', 'claude', true], ['claude-app', 'claude', true], ['chatgpt-app', 'chatgpt', true],
   ])
+})
+
+test('ChatGPT 앱은 이름이 확인된 안내 문구와 같을 때만 쓰고, 아니면 읽기와 복사만 된다', { skip }, () => {
+  const named = (name: string): Case => ({ ...chatgptApp, name })
+  const r = classify([without(chatgptApp, 'name'), named(''), named('메시지 편집'), named('무엇이든 물어보세요'), named('무엇이든 요청하세요. 수정'), named('무엇이든\u00A0요청하세요 ')])
+  assert.deepEqual(r.map((x) => [x.target, x.mayWrite]), [...Array(5).fill(['chatgpt-app', false]), ['chatgpt-app', true]])
 })
 
 test('하나라도 다르거나 확인할 수 없으면 거부한다', { skip }, () => {
@@ -97,7 +103,7 @@ test('빈 입력창 안내 문구는 도우미와 main 모두 빈 글로 본다'
   assert.ok(!isBlankOrPlaceholder('Reply to Claude in English'))
 })
 
-test('--target 은 roundtrip·replace 에서 확인 전 대상에만 쓸 수 있다', { skip }, () => {
+test('--target 은 roundtrip·replace 에서 새 대상 세 곳만 받는다', { skip }, () => {
   const code = (...args: string[]) => spawnSync(exe!, args, { timeout: 20_000, windowsHide: true }).status
   const text = ['--expect', 'ghost-test-원문', '--to', 'ghost-test-새글']
   assert.equal(code('replace', '--delay', '0', '--target', 'chatgpt-web', ...text), 2)
@@ -107,9 +113,9 @@ test('--target 은 roundtrip·replace 에서 확인 전 대상에만 쓸 수 있
   assert.equal(code('roundtrip', '--delay', '0', '--target'), 2)
 })
 
-test('확인 전 앱: 분석 요청에 서비스가 실리고 Allow 는 막히며 복사는 된다', async () => {
+test('복사만 되는 입력창: 분석 요청에 서비스가 실리고 Allow 는 막히며 복사는 된다', async () => {
   const { session, target, copied } = setup({ canApply: false })
-  target.addField({ id: 'claude', text: '이 PPT 좀 줄여줘.', canApply: false, platform: 'claude' })
+  target.addField({ id: 'claude', text: '이 PPT 좀 줄여줘.', canApply: false, place: 'claude-app' })
   target.focus('claude')
   const d = (await pollAndSettle(session)).draft!
   assert.equal(d.platform, 'claude')

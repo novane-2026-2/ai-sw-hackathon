@@ -73,7 +73,7 @@ namespace GhostUia
             Console.WriteLine("  GhostUia undo      [--delay <초>] --expect <현재글> --to <원문>  현재글이 그대로일 때만 되돌리기");
             Console.WriteLine("  GhostUia serve                                    상시 모드: 표준 입출력 JSON 한 줄씩 (Electron main 전용)");
             Console.WriteLine();
-            Console.WriteLine("--target 은 아직 확인하지 않은 대상에 직접 써 볼 때만 적습니다: " + string.Join(", ", Targets.TrialIds));
+            Console.WriteLine("--target 을 적으면 그 대상이 아닐 때 거부합니다: " + string.Join(", ", Targets.TrialIds));
             Console.WriteLine("--expect/--to 글은 PowerShell 기록에 남습니다. 실제 대화 글 대신 시험용 문장을 쓰세요.");
             Console.WriteLine("직접 쓰기가 안 되면 우회하지 않고 '복사만 가능'으로 보고하고 멈춘다.");
             return ExitOk;
@@ -142,7 +142,6 @@ namespace GhostUia
                 Console.WriteLine();
                 Console.WriteLine("=== 2) 바꾸기 불가 === " + reason);
                 Console.WriteLine("우회(가짜 타이핑/클립보드/Enter)는 하지 않습니다. 이 입력창은 '복사만' 대상입니다.");
-                if (!t.MayWrite) Console.WriteLine("시험하려면 --target " + t.Allowed.Id + " 을 직접 적어 주세요.");
                 return ExitCopyOnly;
             }
 

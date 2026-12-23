@@ -14,16 +14,16 @@ test('inspect 코드에는 쓰기·포커스 이동·키 입력·클립보드 �
   assert.doesNotMatch(source('Inspect.cs'), /SetValue|GuardedWrite|SetFocus|SendKeys|SendInput|keybd_event|PostMessage|SendMessage|Clipboard|\.Invoke\(|\.Select\(|File\.(Write|Append)/)
 })
 
-test('쓰기는 GuardedWrite 한 곳뿐이고 직접 적용이 열린 대상은 크롬의 chatgpt.com 하나다', () => {
+test('쓰기는 GuardedWrite 한 곳뿐이고 직접 적용이 열린 대상은 확인을 마친 네 곳뿐이다', () => {
   const all = readdirSync(helperDir).filter((f) => f.endsWith('.cs')).map(source).join('\n')
   assert.equal(all.match(/\.SetValue\(/g)?.length, 1)
   assert.equal(all.match(/new Target\(/g)?.length, 1, '쓰기 대상은 ResolveFocused 에서만 만든다')
   const uia = source('Uia.cs')
   // 쓰기 직전에도 대상 확인(⓪·②)과 원문 확인(④)이 SetValue 앞에 있어야 한다.
   const guarded = uia.slice(uia.indexOf('WriteOutcome GuardedWrite('))
-  const order = ['if (!t.MayWrite)', 'Automation.Compare(focused, t.Element)', 'Identify(t.Element)', 'web?.url ?? "", t.Address', 'Same(cur.Text, expected)', 'vp.SetValue(to)'].map((s) => guarded.indexOf(s))
+  const order = ['if (!t.MayWrite(out string denied))', 'Automation.Compare(focused, t.Element)', 'Identify(t.Element)', 'web?.url ?? "", t.Address', 'Same(cur.Text, expected)', 'vp.SetValue(to)'].map((s) => guarded.indexOf(s))
   assert.ok(order.every((n, i) => n > (order[i - 1] ?? -1)), order.join())
-  assert.deepEqual([...source('Targets.cs').matchAll(/new\("([^"]+)".*Verified = true/g)].map((m) => m[1]), ['chatgpt-web'])
+  assert.deepEqual([...source('Targets.cs').matchAll(/new\("([^"]+)", "[^"]+", "[^"]+"\)/g)].map((m) => m[1]), ['chatgpt-web', 'claude-web', 'claude-app', 'chatgpt-app'])
   assert.doesNotMatch(source('Serve.cs'), /Inspect/)
 })
 

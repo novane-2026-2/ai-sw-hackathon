@@ -29,11 +29,11 @@ namespace GhostUia
                 else
                 {
                     Uri? u = S("url") is { } url ? new Uri(url) : null;
-                    var o = new Observed(S("process") ?? "", u?.Scheme, u?.Host, S("controlType") ?? "", S("automationId") ?? "", S("className") ?? "");
+                    var o = new Observed(S("process") ?? "", u?.Scheme, u?.Host, S("controlType") ?? "", S("automationId") ?? "", S("className") ?? "", S("name") ?? "");
                     SignerInfo Signer() => S("file") is { } file ? Signature.OfFile(file)
                         : S("signer") is { } name ? new SignerInfo(name, true, "") : SignerInfo.None("없음");
                     AllowedTarget? t = Targets.Match(o, Signer, out string reason);
-                    reply = new { target = t?.Id, platform = t?.Platform, mayWrite = t?.Verified ?? false, reason };
+                    reply = new { target = t?.Id, platform = t?.Platform, mayWrite = t?.MayWrite(o.Name, false, out _) ?? false, reason };
                 }
                 Console.WriteLine(JsonSerializer.Serialize(reply));
             }

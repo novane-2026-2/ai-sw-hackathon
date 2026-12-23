@@ -45,7 +45,7 @@ namespace GhostUia
             if (!editable)
                 throw new TargetException("편집 가능한 입력 요소가 아닙니다(유형: " + SafeControlType(el) + ").");
 
-            return new Target(el, allowed, web?.url ?? "", allowed.Verified || trialId == allowed.Id);
+            return new Target(el, allowed, web?.url ?? "", trialId == allowed.Id);
         }
 
         // 지금 이 요소가 허용 목록(Targets.cs)의 어느 대상인지 본다. 확인할 수 없으면 null.
@@ -54,7 +54,7 @@ namespace GhostUia
             string proc = SafeProcessName(el);
             (AutomationElement doc, string url)? web = FindWebDocument(el);
             Uri? u = web is null ? null : new Uri(web.Value.url);
-            var o = new Observed(proc, u?.Scheme, u?.Host, SafeControlType(el), SafeAutomationId(el), SafeClassName(el));
+            var o = new Observed(proc, u?.Scheme, u?.Host, SafeControlType(el), SafeAutomationId(el), SafeClassName(el), SafeName(el));
             AllowedTarget? t = Targets.Match(o, () => Signature.OfProcess(el.Current.ProcessId), out string reason);
             return (t, reason, web);
         }
@@ -62,9 +62,9 @@ namespace GhostUia
         // 쓰기 전 확인과 쓰기를 한곳에서 한다. expected / to 는 "논리 글"(안내 문구는 빈 글)이다.
         internal static WriteOutcome GuardedWrite(Target t, string expected, string to)
         {
-            // ⓪ 아직 실제 앱에서 확인하지 않은 대상에는 쓰지 않는다.
-            if (!t.MayWrite)
-                return WriteOutcome.Fail(WriteCode.CopyOnly, "아직 직접 적용을 확인하지 않은 앱입니다(복사만 가능).");
+            // ⓪ 확인하지 않은 앱이거나 메시지 입력창인지 알 수 없으면 쓰지 않는다. 이름은 지금 다시 읽는다.
+            if (!t.MayWrite(out string denied))
+                return WriteOutcome.Fail(WriteCode.CopyOnly, denied);
 
             // ① 같은 입력창에 아직 포커스가 있는가.
             AutomationElement? focused;
@@ -157,9 +157,7 @@ namespace GhostUia
 
         internal static bool CanWrite(Target t, out string reason)
         {
-            if (t.MayWrite) return CanWrite(t.Element, out reason);
-            reason = "아직 직접 적용을 확인하지 않은 앱입니다.";
-            return false;
+            return t.MayWrite(out reason) && CanWrite(t.Element, out reason);
         }
 
         internal static bool CanWrite(AutomationElement el, out string reason)
@@ -279,14 +277,15 @@ namespace GhostUia
         public AutomationElement Element { get; }
         public AllowedTarget Allowed { get; }
         public string Address { get; }   // 주소를 알려 주지 않는 앱은 ""
-        public bool MayWrite { get; }
-        public Target(AutomationElement element, AllowedTarget allowed, string address, bool mayWrite)
+        private readonly bool _trial;
+        public Target(AutomationElement element, AllowedTarget allowed, string address, bool trial)
         {
             Element = element;
             Allowed = allowed;
             Address = address;
-            MayWrite = mayWrite;
+            _trial = trial;
         }
+        internal bool MayWrite(out string reason) => Allowed.MayWrite(Uia.SafeName(Element), _trial, out reason);
     }
 
     internal sealed class DraftRead

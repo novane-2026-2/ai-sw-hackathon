@@ -120,6 +120,7 @@ namespace GhostUia
             return Ok(id, new()
             {
                 ["targetId"] = targetId,
+                ["target"] = t.Allowed.Id,
                 ["platform"] = t.Allowed.Platform,
                 ["text"] = d.Text,
                 ["empty"] = d.Empty,

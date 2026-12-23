@@ -19,7 +19,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AnalyzeRequest, Analysis, Command, Draft, Failure, GhostEvent, Panel, Platform, Receipt, Ref, Settings, Skill, Snapshot, Stats } from '../contract'
 import { AnalyzeError, type Analyzer, type HistoryPort } from './analyzer'
-import type { CaptureResult, TargetPort } from './target'
+import { PLACES, type CaptureResult, type PlaceId, type TargetPort } from './target'
 import { codePoints, fail, isValidAnalysis, MAX_TEXT } from './validate'
 
 /** 안내 문구를 도우미가 놓쳤을 때를 대비한 2차 방어. */
@@ -45,7 +45,7 @@ export type SessionDeps = {
 }
 
 type Bound = {
-  targetId: string; platform: Platform; draftId: string; revision: number; text: string; canApply: boolean
+  targetId: string; place: PlaceId; platform: Platform; draftId: string; revision: number; text: string; canApply: boolean
   changedAt: number    // 마지막으로 글이 바뀐(또는 조합 중이던) 시각
   autoDone: boolean    // 이 revision 은 자동 분석을 했거나 하지 않기로 함
   skill: Skill         // 이 초안에서 마지막으로 받은 분석의 분류(이벤트용)
@@ -105,6 +105,11 @@ export class Session {
 
   getState(): Snapshot {
     return structuredClone(this.snapshot)
+  }
+
+  /** 지금 초안을 어디에 적용하는지(예: "Claude 앱"). 규격의 Snapshot 에는 앱과 웹을 가르는 값이 없어 따로 준다. */
+  place(): string | null {
+    return this.bound ? PLACES[this.bound.place] : null
   }
 
   subscribe(listener: (s: Snapshot) => void): () => void {
@@ -330,7 +335,7 @@ export class Session {
       if (b) this.clearDraft('다른 입력창')
       this.closeAsk()
       this.bound = {
-        targetId: r.targetId, platform: r.platform, draftId: this.id('draft'), revision: 1, text: r.text, canApply: r.canApply,
+        targetId: r.targetId, place: r.place, platform: r.platform, draftId: this.id('draft'), revision: 1, text: r.text, canApply: r.canApply,
         changedAt: this.now(), autoDone: false,
         skill: 'none', coachedRev: null, helped: false, independentSent: false,
       }
@@ -546,7 +551,7 @@ export class Session {
           case 'TARGET_CHANGED':
           case 'NOT_TARGET':
             s.consumed = false // 아무것도 쓰지 않았다. 입력창을 다시 클릭하면 다시 시도할 수 있다.
-            this.error = fail('TARGET_CHANGED', '원래 입력창에 포커스가 없어 적용하지 않았습니다. ChatGPT 입력창을 클릭한 뒤 다시 누르세요.', true)
+            this.error = fail('TARGET_CHANGED', '원래 입력창에 포커스가 없어 적용하지 않았습니다. ' + PLACES[b.place] + ' 입력창을 클릭한 뒤 다시 누르세요.', true)
             break
           case 'STALE':
             this.error = fail('STALE', '입력창 내용이 바뀌어 적용하지 않았습니다. 다시 분석하세요.', true)
