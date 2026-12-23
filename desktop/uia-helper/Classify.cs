@@ -10,6 +10,7 @@ namespace GhostUia
     //   {"kind":"target","process":"claude","url":"https://claude.ai/x","file":"C:\\...\\a.exe","controlType":..,"automationId":..,"className":..}
     //     file 이 있으면 그 파일의 실제 서명을 본다. 없으면 "signer"(유효한 서명자로 가정)를 쓴다.
     //   {"kind":"conversation","nodes":[{"d":0,"t":"Group","k":"article","c":"클래스","n":"글","off":true,"input":false,"scroll":50}]}
+    //   {"kind":"attachment","nodes":[위와 같음]}
     //   {"kind":"empty","text":"..","name":"..","help":".."}
     internal static class Classify
     {
@@ -31,6 +32,10 @@ namespace GhostUia
                 else if (S("kind") == "conversation")
                 {
                     reply = Conversation.Measure(r.GetProperty("nodes").EnumerateArray().Select(Node).ToList());
+                }
+                else if (S("kind") == "attachment")
+                {
+                    reply = Attachment.Measure(r.GetProperty("nodes").EnumerateArray().Select(Node).ToList());
                 }
                 else
                 {

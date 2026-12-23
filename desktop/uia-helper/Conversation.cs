@@ -22,30 +22,35 @@ namespace GhostUia
 
         internal static bool Run()
         {
+            (string target, Reading r, bool stable, long ms) = ReadOnce(Measure, x => x.PageChars > 0);
+            Print(target, r, stable, ms);
+            return r.PageChars > 0;
+        }
+
+        // 사람이 실행한 조사 명령(inspect-conversation·inspect-attachment)이 함께 쓴다.
+        // Chromium 은 처음 물어본 뒤에 접근성 정보를 만든다. 두 번 연속 같은 결과가 나올 때까지 다시 읽는다.
+        internal static (string target, T result, bool stable, long ms) ReadOnce<T>(Func<IReadOnlyList<Node>, T> measure, Func<T, bool> loaded) where T : class
+        {
             Target t = Resolve();
             AutomationElement root = Root(t);
             int[] input = t.Element.GetRuntimeId();
-
-            // Chromium 은 처음 물어본 뒤에 접근성 정보를 만든다. 두 번 연속 같은 수가 나올 때까지 다시 읽는다.
             var clock = new Stopwatch();
-            Reading? r = null;
+            T? r = null;
             bool stable = false;
             for (int i = 0; i < Attempts && !stable; i++)
             {
                 if (i > 0) Thread.Sleep(WaitMs);
                 clock.Restart();
-                Reading next = Measure(Snapshot(root, input));
+                T next = measure(Snapshot(root, input));
                 clock.Stop();
-                stable = next.PageChars > 0 && next == r;
+                stable = loaded(next) && next.Equals(r);
                 r = next;
             }
 
             Target now = Uia.ResolveFocused();
             if (now.Allowed.Id != t.Allowed.Id || !Uia.Same(now.Address, t.Address) || !Automation.Compare(now.Element, t.Element))
                 throw new TargetException("읽는 동안 입력창이나 대화가 바뀌었습니다. 결과를 버렸습니다. 다시 실행하세요.");
-
-            Print(t.Allowed.Id, r!, stable, clock.ElapsedMilliseconds);
-            return r!.PageChars > 0;
+            return (t.Allowed.Id, r!, stable, clock.ElapsedMilliseconds);
         }
 
         private static Target Resolve()
@@ -131,9 +136,12 @@ namespace GhostUia
         private static readonly string[] UserClasses = { "user-message-bubble-color", "font-user-message", "!font-user-message" };
         private static readonly string[] AssistantClasses = { "markdown", "font-claude-response", "font-claude-message" };
 
-        private sealed record Mark(int Start, int End, char Role); // Role: u, a, ?
+        internal sealed record Mark(int Start, int End, char Role); // Role: u, a, ?
 
-        internal static Reading Measure(IReadOnlyList<Node> nodes)
+        // By·Marks 는 고른 단서, 나머지는 단서별 후보. Hidden 은 역할을 모르는 것까지 센 화면 밖 제목.
+        internal sealed record Layout(int[] End, string By, List<Mark> Marks, List<Mark> Headings, List<Mark> Articles, List<Mark> Classes, List<Mark> Hidden);
+
+        internal static Layout Split(IReadOnlyList<Node> nodes)
         {
             int n = nodes.Count;
             var end = new int[n]; // 하위 요소가 끝나는 위치
@@ -144,33 +152,15 @@ namespace GhostUia
                 if (i < n) open.Push(i);
             }
 
-            // 글은 잎에 있는 Text 만 센다. 부모의 Name 은 같은 글의 반복이다. 입력창과 버튼 글은 뺀다.
-            var chars = new int[n];
-            for (int i = 0; i < n; i++)
-            {
-                if (nodes[i].IsInput || nodes[i].Type == "Button") { i = end[i] - 1; continue; }
-                if (nodes[i].Type == "Text" && end[i] == i + 1) chars[i] = Uia.CodePoints(nodes[i].Name);
-            }
-            int pageChars = chars.Sum();
-
-            var headings = new List<Mark>();
+            var hidden = new List<Mark>();
             var articles = new List<Mark>();
             var classes = new List<Mark>();
-            int hidden = 0;
             for (int i = 0; i < n; i++)
             {
                 Node x = nodes[i];
                 string[] tokens = x.Class.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 if (tokens.Contains("sr-only") && x.Type == "Text" && end[i] > i + 1)
-                {
-                    hidden++;
-                    char role = UserHeading.IsMatch(x.Name) ? 'u' : AssistantHeading.IsMatch(x.Name) ? 'a' : '?';
-                    if (role != '?')
-                    {
-                        headings.Add(new Mark(i, end[i], role));
-                        for (int k = i; k < end[i]; k++) { pageChars -= chars[k]; chars[k] = 0; } // 역할 문구는 대화 글이 아니다
-                    }
-                }
+                    hidden.Add(new Mark(i, end[i], UserHeading.IsMatch(x.Name) ? 'u' : AssistantHeading.IsMatch(x.Name) ? 'a' : '?'));
                 // 다른 글 안에 든 article 은 세지 않는다.
                 if (x.Type == "Group" && x.Kind is "article" or "문서" or "기사" && (articles.Count == 0 || i >= articles[^1].End))
                     articles.Add(new Mark(i, end[i], '?'));
@@ -179,10 +169,32 @@ namespace GhostUia
                 if (c != '?' && (classes.Count == 0 || (i >= classes[^1].End && (c == 'u' || classes[^1].Role != c))))
                     classes.Add(new Mark(i, end[i], c));
             }
+            List<Mark> headings = hidden.Where(h => h.Role != '?').ToList();
             articles = articles.Select(a => a with { Role = headings.FirstOrDefault(h => h.Start >= a.Start && h.Start < a.End)?.Role ?? '?' }).ToList();
-
             (string by, List<Mark> marks) = new[] { ("heading", headings), ("article", articles), ("class", classes) }.MaxBy(p => p.Item2.Count);
-            var common = new Reading { PageChars = pageChars, Headings = headings.Count, Articles = articles.Count, Classes = classes.Count, HiddenHeadings = hidden };
+            return new Layout(end, marks.Count == 0 ? "none" : by, marks, headings, articles, classes, hidden);
+        }
+
+        internal static Reading Measure(IReadOnlyList<Node> nodes)
+        {
+            int n = nodes.Count;
+            Layout layout = Split(nodes);
+            (int[] end, string by, List<Mark> marks) = (layout.End, layout.By, layout.Marks);
+
+            // 글은 잎에 있는 Text 만 센다. 부모의 Name 은 같은 글의 반복이다. 입력창과 버튼 글은 뺀다.
+            var chars = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (nodes[i].IsInput || nodes[i].Type == "Button") { i = end[i] - 1; continue; }
+                if (nodes[i].Type == "Text" && end[i] == i + 1) chars[i] = Uia.CodePoints(nodes[i].Name);
+            }
+            foreach (Mark h in layout.Headings) Array.Clear(chars, h.Start, h.End - h.Start); // 역할 문구는 대화 글이 아니다
+
+            var common = new Reading
+            {
+                PageChars = chars.Sum(), Headings = layout.Headings.Count, Articles = layout.Articles.Count,
+                Classes = layout.Classes.Count, HiddenHeadings = layout.Hidden.Count,
+            };
             if (marks.Count == 0) return common;
 
             // article 은 자기 범위, 나머지는 다음 메시지 전까지. 마지막 메시지는 입력창 전까지다.
