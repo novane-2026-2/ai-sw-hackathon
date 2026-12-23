@@ -17,6 +17,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from server.ghost_api import prompt_advisor
+from server.ghost_api.local_coach import LocalCoach
 from server.ghost_api.config import Config
 from server.ghost_api.engine_runner import Analyze, EngineRunner, load_engine
 from server.ghost_api.errors import ApiError, bad_request, unavailable
@@ -63,6 +64,7 @@ class Service:
         self.config = config
         self.remote_target = _remote_target(config)
         self.advisor = prompt_advisor.configured(config)
+        self.oneway = LocalCoach.configured(self.advisor, config)
         self._temp_dir: Path | None = None
         data_dir = config.data_dir
         if data_dir is None:
@@ -126,6 +128,8 @@ class Service:
         return await self._in_db(snapshot)
 
     async def clear(self) -> None:
+        if self.oneway is not None:
+            self.oneway.clear()
         # 삭제 전에 끝난 결과는 캐시에서 비우고, 처리 중인 결과는 끝나도 남기지 않는다.
         known = list(self._entries)
         await self._in_db(self._store.clear)
@@ -216,6 +220,9 @@ class Service:
                 result = await prompt_advisor.advise(
                     self.advisor, request, analysis, started, session_token=self.config.token,
                 )
+                analysis = self._check(request, result)
+            elif self.oneway is not None and request.mode == "review" and not request.remoteAllowed:
+                result = await self.oneway.review(request, analysis, started, profile)
                 analysis = self._check(request, result)
         except asyncio.CancelledError:
             self._abandon(request.requestId, "cancelled")

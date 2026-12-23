@@ -63,6 +63,7 @@ header { flex:none; padding:11px 11px 8px 19px; gap:3px; }
   border:1px solid var(--line); border-radius:12px; background:#f7f6fc; scrollbar-width:thin; }
 #remotePage .note { margin:9px 0; }
 #reply .source { color:var(--purple); font-weight:700; margin:0 0 8px; font-size:12px; }
+#reply .suggestion mark { background:#d4f8eb; color:#124d3c; border-radius:3px; }
 #reply .suggestion { background:#f4f1ff; border-radius:12px; padding:11px 12px; margin-bottom:10px;
   font-size:14px; color:var(--ink); white-space:pre-wrap; unicode-bidi:plaintext; max-height:116px; overflow:auto; scrollbar-width:thin; }
 .draft-head { display:flex; align-items:center; gap:4px; justify-content:space-between; margin-bottom:5px; }

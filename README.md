@@ -4,7 +4,7 @@
 
 ## 팀 통합본 실행
 
-현재 브랜치 **integration/ghost-unified**의 기본 앱은 Windows의 ChatGPT·Claude 입력창을 읽는 Electron 펫이다. [다른 PC 설치, Ollama 검증, 실제 입력창 확인](docs/INTEGRATION.md) 순서로 진행한다. 로컬 규칙 검토와 모델 추천은 키 없이 쓸 수 있다. 모델에 보내는 프롬프트 조언에는 매번 확인이 필요하다.
+기본 앱은 Windows의 ChatGPT·Claude 입력창을 읽는 Electron 펫이다. [설치와 실제 입력창 확인](docs/INTEGRATION.md) 후 [로컬 Ollama 통합 검토와 성능 비교](docs/ONEWAY.md)를 선택할 수 있다. 기본 규칙 검토와 모델 추천에는 키가 필요 없다. 로컬 통합 검토는 명시적으로 켰을 때만 실행하며 외부 조언은 매번 별도 확인이 필요하다.
 
 ## Windows 휴대용 펫 별도 실행
 

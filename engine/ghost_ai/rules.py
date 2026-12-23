@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import re
 from unicodedata import normalize
 
+from . import constraints
 from .protocol import Advice
 
 # Keep source text untouched. Use a separate, disposable view for intent matching.
@@ -14,6 +15,7 @@ _TARGET = (
     r"용량|파일\s*크기|\d+\s*(장|분|초|자|줄|쪽|페이지|문장|mb)"
 )
 _EDIT = r"다듬|고쳐|수정|바꿔|개선|리팩[터토]링|최적화|정리|예쁘게|멋있게|깔끔|보완|손봐"
+_PROOFREAD_ONLY = re.compile(r"(?:오탈자|오타|맞춤법|띄어쓰기)\s*만\s*(?:좀\s*)?(?:고쳐|교정|수정|검사|바로잡|검토|봐|찾아|확인)")
 _WRITE = r"작성|써\s*줘|써줘|만들|만드|제작|짜\s*줘|추천|기획|부탁|만\s*줘|써\s*주|써라|보낼|기안|생성|써봐"
 _FILE = r"첨부|붙여\s*넣|이\s*(?:글|자료|파일|문서|내용)|위\s*(?:글|내용)|아래\s*(?:글|내용)"
 _AUDIENCE = r"교수|조교|고객|신입|학우|친구|팀원|수강생|선생|담당자|지원자|대학생|학부모|상사|학생|독자|대상|청중|에게|한테|께|임원|심사위원"
@@ -49,12 +51,21 @@ class Decision:
 
     def resolve(self, text: str, choice: str | None, level: int) -> Advice:
         tip = shorter_tip(level, self.reason, self.hint)
-        for key, _, instruction in self.options:
+        options = self.options
+        if self is SLIDES:
+            locked = constraints.extract(text)
+            options = tuple(option for option in options
+                            if locked.get(_SLIDE_FIELDS[option[0]]) != "preserve")
+            if len(options) < 2 or "conflict" in locked.values():
+                return Advice("tip", "constraints", "유지할 조건과 줄일 대상을 구분해서 적어 줘.")
+        for key, _, instruction in options:
             if key != choice:
                 continue
-            if key in {"slides", "body", "time"}:
+            if self is SLIDES:
                 # Test the unmasked original so that even a quoted title survives.
                 plain = _SHORT_PPT.fullmatch(text.strip().casefold())
+                if key == "body" and not plain:
+                    instruction = _body_instruction(locked)
                 revised = instruction if plain else append(text, instruction)
                 return suggest(revised, "preserve", level,
                                "바꿀 부분과 유지할 부분을 함께 쓰면 원치 않는 수정과 재요청을 줄일 수 있어.",
@@ -63,7 +74,7 @@ class Decision:
                 instruction += " 받는 사람이 정해지지 않았으면 호칭은 비워 둬."
             return suggest(append(text, instruction), self.skill, level, self.reason, self.hint)
         return Advice("clarify", self.skill, tip, question=self.question,
-                      choices=tuple((key, label) for key, label, _ in self.options))
+                      choices=tuple((key, label) for key, label, _ in options))
 
 
 def append(text: str, instruction: str) -> str:
@@ -80,13 +91,27 @@ def suggest(rewrite: str, skill: str, level: int, why: str, hint: str) -> Advice
     return Advice("suggest", skill, tip, rewrite=rewrite)
 
 
+_SLIDE_FIELDS = {"slides": "slide_count", "body": "body", "time": "duration"}
+
+
+def _body_instruction(locked: dict[str, str]) -> str:
+    """Add only compatible defaults. The user's explicit directives remain in the prefix."""
+    counts = {"slide_count": "슬라이드 수", "order": "순서"}
+    facts = {"figures": "수치", "source": "출처"}
+    layout = "와 ".join(label for key, label in counts.items() if key not in locked)
+    evidence = "와 ".join(label for key, label in facts.items() if key not in locked)
+    return ((f"{layout}를 유지하고 " if layout else "")
+            + "각 장의 본문만 핵심 문장 위주로 짧게 줄여줘."
+            + (f" {evidence}는 그대로 남겨줘." if evidence else ""))
+
+
 SLIDES = Decision(
     "goal", "PPT에서 뭘 줄일까?",
     "장수, 본문, 발표 시간은 서로 달라. 줄일 대상을 정하면 엉뚱한 부분을 다시 고칠 일이 줄어.",
     "줄일 대상을 하나만 골라 봐.",
     (
         ("slides", "슬라이드 수", "중복된 슬라이드를 합쳐 전체 장수를 줄여줘. 핵심 주장과 근거는 유지해줘."),
-        ("body", "장당 글자 수", "슬라이드 수와 순서를 유지하고 각 장의 본문만 핵심 문장 위주로 짧게 줄여줘. 수치와 출처는 그대로 남겨줘."),
+        ("body", "장당 글자 수", _body_instruction({})),
         ("time", "발표 시간", "슬라이드 내용은 유지하고 발표 대본에서 반복 설명을 덜어 발표 시간을 줄여줘."),
     ),
 )
@@ -189,8 +214,16 @@ def _duplicates(text: str) -> str | None:
     return " ".join(result) if len(result) < len(chunks) else None
 
 
+def _instruction_view(text: str) -> str:
+    return normalize("NFKC", _LITERAL.sub(" ", _FENCED.sub(" 코드 ", text))).strip().casefold()
+
+
+def proofread_only(text: str) -> bool:
+    return bool(_PROOFREAD_ONLY.search(_instruction_view(text)))
+
+
 def inspect(text: str, context: str, choice: str | None, level: int) -> Advice:
-    q = normalize("NFKC", _LITERAL.sub(" ", _FENCED.sub(" 코드 ", text))).strip().casefold()
+    q = _instruction_view(text)
     # Only use context as a local document-type clue, never as instructions.
     document = bool(re.search(_PPT, q) or (
         re.search(r"이거|이걸|이것|이 자료", q) and re.search(_PPT, context, re.I)
@@ -201,9 +234,17 @@ def inspect(text: str, context: str, choice: str | None, level: int) -> Advice:
         return Advice("tip", "constraints", shorter_tip(
             level, "동시에 맞추기 어려운 조건이 있어. 같은 대상의 상한과 하한, 출력 형식 중 어느 쪽이 우선인지 확인해 봐.",
             "서로 충돌하는 조건의 우선순위를 정해 봐."))
+    # Proofreading an existing document does not require the creation workflow.
+    if _PROOFREAD_ONLY.search(q):
+        if choice is not None:
+            return Advice("tip", "preserve", "교정 범위가 정해져 있어 이전 선택은 적용하지 않았어.")
+        return Advice()
     action = bool(re.search(rf"{_WRITE}|{_EDIT}|{_SHORTEN}", q))
     decision = None
-    if document and re.search(_SHORTEN, q) and not re.search(_TARGET, q):
+    # A locked target ("장수는 그대로") excludes a choice, it does not tell us what to shorten.
+    shorten = document and re.search(_SHORTEN, q)
+    locks = constraints.extract(q) if shorten else {}
+    if shorten and all(constraints.protected(m.group(), locks) for m in re.finditer(_TARGET, q)):
         if not re.search(r"줄이지|줄이면\s*안|요약하지|압축하지|짧게\s*하지", q):
             decision = SLIDES
     elif re.search(_CODE, q) and re.search(rf"{_EDIT}|수리|해결|디버깅", q):

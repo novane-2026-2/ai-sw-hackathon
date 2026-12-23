@@ -398,7 +398,7 @@ function registerIpc(): void {
     else if (event === 'quit') app.quit()
     // 'move'·'ready' 는 둘 일이 없다(끌기는 커서를 따라 간다).
   })
-  ipcMain.handle('ghostpet:advisor', e => trusted(e) ? client?.advisor ?? null : null)
+  ipcMain.handle('ghostpet:advisor', e => trusted(e) ? client?.petAdvisor ?? null : null)
   ipcMain.handle('ghostpet:profile', e => trusted(e) ? client?.profile ?? {} : {})
   ipcMain.handle('ghostpet:handoff', e => {
     if (!trusted(e) || !overlay?.isVisible()) throw new Error('untrusted')
@@ -607,15 +607,16 @@ if (!app.requestSingleInstanceLock()) {
     session = new Session({ target, analyzer, connection, clipboard, log, allowAdvise: !DEMO && !SMOKE && !FAKE_API })
     registerIpc()
     overlay = createOverlay()
-    let lastConnection: Snapshot['connection'] | undefined
+    let lastAdvisor: ApiClient['petAdvisor'] | undefined
     let lastProfile: ApiClient['profile'] | undefined
     session.subscribe((s) => {
       if (overlay && !overlay.isDestroyed()) {
         overlay.webContents.send('ghost:place', session?.place() ?? null) // 상태보다 먼저 보낸다
         overlay.webContents.send('ghost:state', s)
-        if (s.connection !== lastConnection) {
-          lastConnection = s.connection
-          overlay.webContents.send('ghostpet:event', 'advisor', s.connection === 'online' ? client?.advisor ?? null : null)
+        const advisor = s.connection === 'online' ? client?.petAdvisor ?? null : null
+        if (advisor !== lastAdvisor) {
+          lastAdvisor = advisor
+          overlay.webContents.send('ghostpet:event', 'advisor', advisor)
         }
         if (lastProfile !== client?.profile) {
           lastProfile = client?.profile

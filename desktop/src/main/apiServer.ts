@@ -88,7 +88,7 @@ export function realServerSpec(serverRoot: string, env: NodeJS.ProcessEnv = proc
 
 /** 자식 서버에 넘길 환경. 원격 모델 설정과 테스트 대역 설정을 뺀다. */
 export function serverEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const blocked = /^(OPENAI_.*|GHOST_LLM_.*|GHOST_EXPERIMENT_.*|GHOST_ENGINE|GHOST_ENABLE_REMOTE|GHOST_API_EXTERNAL|GHOST_API_TOKEN|GHOST_PORT)$/i
+  const blocked = /^(OPENAI_.*|GHOST_LLM_.*|GHOST_EXPERIMENT_.*|GHOST_ENGINE|GHOST_ENABLE_REMOTE|GHOST_ONEWAY|GHOST_API_EXTERNAL|GHOST_API_TOKEN|GHOST_PORT)$/i
   return Object.fromEntries(Object.entries(env).filter(([k]) => !blocked.test(k)))
 }
 
@@ -102,7 +102,10 @@ export function allowedLlmEnv(env: NodeJS.ProcessEnv = process.env): { mode: Llm
   const off = { mode: 'off' as const, env: {} }
   if (model && !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,179}$/.test(model)) return off
   if (model && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):11434\/v1$/.test(base)) {
-    return { mode: 'local', env: { GHOST_LLM_BASE_URL: base, GHOST_LLM_MODEL: model } }
+    // Explicit local review is the only route that may opt into unified coaching.
+    const local: NodeJS.ProcessEnv = { GHOST_LLM_BASE_URL: base, GHOST_LLM_MODEL: model }
+    if (env.GHOST_ONEWAY === '1' && !/cloud/i.test(model)) local.GHOST_ONEWAY = '1'
+    return { mode: 'local', env: local }
   }
   if (env.GHOST_ENABLE_REMOTE !== '1') return off
   if (base === 'https://generativelanguage.googleapis.com/v1beta/openai' && model && /^[!-~]+$/.test(key)) {

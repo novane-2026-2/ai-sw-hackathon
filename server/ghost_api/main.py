@@ -136,6 +136,8 @@ def create_app(config: Config | None = None, engine: Analyze | None = None) -> F
             result.headers["X-Ghost-Remote"] = app.state.service.remote_target
         if app.state.service.advisor is not None:
             result.headers["X-Ghost-Advisor"] = app.state.service.advisor.label
+        if app.state.service.oneway is not None:
+            result.headers["X-Ghost-Oneway"] = "1"
         return result
 
     async def review(request: Request, *, advise: bool) -> Response:

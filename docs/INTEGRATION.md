@@ -5,7 +5,7 @@
 Python 3.12, Node 22.14 이상 22.x, npm, .NET 10 SDK가 필요하다. 기존 작업 폴더와 겹치지 않는 곳에서 PowerShell을 연다. 아래 명령은 처음 설치할 때만 실행한다.
 
 ```powershell
-git clone -b integration/ghost-unified https://github.com/novane-2026-2/ai-sw-hackathon.git ghost-unified
+git clone -b feat/ghost-oneway https://github.com/novane-2026-2/ai-sw-hackathon.git ghost-unified
 cd ghost-unified
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r engine/requirements.txt -r server/requirements-dev.txt
@@ -24,6 +24,8 @@ npm.cmd --prefix desktop ci
 엔진·서버 테스트, 계약 검사, HTTP 동작, UI와 데스크톱 빌드·테스트, 실제 규칙 엔진 연동, 시연 창과 펫의 Electron 검사를 순서대로 실행한다. 마지막 펫 검사는 합성 입력과 임시 DB를 쓴다. 정상일 때 마지막 검사는 `[ghost-smoke] OK`와 종료 코드 0을 출력한다. 펫만 다시 검사하려면 `.\.venv\Scripts\python.exe tools/dev.py --smoke-pet`을 실행한다.
 
 ### 2. Ollama가 설치된 PC에서만 실모델 한 번 확인
+
+아래 명령은 별도 조언 경로를 검사한다. 질문 다듬기 버튼으로 통합 검토를 사용하려면 [통합 검토 설정 및 비교](ONEWAY.md)를 따른다.
 
 Ollama를 실행하고 목록의 NAME 열에서 이미 설치된 로컬 텍스트 모델을 고른다. 같은 PowerShell 창에서 아래를 실행한다. 별도 API 키는 필요 없다.
 

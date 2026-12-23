@@ -71,15 +71,30 @@ def require_review(request: AnalyzeRequest) -> None:
         raise bad_request("현재 초안을 직접 확인하고 조언 요청을 승인해 주세요.")
 
 
-def _send(connection: HTTPConnection, target: Advisor, text: str, stopped: threading.Event):
+def _send(connection: HTTPConnection, target: Advisor, text: str, stopped: threading.Event,
+          grounding: dict | None = None, *, bare: bool = False):
     from engine.ghost_ai import provider
 
-    payload = {"text": text, "mode": "review"}
+    # The ungrounded control is only used by the synthetic loopback comparison.
+    if bare and (target.label != "ollama" or target.base not in _LOCAL or target.key
+                 or "cloud" in target.model.casefold() or grounding is not None):
+        return None
+    if grounding is not None:
+        from engine.ghost_ai.oneway import SYSTEM
+
+        if target.label != "ollama" or target.base not in _LOCAL or target.key:
+            return None
+        payload, system = grounding, SYSTEM
+    else:
+        payload = {"text": text, "mode": "review"}
+        system = provider._SYSTEM if bare else provider.guidance(payload)
     messages = [
-        {"role": "system", "content": provider.guidance(payload)},
+        {"role": "system", "content": system},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
     body = provider.completion_body(target.base, target.model, messages, 480)
+    if grounding is not None:
+        body.update(temperature=0, max_tokens=240)
     body["response_format"] = provider._SCHEMA if target.label == "openai" else {"type": "json_object"}
     headers = {"Content-Type": "application/json"}
     if target.key:
@@ -104,13 +119,14 @@ def _send(connection: HTTPConnection, target: Advisor, text: str, stopped: threa
     return None
 
 
-async def _complete(target: Advisor, text: str, seconds: float):
+async def _complete(target: Advisor, text: str, seconds: float, *, grounding: dict | None = None,
+                    bare: bool = False):
     endpoint = urlsplit(target.base)
     client = HTTPConnection if target.label == "ollama" else HTTPSConnection
     connection = client(endpoint.hostname, endpoint.port, timeout=seconds)
     stopped = threading.Event()
     try:
-        return await asyncio.to_thread(_send, connection, target, text, stopped)
+        return await asyncio.to_thread(_send, connection, target, text, stopped, grounding, bare=bare)
     except asyncio.CancelledError:
         stopped.set()
         channel = connection.sock

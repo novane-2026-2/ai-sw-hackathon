@@ -124,6 +124,10 @@ async def _propose(req, complete, start):
         local = Advice("tip", skill, tip)
     else:
         local = rules.inspect(text, req["context"], req["choiceId"], level)
+        # Proofreading is a complete scope. Don't let a topical rewrite or LLM
+        # silently turn it into a request for new content or a different tone.
+        if rules.proofread_only(text):
+            return local.response(req, start)
         if editable and not tool_question:
             follow = anticipation.decision(text, intent.extract(text))
             if follow and (local.status == "pass" or req["choiceId"] is not None):

@@ -37,7 +37,10 @@ def _advisor(source):
     if model and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,179}", model):
         return {}
     if model and re.fullmatch(r"http://(?:127\.0\.0\.1|localhost|\[::1\]):11434/v1", base):
-        return {"GHOST_LLM_BASE_URL": base, "GHOST_LLM_MODEL": model}
+        result = {"GHOST_LLM_BASE_URL": base, "GHOST_LLM_MODEL": model}
+        if source.get("GHOST_ONEWAY") == "1" and "cloud" not in model.casefold():
+            result["GHOST_ONEWAY"] = "1"
+        return result
     if source.get("GHOST_ENABLE_REMOTE") != "1":
         return {}
     if raw_base or key:

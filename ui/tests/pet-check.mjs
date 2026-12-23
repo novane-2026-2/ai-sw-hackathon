@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advisorName, advisorPreview, sameAdvisorPreview, opacity, position, levelOf,
+import { advisorName, advisorPreview, sameAdvisorPreview, canCopyAfterRefusal, opacity, position, levelOf,
   practicePlan, remotePreview, samePreview, visibleAdvice } from "../src/pet/policy.mjs";
 
 test("pet approval is exact, including time, location, provider and copy-only drafts", () => {
@@ -20,8 +20,21 @@ test("pet approval is exact, including time, location, provider and copy-only dr
       assert.equal(sameAdvisorPreview(first, check(delta)), false);
     }
   }
-  for (const bad of [undefined, null, "configured", "https://example.invalid", "__proto__"]) {
+  for (const bad of [undefined, null, "oneway", "configured", "https://example.invalid", "__proto__"]) {
     assert.equal(advisorPreview(state, bad, "Claude 앱"), null);
+  }
+});
+
+test("copy recovery requires the live suggestion and a read-only draft", () => {
+  const ref = {draftId:"d", revision:1};
+  const draft = {...ref, canApply:false, source:"accessibility"};
+  const analysis = {...ref, status:"suggest", suggestionId:"s", rewrite:"수정한 합성 예시"};
+  const state = {draft, analysis, error:{code:"COPY_ONLY"}, busy:false, settings:{paused:false}};
+  assert.equal(canCopyAfterRefusal(state), true);
+  for (const delta of [{draft:null}, {analysis:null}, {busy:true}, {settings:{paused:true}},
+    {error:{code:"TARGET_CHANGED"}}, {draft:{...draft, canApply:true}}, {draft:{...draft, revision:2}},
+    {analysis:{...analysis, draftId:"stale"}}, {analysis:{...analysis, status:"tip"}}]) {
+    assert.equal(canCopyAfterRefusal({...state, ...delta}), false);
   }
 });
 

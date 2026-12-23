@@ -35,7 +35,7 @@ function setup(enabled = true, forceRemote = false) {
 
 test("provider settings are removed before a renderer can inherit them", () => {
   for (const pet of [true, false]) for (const flag of ["0", "true", "1"]) {
-    const env = { GHOST_ENABLE_REMOTE: flag, GHOST_LLM_MODEL: "demo", GHOST_LLM_OTHER: "other", HOME: "home" };
+    const env = { GHOST_ENABLE_REMOTE: flag, GHOST_ONEWAY: "1", GHOST_LLM_MODEL: "demo", GHOST_LLM_OTHER: "other", HOME: "home" };
     const isolated = isolateProvider(env, pet);
     assert.deepEqual(env, { HOME: "home" });
     assert.deepEqual(isolated, pet && flag === "1" ? { GHOST_ENABLE_REMOTE: "1", GHOST_LLM_MODEL: "demo" } : {});

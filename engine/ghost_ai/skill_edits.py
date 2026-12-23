@@ -201,6 +201,9 @@ _SCOPE = {
     "notion-knowledge-capture": r"회의|논의|미팅|대화|메모|위키",
     "docx": r"서식|제목|편집|스타일|목차",
     "code-review": r"리뷰|검토|점검|review",
+    # Traffic and expenses can also be summarised as counts over time.
+    # Only software incidents justify adding Sentry-specific error advice.
+    "sentry-skill": r"(?i:sentry)|센트리|(?:앱|서비스|서버|웹|배포|시스템|운영|프로그램|(?i:api)).{0,8}(?:오류|장애|에러|예외|버그)",
     "deep-research": r"사례|조사|리서치|연구|분석",
     "webapp-testing": r"웹|브라우저|화면|playwright",
     "canvas-design": r"포스터|행사|안내장",

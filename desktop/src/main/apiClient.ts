@@ -47,6 +47,13 @@ export type ApiOptions = { baseUrl: string; token: string; analyzeTimeoutMs?: nu
 
 export class ApiClient implements Analyzer, HistoryPort {
   advisor: AdvisorTarget | null = null
+  private oneWay = false
+
+  // A presentation mode, never an /advise destination or a grant to send text.
+  get petAdvisor(): AdvisorTarget | 'oneway' | null {
+    return this.oneWay && this.advisor === 'ollama' ? 'oneway' : this.advisor
+  }
+
   profile: Profile = {}
   private readonly fetchImpl: typeof fetch
   private readonly analyzeTimeoutMs: number
@@ -59,7 +66,8 @@ export class ApiClient implements Analyzer, HistoryPort {
     this.analyzeTimeoutMs = opts.analyzeTimeoutMs ?? ANALYZE_TIMEOUT_MS
   }
 
-  private async call(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, timeoutMs: number, signal?: AbortSignal): Promise<{ status: number; body: unknown }> {
+  private async call(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, timeoutMs: number, signal?: AbortSignal): Promise<{ status: number; body: unknown; headers: Headers }> {
+    if (signal?.aborted) throw new AnalyzeError(fail('CANCELLED', '분석을 취소했습니다.', true))
     const ctl = new AbortController()
     let timedOut = false
     const timer = setTimeout(() => { timedOut = true; ctl.abort() }, timeoutMs)
@@ -94,11 +102,10 @@ export class ApiClient implements Analyzer, HistoryPort {
     if (timedOut) throw new AnalyzeError(fail('TIMEOUT', TIMED_OUT, true))
     if (signal?.aborted) throw new AnalyzeError(fail('CANCELLED', '분석을 취소했습니다.', true))
     if (res.status === 200) {
-      if (path === '/v1/health') this.advisor = parseAdvisor(res.headers?.get('X-Ghost-Advisor'))
       if (path === '/v1/stats') this.profile = parseProfile(res.headers?.get('X-Ghost-Profile') ?? null)
       if (path === '/v1/history' && method === 'DELETE') this.profile = {}
     }
-    return { status: res.status, body: parsed }
+    return { status: res.status, body: parsed, headers: res.headers }
   }
 
   private unwrap(r: { status: number; body: unknown }): unknown {
@@ -109,6 +116,8 @@ export class ApiClient implements Analyzer, HistoryPort {
 
   /** GET /v1/health → {ok:true, version:"1.0.0"} 이어야 한다. */
   async health(): Promise<HealthResult> {
+    this.advisor = null
+    this.oneWay = false
     const no = (f: Failure, engineMissing = false): HealthResult => ({ ...f, engineMissing })
     try {
       const r = await this.call('GET', '/v1/health', undefined, HEALTH_TIMEOUT_MS)
@@ -116,6 +125,8 @@ export class ApiClient implements Analyzer, HistoryPort {
       const o = this.unwrap(r) as Record<string, unknown>
       if (o['ok'] !== true) return no(fail('UNAVAILABLE', '분석 서버 상태 확인에 실패했습니다.', true))
       if (o['version'] !== API_VERSION) return no(fail('UNAVAILABLE', `분석 서버 규격 버전이 맞지 않습니다(필요: ${API_VERSION}).`))
+      this.advisor = parseAdvisor(r.headers?.get('X-Ghost-Advisor'))
+      this.oneWay = this.advisor === 'ollama' && r.headers?.get('X-Ghost-Oneway') === '1'
       return { ok: true }
     } catch (e) {
       return no(e instanceof AnalyzeError ? e.failure : fail('INTERNAL', '상태 확인 중 오류입니다.', true))

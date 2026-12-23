@@ -1,4 +1,4 @@
-import { advisorName, advisorPreview, sameAdvisorPreview, levelOf, opacity, position,
+import { advisorName, advisorPreview, sameAdvisorPreview, canCopyAfterRefusal, levelOf, opacity, position,
   practicePlan, stages, visibleAdvice } from "./policy.mjs";
 
 // GHOST 유령(pet) 오버레이. desktop 과 통합할 때는 ChatGPT·Claude 입력창의 글을
@@ -34,7 +34,7 @@ let drag = null, latestRegions = "", confirmErase = false;
 let degreeShown = !!get("graduated"), previewDegree = false;
 let lastResponse = "", pendingGraduation = false;
 let profile = {}, profileRequest = 0, profileVersion = "";
-let advisor = null, advisorRequest = 0, preview = null;
+let advisor = null, oneWay = false, advisorRequest = 0, preview = null;
 // 적용 성공 안내. 그 적용이 그대로 있는 동안만 보여 준다.
 let applied = null;
 
@@ -194,6 +194,13 @@ function confirmAdvisor(event) {
   show("editor");
 }
 
+function setAdvisor(target) {
+  // "oneway" is display-only. It is not an approvable external destination.
+  oneWay = target === "oneway";
+  advisor = advisorName(target) ? target : null;
+  render();
+}
+
 async function refreshAdvisor() {
   const request = ++advisorRequest;
   let target = null;
@@ -201,8 +208,7 @@ async function refreshAdvisor() {
     try { target = await host?.advisor?.(); } catch { /* offline */ }
   }
   if (request !== advisorRequest) return;
-  advisor = advisorName(target) ? target : null;
-  render();
+  setAdvisor(target);
 }
 
 // ---- window.ghost 로 보내는 명령들 -----------------------------------------
@@ -280,7 +286,8 @@ function renderReply(level) {
   const a = analysisFor();
   const undo = !asking && snapshot?.undoId;
   const showApplied = !asking && !!applied && !a;
-  const visible = asking ? !!a : visibleAdvice(a, level, explicitlyRequested(), snapshot?.settings?.showHints, profile);
+  const copyOnly = canCopyAfterRefusal(snapshot);
+  const visible = asking ? !!a : copyOnly || visibleAdvice(a, level, explicitlyRequested(), snapshot?.settings?.showHints, profile);
   const id = [a?.requestId, visible, undo, busy, snapshot?.busy, asking, d?.draftId, d?.revision,
     d?.canApply, snapshot?.error?.code, snapshot?.settings?.paused, showApplied, place()].join("|");
   if (lastResponse === id) return;
@@ -290,6 +297,7 @@ function renderReply(level) {
   if (visible && !asking && !snapshot.error && !snapshot.settings.paused) {
     const usage = a.usage;
     const origin = usage?.engine === "remote" ? "외부 조언 결과" :
+      usage?.model === "ghost-oneway" ? "스킬 + Ollama 검토 결과" :
       usage?.model === "ollama" ? "Ollama 조언 결과" : "로컬 검토 결과";
     const tokens = usage?.basis === "measured"
       ? " · 입력 " + usage.inputTokens + " / 출력 " + usage.outputTokens + " 토큰" : "";
@@ -297,7 +305,7 @@ function renderReply(level) {
   }
   if (snapshot?.settings?.paused) {
     action(area, "코칭 다시 시작", () => changeSetting("paused", false), "primary wide");
-  } else if (snapshot?.error) {
+  } else if (snapshot?.error && !copyOnly) {
     add(area, "p", snapshot.error.message);
   } else if (snapshot?.busy) {
     add(area, "p", asking ? "이 작업에 맞는 모델을 찾고 있어." : "잠깐만, 초안을 살펴보고 있어.");
@@ -317,9 +325,14 @@ function renderReply(level) {
     for (const choice of a.choices) action(row, choice.label, () => review(choice.id), "choice").dataset.choiceId = choice.id;
     if (a.tip) add(area, "p", a.tip);
   } else if (a.status === "suggest" && a.rewrite !== null) {
-    add(area, "strong", "이렇게 물어보면 어때?");
-    add(area, "p", "수정 후", "label");
-    add(area, "p", a.rewrite, "suggestion");
+    add(area, "strong", copyOnly ? "입력창에 쓰지 못했어. 아래 글을 복사해 줘." : "이렇게 물어보면 어때?");
+    const appended = a.rewrite.length > d.text.length && a.rewrite.startsWith(d.text);
+    add(area, "p", appended ? "수정 후 · 추가한 부분을 표시했어" : "수정 후", "label");
+    const suggested = add(area, "p", appended ? d.text : a.rewrite, "suggestion");
+    if (appended) {
+      add(suggested, "mark", a.rewrite.slice(d.text.length));
+      suggested.scrollTop = suggested.scrollHeight;
+    }
     if (a.tip) add(area, "p", a.tip, "tip");
     const row = add(area, "div", "", "actions");
     const ref = { draftId: d.draftId, revision: d.revision };
@@ -367,7 +380,7 @@ function render() {
   el("status").textContent = snapshot?.connection === "demo" ? "로컬 데모" : !connected ? "로컬 코치 연결 중"
     : options?.paused ? "잠시 쉬는 중" : level === 5 ? "요청할 때만 코칭" : "로컬 코치 연결됨";
   el("lamp").className = connected && !options?.paused ? "online" : "offline";
-  el("detail").textContent = advisor === "ollama" ? "Ollama · 기기 내 검토" :
+  el("detail").textContent = oneWay ? "필요할 때만 기기 내 Ollama 사용" : advisor === "ollama" ? "Ollama · 기기 내 검토" :
     advisor ? "외부 검토는 매번 동의" : "외부 전송 꺼짐";
 
   // 입력창에서 읽은 글(초안)을 보여 준다. 여기서는 쓰지 않는다.
@@ -380,10 +393,11 @@ function render() {
   view.classList.toggle("empty", !d);
   el("review").hidden = asking;
   el("review").disabled = !!(busy || !d || asking || snapshot?.busy || !connected || options?.paused);
-  el("review").textContent = snapshot?.busy && !asking ? "읽는 중…" : "검토하기";
+  el("review").textContent = snapshot?.busy && !asking ? "읽는 중…" : oneWay ? "질문 다듬기" : "검토하기";
+  el("review").title = oneWay ? "규칙과 스킬로 검토하고 필요한 경우 이 PC의 Ollama로 다듬어. 입력창은 승인 후에만 바뀌어." : "기본 코치로 검토하기";
   el("handoff").hidden = !host?.handoff;
   el("handoff").disabled = !!(busy || snapshot?.busy);
-  el("advise").hidden = asking || !host?.advise;
+  el("advise").hidden = asking || oneWay || !host?.advise;
   el("advise").disabled = !!(el("review").disabled || (advisor && !currentPreview()));
   el("advise").title = advisorName(advisor) || "조언 모델 미연결";
   el("askModel").hidden = !d || asking;
@@ -438,6 +452,7 @@ function accept(next) {
   // Preserve explicit coaching only for that exact draft, including a round-trip through Ask.
   if (next.draft?.source !== "manual" && !explicitlyRequested()) requested = null;
   if (next.connection !== before?.connection) {
+    oneWay = false;
     advisor = null;
     void refreshAdvisor();
   }
@@ -595,8 +610,7 @@ window.addEventListener("blur", () => {
 host?.listen((event, value) => {
   if (event === "advisor") {
     ++advisorRequest;
-    advisor = advisorName(value) ? value : null;
-    render();
+    setAdvisor(value);
   }
   if (event === "profile") {
     ++profileRequest;

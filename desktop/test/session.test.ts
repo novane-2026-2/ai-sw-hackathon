@@ -91,6 +91,33 @@ test('직접 쓸 수 없으면 적용 대신 복사만 제공한다', async () =
   assert.equal(target.textOf('composer'), PPT, '복사는 입력창에 붙여 넣지 않는다')
 })
 
+test('쓰기 시점에 복사 전용으로 바뀌어도 새 검토 없이 정확히 그 제안을 복사할 수 있다', async () => {
+  const { target, session, copied } = setup()
+  const { draftId, revision } = (await pollAndSettle(session)).draft!
+  const a = (await run(session, { type: 'review', draftId, revision, choiceId: 'body', remote: false })).state.analysis!
+  const ref = { draftId, revision, suggestionId: a.suggestionId! }
+  target.addField({ id: 'composer', text: PPT, canApply: false })
+  const rejected = (await run(session, { type: 'apply', ...ref })).state
+  assert.equal(rejected.error?.code, 'COPY_ONLY')
+  assert.equal(rejected.draft?.canApply, false)
+  assert.deepEqual(rejected.analysis, a)
+  target.addField({ id: 'composer', text: PPT, canApply: true })
+  assert.equal((await pollAndSettle(session)).draft?.canApply, false)
+  const second = await session.command({ type: 'apply', ...ref })
+  assert.ok('code' in second && second.code === 'COPY_ONLY')
+  assert.equal(target.writes, 0)
+  assert.deepEqual(copied, [])
+  const recovered = await run(session, { type: 'copy', ...ref })
+  assert.deepEqual(recovered.receipt, { ok: true })
+  assert.equal(recovered.state.error, null)
+  assert.deepEqual(copied, [BODY_REWRITE])
+  target.type('composer', PPT + ' 다른 내용')
+  assert.equal((await pollAndSettle(session)).draft?.canApply, true)
+  const stale = await session.command({ type: 'copy', ...ref })
+  assert.ok('code' in stale && stale.code === 'STALE')
+  assert.deepEqual(copied, [BODY_REWRITE])
+})
+
 test('빈 입력창의 안내 문구 "무엇이든 요청하세요"는 초안이 아니다', async () => {
   const { target, session } = setup({ text: '' })
   const s = await pollAndSettle(session)

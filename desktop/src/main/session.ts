@@ -56,7 +56,7 @@ type Bound = {
 }
 /** 질문과 답. analysis 가 null 이면 기다리는 중. */
 type Asked = { draftId: string; requestId: string; platform: Platform; text: string; analysis: Analysis | null; abort: AbortController }
-type Suggestion = { suggestionId: string; rewrite: string; targetId: string; draftId: string; revision: number; skill: Skill; consumed: boolean }
+type Suggestion = { suggestionId: string; rewrite: string; targetId: string; draftId: string; revision: number; skill: Skill; consumed: boolean; copyOnly?: boolean }
 type UndoEntry = { undoId: string; helperUndoId: string; targetId: string; draftId: string; revision: number; skill: Skill; original: string }
 
 export const STABLE_MS = 700
@@ -550,7 +550,7 @@ export class Session {
     if (s.consumed) return this.reject(fail('STALE', '이 제안은 이미 적용했습니다.'))
     const b = this.bound
     if (!b) return this.reject(fail('STALE', '초안이 없습니다.'))
-    if (!b.canApply) return this.reject(fail('COPY_ONLY', '이 입력창은 직접 바꿀 수 없어 복사만 가능합니다.'))
+    if (!b.canApply || s.copyOnly) return this.reject(fail('COPY_ONLY', '이 입력창은 직접 바꿀 수 없어 복사만 가능합니다.'))
 
     s.consumed = true // 결과를 기다리는 동안의 연속 클릭도 막는다
     this.writing = true
@@ -586,6 +586,9 @@ export class Session {
             break
           case 'COPY_ONLY':
             s.consumed = false
+            // A later UIA poll may still advertise write access. The rejected
+            // suggestion remains usable by explicit copy, never by a second write.
+            s.copyOnly = true
             b.canApply = false
             this.error = fail('COPY_ONLY', '이 입력창은 직접 바꿀 수 없습니다. 복사를 사용하세요.')
             break
@@ -603,6 +606,7 @@ export class Session {
     const s = this.liveSuggestion(suggestionId, draftId, revision)
     if ('code' in s) return this.reject(s)
     this.deps.clipboard.writeText(s.rewrite) // 복사만. 붙여 넣기는 사용자가 한다.
+    if (this.error?.code === 'COPY_ONLY') this.error = null
     if (this.bound) this.bound.helped = true
     this.record('copied', s, s.skill)
     this.publish()
@@ -621,6 +625,7 @@ export class Session {
     this.activeRequest = null
     this.analysis = null
     this.suggestion = null
+    if (this.error?.code === 'COPY_ONLY') this.error = null
     this.record('kept', { draftId, revision }, this.bound?.skill ?? 'none')
     this.publish()
     return { ok: true }
@@ -730,7 +735,7 @@ export class Session {
     const draft: Draft | null = q
       ? { draftId: q.draftId, revision: 1, platform: q.platform, source: 'manual', text: q.text, canApply: false }
       : b
-      ? { draftId: b.draftId, revision: b.revision, platform: b.platform, source: 'accessibility', text: b.text, canApply: b.canApply }
+      ? { draftId: b.draftId, revision: b.revision, platform: b.platform, source: 'accessibility', text: b.text, canApply: b.canApply && !this.suggestion?.copyOnly }
       : null
     const analysis = q ? q.analysis : this.analysis && b && this.analysis.draftId === b.draftId && this.analysis.revision === b.revision ? this.analysis : null
     return {

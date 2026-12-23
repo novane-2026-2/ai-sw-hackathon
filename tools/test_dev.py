@@ -20,6 +20,17 @@ UI = {"GHOST_DEV": "1", "PATH": "test"}
 
 
 class LaunchTests(unittest.TestCase):
+    def test_oneway_opt_in_stays_in_local_desktop_service(self):
+        source = ENV | {"GHOST_LLM_BASE_URL": BASE, "GHOST_ONEWAY": "1"}
+        ui, desktop = dev.environments(source, [])
+        self.assertNotIn("GHOST_ONEWAY", ui)
+        self.assertEqual(desktop["GHOST_ONEWAY"], "1")
+        for changes in ({"GHOST_LLM_MODEL": "synthetic:cloud"}, {"GHOST_LLM_BASE_URL": GOOGLE},
+                        {"GHOST_LLM_BASE_URL": ""}, {"GHOST_ONEWAY": "0"}):
+            self.assertNotIn("GHOST_ONEWAY", dev.environments(source | changes, [])[1])
+        for flag in ("--smoke", "--workspace", "--smoke-pet"):
+            self.assertNotIn("GHOST_ONEWAY", dev.environments(source, [flag])[1])
+
     def test_ollama_receives_only_local_endpoint_and_model(self):
         for host in ("localhost", "127.0.0.1", "[::1]"):
             base = f"http://{host}:11434/v1"

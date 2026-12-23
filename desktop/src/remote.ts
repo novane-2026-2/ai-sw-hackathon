@@ -17,7 +17,7 @@ export function isolateProvider(env: NodeJS.ProcessEnv, pet: boolean): NodeJS.Pr
   for (const key of Object.keys(env)) {
     const name = key.toUpperCase();
     if (allowed.has(name) && enabled && name === key) target[name] = env[key];
-    if (allowed.has(name) || name === "GHOST_API_TOKEN" ||
+    if (allowed.has(name) || name === "GHOST_API_TOKEN" || name === "GHOST_ONEWAY" ||
         name.startsWith("GHOST_LLM_") || name.startsWith("GHOST_EXPERIMENT_")) delete env[key];
   }
   return target;

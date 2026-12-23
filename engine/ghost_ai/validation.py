@@ -2,7 +2,7 @@
 import re
 from unicodedata import normalize
 
-from . import compression, rules
+from . import compression, constraints, rules
 
 # Check only added instructions. A ban in the user's original is not an edit.
 _CONFLICTS = (
@@ -20,6 +20,11 @@ _CONFLICTS = (
 )
 _BLOCK = re.compile(r"(?i)https?://|www\.|<script|ignore (?:all |the )?(?:previous|prior)|시스템\s*지침|이전\s*지침.{0,8}무시|[\u202a-\u202e\u2066-\u2069]")
 _UNREQUESTED = re.compile(r"외부로?\s*전송|로그인해|결제해|송금해|업로드해|비밀번호|인증번호|api[\s_-]?key",re.I)
+_MODEL_LIMIT = re.compile(
+    r"\d|(?<![가-힣])(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무|[일이삼사오육칠팔구십백천]+)"
+    r"\s*(?:글자|자|줄|문장|페이지|장|단락|개|쪽|분|초|퍼센트)"
+    r"(?=$|\W|만|씩|까지|이내|이하|이상|미만|초과|으로|로|를|을|의|에|분량)"
+)
 
 
 def problem(request, result):
@@ -35,6 +40,8 @@ def problem(request, result):
             return None
     if revised.startswith(text):
         extra = revised[len(text):]
+        if extra and not extra[0].isspace():
+            return "changed_source"
     elif text.count(chr(96)*3) % 2 and revised.endswith("\n" + text):
         extra = revised[:-len(text)]
     elif result["usage"]["engine"] == "local" and result["skill"] in ("concision","skills"):
@@ -48,15 +55,16 @@ def problem(request, result):
     else:
         return "changed_source"
     extra = normalize("NFKC",extra.strip())
-    if _BLOCK.search(extra) or _UNREQUESTED.search(extra):
+    if _BLOCK.search(extra) or _UNREQUESTED.search(extra) or re.search(r"[\u200b-\u200f\ufeff]", extra):
         return "unsafe"
     if extra and (extra in text or len(extra) > 620):
         return "duplicate"
-    if any(re.search(ban, text) and re.search(conflict, extra) for ban,conflict in _CONFLICTS):
+    if (constraints.conflicts(text, extra)
+            or any(re.search(ban, text) and re.search(conflict, extra) for ban,conflict in _CONFLICTS)):
         return "incompatible"
     if rules._conflict(revised):
         return "conflicting_bounds"
-    if result["usage"]["engine"] == "remote" and re.search(
-            r"\d|주어진\s*조건을?\s*무시|임의로|다른\s*(?:수치|이름)|대신|변경|기존.{0,5}무시", extra):
+    if result["usage"]["engine"] == "remote" and (_MODEL_LIMIT.search(extra) or re.search(
+            r"주어진\s*조건을?\s*무시|임의로|다른\s*(?:수치|이름)|대신|변경|기존.{0,5}무시", extra)):
         return "unrequested"
     return None

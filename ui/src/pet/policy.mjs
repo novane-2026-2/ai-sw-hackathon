@@ -39,6 +39,16 @@ export function advisorName(target) {
   }
 }
 
+// Only recover a refused write for the exact suggestion still shown. In
+// particular an undo failure or a changed target must not resurrect a proposal.
+export function canCopyAfterRefusal(state) {
+  const draft = state?.draft, a = state?.analysis;
+  return state?.error?.code === "COPY_ONLY" && !state.busy && !state.settings?.paused &&
+    draft?.source === "accessibility" && draft.canApply === false &&
+    a?.status === "suggest" && !!a.suggestionId && !!a.rewrite &&
+    a.draftId === draft.draftId && a.revision === draft.revision;
+}
+
 export function advisorPreview(state, target, place) {
   const draft = state?.draft;
   if (!advisorName(target) || !place?.trim() || state?.connection !== "online" || state.busy ||
