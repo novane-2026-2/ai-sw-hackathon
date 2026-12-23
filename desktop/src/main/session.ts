@@ -10,6 +10,8 @@
 //  - 실제 쓰기는 도우미가 "같은 입력창 포커스 + 원문 일치"를 다시 확인한 뒤에만 한다.
 //  - 직접 쓸 수 없으면(canApply=false) 복사만 제공한다. 자동 전송·자동 붙여넣기는 없다.
 //  - Undo 는 undoId 로 한 번만. 되돌리지 못해도 원문은 메모리에 남겨 복사할 수 있다.
+//  - 자동 분석(autoLocal)은 글이 700ms 동안 그대로이고 한글 조합 중이 아닐 때만, revision 마다 한 번.
+//    조합 여부를 알 수 없으면(null) 700ms 안정만 본다. main 이 직접 쓴 글(적용·되돌리기)은 자동 분석하지 않는다.
 import type { AnalyzeRequest, Analysis, Command, Draft, Failure, Panel, Platform, Receipt, Settings, Snapshot, Stats } from '../contract'
 import { AnalyzeError, type Analyzer } from './analyzer'
 import type { CaptureResult, TargetPort } from './target'
@@ -35,9 +37,15 @@ export type SessionDeps = {
   analyzeTimeoutMs?: number
 }
 
-type Bound = { targetId: string; draftId: string; revision: number; text: string; canApply: boolean }
+type Bound = {
+  targetId: string; draftId: string; revision: number; text: string; canApply: boolean
+  changedAt: number    // 마지막으로 글이 바뀐(또는 조합 중이던) 시각
+  autoDone: boolean    // 이 revision 은 자동 분석을 했거나 하지 않기로 함
+}
 type Suggestion = { suggestionId: string; rewrite: string; targetId: string; draftId: string; revision: number; consumed: boolean }
 type UndoEntry = { undoId: string; helperUndoId: string; targetId: string; draftId: string; original: string }
+
+export const STABLE_MS = 700
 
 const DEFAULT_SETTINGS: Settings = { paused: false, showHints: true, startAtLogin: false, autoLocal: true }
 const INITIAL_STATS: Stats = {
@@ -184,7 +192,10 @@ export class Session {
     const b = this.bound
     if (!b || b.targetId !== r.targetId) {
       if (b) this.clearDraft('다른 입력창')
-      this.bound = { targetId: r.targetId, draftId: this.id('draft'), revision: 1, text: r.text, canApply: r.canApply }
+      this.bound = {
+        targetId: r.targetId, draftId: this.id('draft'), revision: 1, text: r.text, canApply: r.canApply,
+        changedAt: this.now(), autoDone: false,
+      }
       this.log(`초안 시작 ${this.bound.draftId} rev1 (${codePoints(r.text)}자, ${r.canApply ? '직접 적용 가능' : '복사만'})`)
       this.publish()
       return
@@ -193,15 +204,30 @@ export class Session {
       b.text = r.text
       b.revision++
       b.canApply = r.canApply
+      b.changedAt = this.now()
+      b.autoDone = false
       this.invalidate('글 변경')
       this.log(`초안 변경 ${b.draftId} rev${b.revision} (${codePoints(r.text)}자)`)
       this.publish()
       return
     }
+    if (r.composing === true) b.changedAt = this.now() // 조합 중이면 아직 안정되지 않았다
     if (b.canApply !== r.canApply) {
       b.canApply = r.canApply
       this.publish()
     }
+    this.maybeAutoAnalyze()
+  }
+
+  /** 700ms 동안 그대로인 초안만 자동 분석한다. */
+  private maybeAutoAnalyze(): void {
+    const b = this.bound
+    if (!b || b.autoDone || !this.settings.autoLocal || this.settings.paused) return
+    if (!this.deps.analyzer || this.activeRequest || this.writing || this.analysis) return
+    if (this.now() - b.changedAt < STABLE_MS) return
+    b.autoDone = true
+    const r = this.review(b.draftId, b.revision, null, false, 'auto')
+    if ('code' in r) this.log(`자동 분석 생략(${r.code})`)
   }
 
   // ---- 분석 ---------------------------------------------------------------
@@ -223,6 +249,7 @@ export class Session {
     const abort = new AbortController()
     this.activeRequest = { requestId, abort }
     this.stats.analyzed++
+    b.autoDone = true
     const req: AnalyzeRequest = {
       requestId, draftId: b.draftId, revision: b.revision,
       platform: this.deps.platform ?? 'chatgpt', source: 'accessibility',
@@ -318,6 +345,8 @@ export class Session {
         this.recoverable = null
         b.text = after
         b.revision++
+        b.changedAt = this.now()
+        b.autoDone = true // 우리가 쓴 글은 자동 분석하지 않는다
         this.analysis = null
         this.suggestion = null
         this.stats.applied++
@@ -384,6 +413,8 @@ export class Session {
         if (b && b.targetId === u.targetId) {
           b.text = r.text ?? u.original
           b.revision++
+          b.changedAt = this.now()
+          b.autoDone = true
         }
         this.analysis = null
         this.suggestion = null
@@ -445,6 +476,10 @@ export class Session {
     if (this.deps.newId) return this.deps.newId(prefix)
     this.counter++
     return `${prefix}-${Date.now().toString(36)}-${this.counter}`
+  }
+
+  private now(): number {
+    return this.deps.now ? this.deps.now() : Date.now()
   }
 
   private log(msg: string): void {
