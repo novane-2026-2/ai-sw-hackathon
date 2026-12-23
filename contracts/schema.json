@@ -1,0 +1,1328 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GHOST contracts",
+  "version": "1.0.0",
+  "$defs": {
+    "Analysis": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "question": {
+                "type": "null"
+              },
+              "choices": {
+                "maxItems": 0
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "clarify"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "question": {
+                "type": "string"
+              },
+              "choices": {
+                "maxItems": 4,
+                "minItems": 2
+              }
+            }
+          }
+        },
+        {
+          "else": {
+            "properties": {
+              "suggestionId": {
+                "type": "null"
+              },
+              "rewrite": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "suggest"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "suggestionId": {
+                "type": "string"
+              },
+              "rewrite": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "clarify",
+                  "suggest",
+                  "tip"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "tip": {
+                "pattern": "\\S"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "draftId": {
+          "maxLength": 200,
+          "pattern": "\\S",
+          "title": "Draftid",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "requestId": {
+          "maxLength": 200,
+          "pattern": "\\S",
+          "title": "Requestid",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "clarify",
+            "suggest",
+            "tip"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Question"
+        },
+        "choices": {
+          "items": {
+            "$ref": "#/$defs/Choice"
+          },
+          "title": "Choices",
+          "type": "array"
+        },
+        "suggestionId": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Suggestionid"
+        },
+        "rewrite": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rewrite"
+        },
+        "tip": {
+          "title": "Tip",
+          "type": "string"
+        },
+        "skill": {
+          "enum": [
+            "none",
+            "goal",
+            "audience",
+            "format",
+            "constraints",
+            "preserve",
+            "concision",
+            "context",
+            "model",
+            "mcp",
+            "skills",
+            "search",
+            "automation"
+          ],
+          "title": "Skill",
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage"
+        }
+      },
+      "required": [
+        "draftId",
+        "revision",
+        "requestId",
+        "status",
+        "question",
+        "choices",
+        "suggestionId",
+        "rewrite",
+        "tip",
+        "skill",
+        "usage"
+      ],
+      "title": "Analysis",
+      "type": "object"
+    },
+    "AnalyzeRequest": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "enum": [
+                  "auto"
+                ]
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "remoteAllowed": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "enum": [
+                  "auto",
+                  "ask"
+                ]
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "choiceId": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "remoteAllowed": {
+                "const": true
+              }
+            },
+            "required": [
+              "remoteAllowed"
+            ]
+          },
+          "then": {
+            "properties": {
+              "context": {
+                "const": ""
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "draftId": {
+          "maxLength": 200,
+          "pattern": "\\S",
+          "title": "Draftid",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "requestId": {
+          "maxLength": 200,
+          "pattern": "\\S",
+          "title": "Requestid",
+          "type": "string"
+        },
+        "platform": {
+          "enum": [
+            "chatgpt",
+            "claude",
+            "gemini",
+            "grok",
+            "perplexity",
+            "cursor",
+            "vscode",
+            "other"
+          ],
+          "title": "Platform",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "accessibility",
+            "ocr",
+            "manual"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 16000,
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        },
+        "context": {
+          "maxLength": 2000,
+          "title": "Context",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "auto",
+            "review",
+            "ask"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "choiceId": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Choiceid"
+        },
+        "level": {
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Level",
+          "type": "integer"
+        },
+        "remoteAllowed": {
+          "title": "Remoteallowed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "draftId",
+        "revision",
+        "requestId",
+        "platform",
+        "source",
+        "text",
+        "context",
+        "mode",
+        "choiceId",
+        "level",
+        "remoteAllowed"
+      ],
+      "title": "AnalyzeRequest",
+      "type": "object"
+    },
+    "AskCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "ask",
+          "title": "Type",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 16000,
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        },
+        "remote": {
+          "title": "Remote",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "text",
+        "remote"
+      ],
+      "title": "AskCommand",
+      "type": "object"
+    },
+    "Choice": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "Choice",
+      "type": "object"
+    },
+    "Command": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ReviewCommand"
+        },
+        {
+          "$ref": "#/$defs/AskCommand"
+        },
+        {
+          "$ref": "#/$defs/ManualCommand"
+        },
+        {
+          "$ref": "#/$defs/SuggestionCommand"
+        },
+        {
+          "$ref": "#/$defs/DraftCommand"
+        },
+        {
+          "$ref": "#/$defs/UndoCommand"
+        },
+        {
+          "$ref": "#/$defs/PanelCommand"
+        },
+        {
+          "$ref": "#/$defs/SettingsCommand"
+        },
+        {
+          "$ref": "#/$defs/SimpleCommand"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "type",
+        "mapping": {
+          "review": "#/$defs/ReviewCommand",
+          "ask": "#/$defs/AskCommand",
+          "manual": "#/$defs/ManualCommand",
+          "apply": "#/$defs/SuggestionCommand",
+          "copy": "#/$defs/SuggestionCommand",
+          "keep": "#/$defs/DraftCommand",
+          "retry": "#/$defs/DraftCommand",
+          "completed": "#/$defs/DraftCommand",
+          "undo": "#/$defs/UndoCommand",
+          "panel": "#/$defs/PanelCommand",
+          "settings": "#/$defs/SettingsCommand",
+          "startCapture": "#/$defs/SimpleCommand",
+          "stopCapture": "#/$defs/SimpleCommand",
+          "refreshStats": "#/$defs/SimpleCommand",
+          "clearHistory": "#/$defs/SimpleCommand"
+        }
+      }
+    },
+    "Draft": {
+      "additionalProperties": false,
+      "properties": {
+        "draftId": {
+          "maxLength": 200,
+          "pattern": "\\S",
+          "title": "Draftid",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "platform": {
+          "enum": [
+            "chatgpt",
+            "claude",
+            "gemini",
+            "grok",
+            "perplexity",
+            "cursor",
+            "vscode",
+            "other"
+          ],
+          "title": "Platform",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "accessibility",
+            "ocr",
+            "manual"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "canApply": {
+          "title": "Canapply",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "draftId",
+        "revision",
+        "platform",
+        "source",
+        "text",
+        "canApply"
+      ],
+      "title": "Draft",
+      "type": "object"
+    },
+    "DraftCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "draftId": {
+          "maxLength": 200,
+          "pattern": "\\S",
+          "title": "Draftid",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "type": {
+          "enum": [
+            "keep",
+            "retry",
+            "completed"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "draftId",
+        "revision",
+        "type"
+      ],
+      "title": "DraftCommand",
+      "type": "object"
+    },
+    "Failure": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "BAD_REQUEST",
+            "UNAUTHORIZED",
+            "UNAVAILABLE",
+            "TIMEOUT",
+            "STALE",
+            "TARGET_CHANGED",
+            "COPY_ONLY",
+            "PERMISSION_DENIED",
+            "CANCELLED",
+            "INTERNAL"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "Failure",
+      "type": "object"
+    },
+    "GhostEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "draftId": {
+          "maxLength": 200,
+          "pattern": "\\S",
+          "title": "Draftid",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "eventId": {
+          "maxLength": 200,
+          "pattern": "\\S",
+          "title": "Eventid",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "applied",
+            "copied",
+            "kept",
+            "undone",
+            "independent",
+            "retry",
+            "completed"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "skill": {
+          "enum": [
+            "none",
+            "goal",
+            "audience",
+            "format",
+            "constraints",
+            "preserve",
+            "concision",
+            "context",
+            "model",
+            "mcp",
+            "skills",
+            "search",
+            "automation"
+          ],
+          "title": "Skill",
+          "type": "string"
+        }
+      },
+      "required": [
+        "draftId",
+        "revision",
+        "eventId",
+        "kind",
+        "skill"
+      ],
+      "title": "GhostEvent",
+      "type": "object"
+    },
+    "Health": {
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": true,
+          "title": "Ok",
+          "type": "boolean"
+        },
+        "version": {
+          "const": "1.0.0",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ok",
+        "version"
+      ],
+      "title": "Health",
+      "type": "object"
+    },
+    "ManualCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "manual",
+          "title": "Type",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 16000,
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "text"
+      ],
+      "title": "ManualCommand",
+      "type": "object"
+    },
+    "Ok": {
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": true,
+          "title": "Ok",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "title": "Ok",
+      "type": "object"
+    },
+    "Panel": {
+      "enum": [
+        "overlay",
+        "dashboard",
+        "settings",
+        "onboarding"
+      ],
+      "type": "string"
+    },
+    "PanelCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "panel",
+          "title": "Type",
+          "type": "string"
+        },
+        "panel": {
+          "enum": [
+            "overlay",
+            "dashboard",
+            "settings",
+            "onboarding"
+          ],
+          "title": "Panel",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "panel"
+      ],
+      "title": "PanelCommand",
+      "type": "object"
+    },
+    "Platform": {
+      "enum": [
+        "chatgpt",
+        "claude",
+        "gemini",
+        "grok",
+        "perplexity",
+        "cursor",
+        "vscode",
+        "other"
+      ],
+      "type": "string"
+    },
+    "Receipt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Ok"
+        },
+        {
+          "$ref": "#/$defs/Failure"
+        }
+      ]
+    },
+    "Ref": {
+      "additionalProperties": false,
+      "properties": {
+        "draftId": {
+          "maxLength": 200,
+          "pattern": "\\S",
+          "title": "Draftid",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "draftId",
+        "revision"
+      ],
+      "title": "Ref",
+      "type": "object"
+    },
+    "ReviewCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "draftId": {
+          "maxLength": 200,
+          "pattern": "\\S",
+          "title": "Draftid",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "type": {
+          "const": "review",
+          "title": "Type",
+          "type": "string"
+        },
+        "choiceId": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Choiceid"
+        },
+        "remote": {
+          "title": "Remote",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "draftId",
+        "revision",
+        "type",
+        "choiceId",
+        "remote"
+      ],
+      "title": "ReviewCommand",
+      "type": "object"
+    },
+    "Settings": {
+      "additionalProperties": false,
+      "properties": {
+        "paused": {
+          "title": "Paused",
+          "type": "boolean"
+        },
+        "showHints": {
+          "title": "Showhints",
+          "type": "boolean"
+        },
+        "startAtLogin": {
+          "title": "Startatlogin",
+          "type": "boolean"
+        },
+        "autoLocal": {
+          "title": "Autolocal",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "paused",
+        "showHints",
+        "startAtLogin",
+        "autoLocal"
+      ],
+      "title": "Settings",
+      "type": "object"
+    },
+    "SettingsCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "settings",
+          "title": "Type",
+          "type": "string"
+        },
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        }
+      },
+      "required": [
+        "type",
+        "settings"
+      ],
+      "title": "SettingsCommand",
+      "type": "object"
+    },
+    "SimpleCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "startCapture",
+            "stopCapture",
+            "refreshStats",
+            "clearHistory"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "SimpleCommand",
+      "type": "object"
+    },
+    "Skill": {
+      "enum": [
+        "none",
+        "goal",
+        "audience",
+        "format",
+        "constraints",
+        "preserve",
+        "concision",
+        "context",
+        "model",
+        "mcp",
+        "skills",
+        "search",
+        "automation"
+      ],
+      "type": "string"
+    },
+    "Snapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "panel": {
+          "enum": [
+            "overlay",
+            "dashboard",
+            "settings",
+            "onboarding"
+          ],
+          "title": "Panel",
+          "type": "string"
+        },
+        "mascot": {
+          "enum": [
+            "idle",
+            "wave",
+            "reading",
+            "idea",
+            "thumbs-up",
+            "sparkle",
+            "sleep",
+            "fade"
+          ],
+          "title": "Mascot",
+          "type": "string"
+        },
+        "connection": {
+          "enum": [
+            "online",
+            "offline",
+            "demo"
+          ],
+          "title": "Connection",
+          "type": "string"
+        },
+        "capture": {
+          "enum": [
+            "off",
+            "active",
+            "denied"
+          ],
+          "title": "Capture",
+          "type": "string"
+        },
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Draft"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "analysis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Analysis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "busy": {
+          "title": "Busy",
+          "type": "boolean"
+        },
+        "undoId": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undoid"
+        },
+        "stats": {
+          "$ref": "#/$defs/Stats"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Failure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "seq",
+        "panel",
+        "mascot",
+        "connection",
+        "capture",
+        "settings",
+        "draft",
+        "analysis",
+        "busy",
+        "undoId",
+        "stats",
+        "error"
+      ],
+      "title": "Snapshot",
+      "type": "object"
+    },
+    "Source": {
+      "enum": [
+        "accessibility",
+        "ocr",
+        "manual"
+      ],
+      "type": "string"
+    },
+    "Stats": {
+      "additionalProperties": false,
+      "properties": {
+        "analyzed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Analyzed",
+          "type": "integer"
+        },
+        "applied": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Applied",
+          "type": "integer"
+        },
+        "copied": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Copied",
+          "type": "integer"
+        },
+        "kept": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Kept",
+          "type": "integer"
+        },
+        "undone": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Undone",
+          "type": "integer"
+        },
+        "independent": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Independent",
+          "type": "integer"
+        },
+        "retries": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Retries",
+          "type": "integer"
+        },
+        "completed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Completed",
+          "type": "integer"
+        },
+        "measuredCoachTokens": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Measuredcoachtokens",
+          "type": "integer"
+        },
+        "estimatedCoachTokens": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Estimatedcoachtokens",
+          "type": "integer"
+        },
+        "level": {
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Level",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "analyzed",
+        "applied",
+        "copied",
+        "kept",
+        "undone",
+        "independent",
+        "retries",
+        "completed",
+        "measuredCoachTokens",
+        "estimatedCoachTokens",
+        "level"
+      ],
+      "title": "Stats",
+      "type": "object"
+    },
+    "SuggestionCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "draftId": {
+          "maxLength": 200,
+          "pattern": "\\S",
+          "title": "Draftid",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "type": {
+          "enum": [
+            "apply",
+            "copy"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "suggestionId": {
+          "pattern": "\\S",
+          "title": "Suggestionid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "draftId",
+        "revision",
+        "type",
+        "suggestionId"
+      ],
+      "title": "SuggestionCommand",
+      "type": "object"
+    },
+    "UndoCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "undo",
+          "title": "Type",
+          "type": "string"
+        },
+        "undoId": {
+          "maxLength": 200,
+          "pattern": "\\S",
+          "title": "Undoid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "undoId"
+      ],
+      "title": "UndoCommand",
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "inputTokens": {
+                "type": "integer"
+              },
+              "outputTokens": {
+                "type": "integer"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "basis": {
+                "enum": [
+                  "none"
+                ]
+              }
+            },
+            "required": [
+              "basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputTokens": {
+                "type": "null"
+              },
+              "outputTokens": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "engine": {
+          "enum": [
+            "local",
+            "remote",
+            "mock"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "inputTokens": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Inputtokens"
+        },
+        "outputTokens": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Outputtokens"
+        },
+        "basis": {
+          "enum": [
+            "measured",
+            "estimated",
+            "none"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "latencyMs": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Latencyms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "engine",
+        "model",
+        "inputTokens",
+        "outputTokens",
+        "basis",
+        "latencyMs"
+      ],
+      "title": "Usage",
+      "type": "object"
+    }
+  }
+}
