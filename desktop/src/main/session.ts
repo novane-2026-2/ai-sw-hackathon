@@ -19,7 +19,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AnalyzeRequest, Analysis, Command, Draft, Failure, GhostEvent, Panel, Platform, Receipt, Ref, Settings, Skill, Snapshot, Stats } from '../contract'
 import { AnalyzeError, type Analyzer, type HistoryPort } from './analyzer'
-import { PLACES, type CaptureResult, type PlaceId, type TargetPort } from './target'
+import { PLACES, type Attachments, type CaptureResult, type PlaceId, type TargetPort } from './target'
 import { codePoints, fail, isValidAnalysis, MAX_TEXT } from './validate'
 
 /** 안내 문구를 도우미가 놓쳤을 때를 대비한 2차 방어. */
@@ -31,6 +31,17 @@ export const KNOWN_PLACEHOLDERS: readonly string[] = [
 export function isBlankOrPlaceholder(text: string): boolean {
   const norm = text.replace(/[\u200B\uFEFF\u2060]/g, '').replace(/\u00A0/g, ' ').trim()
   return norm === '' || KNOWN_PLACEHOLDERS.includes(norm.replace(/\s*(…+|\.\.\.)$/, ''))
+}
+
+/** 분석 요청의 context. 이미지나 PDF 가 확실히 있을 때만 수를 적고, 없거나 모르면 비운다. 파일 이름은 넣지 않는다. */
+export function attachmentContext(a: Attachments | null): string {
+  return a && (a.image > 0 || a.pdf > 0) ? `ghost-attachment:image=${a.image},pdf=${a.pdf}` : ''
+}
+
+/** 첨부를 붙이거나 지웠는지. 없음과 모름 사이는 붙은 것이 확인되지 않았으므로 바뀐 것으로 보지 않는다. */
+function attachmentsChanged(a: Attachments | null, b: Attachments | null): boolean {
+  const key = (x: Attachments | null) => (x && x.image + x.pdf + x.other > 0 ? `${x.image},${x.pdf},${x.other}` : '')
+  return key(a) !== key(b)
 }
 
 export type SessionDeps = {
@@ -47,7 +58,9 @@ export type SessionDeps = {
 
 type Bound = {
   targetId: string; place: PlaceId; platform: Platform; draftId: string; revision: number; text: string; canApply: boolean
-  changedAt: number    // 마지막으로 글이 바뀐(또는 조합 중이던) 시각
+  attachments: Attachments | null // 입력창에 붙은 첨부 수. null = 모름
+  textRev: number      // 사용자가 마지막으로 글을 바꾼 revision(첨부만 바뀐 것은 세지 않는다)
+  changedAt: number    // 마지막으로 글이나 첨부가 바뀐(또는 조합 중이던) 시각
   autoDone: boolean    // 이 revision 은 자동 분석을 했거나 하지 않기로 함
   skill: Skill         // 이 초안에서 마지막으로 받은 분석의 분류(이벤트용)
   coachedRev: number | null // 처음으로 통과하지 못한 revision
@@ -361,20 +374,25 @@ export class Session {
       this.closeAsk()
       this.bound = {
         targetId: r.targetId, place: r.place, platform: r.platform, draftId: this.id('draft'), revision: 1, text: r.text, canApply: r.canApply,
-        changedAt: this.now(), autoDone: false,
+        attachments: r.attachments, textRev: 1, changedAt: this.now(), autoDone: false,
         skill: 'none', coachedRev: null, helped: false, independentSent: false,
       }
       this.log(`초안 시작 ${this.bound.draftId} rev1 (${codePoints(r.text)}자, ${r.canApply ? '직접 적용 가능' : '복사만'})`)
       this.publish()
       return
     }
-    if (b.text !== r.text) {
+    const attached = attachmentsChanged(b.attachments, r.attachments)
+    b.attachments = r.attachments
+    if (b.text !== r.text || attached) {
+      // 첨부만 바뀌어도 새 revision 이다. 이전 응답·승인은 버리고 안정되면 다시 분석한다.
+      const edited = b.text !== r.text
       b.text = r.text
       b.revision++
+      if (edited) b.textRev = b.revision
       b.canApply = r.canApply
       b.changedAt = this.now()
       b.autoDone = false
-      this.invalidate('글 변경')
+      this.invalidate(edited ? '글 변경' : '첨부 변경')
       this.log(`초안 변경 ${b.draftId} rev${b.revision} (${codePoints(r.text)}자)`)
       this.publish()
       return
@@ -423,7 +441,8 @@ export class Session {
     const req: AnalyzeRequest = {
       requestId, draftId: b.draftId, revision: b.revision,
       platform: b.platform, source: 'accessibility',
-      text: b.text, context: '', mode, choiceId: mode === 'review' ? choiceId : null,
+      // 원격 조언은 확인한 글만 보낸다(규격과 서버가 빈 context 만 받는다).
+      text: b.text, context: remote ? '' : attachmentContext(b.attachments), mode, choiceId: mode === 'review' ? choiceId : null,
       level: this.stats.level, remoteAllowed: remote,
     }
     this.publish()
@@ -519,7 +538,7 @@ export class Session {
         }
       }
       if (result.status !== 'pass') b.coachedRev ??= req.revision
-      else if (b.coachedRev !== null && b.coachedRev < req.revision && !b.helped && !b.independentSent) {
+      else if (b.coachedRev !== null && b.coachedRev < b.textRev && !b.helped && !b.independentSent) {
         // 코칭을 받은 뒤 제안을 쓰지 않고 직접 고쳐 통과했다. 초안마다 한 번. 인정 여부는 서버가 정한다.
         b.independentSent = true
         this.record('independent', req, result.skill)

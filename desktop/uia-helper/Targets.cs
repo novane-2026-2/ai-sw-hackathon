@@ -21,6 +21,7 @@ namespace GhostUia
         public string? ClassToken { get; init; }
         public string[]? WriteNames { get; init; }
         public bool Verified { get; init; }
+        public bool ReadsAttachments { get; init; } // 첨부 상자의 구조를 확인한 대상만 첨부를 본다. 다른 곳이 같은 이름을 쓴다고 보지 않는다(AttachmentWatch.cs)
 
         // trial: 사용자가 --target 으로 이 대상을 직접 적었다. 이름 조건은 이때도 지킨다.
         // composer: 입력창 주변 구조를 지금 읽어 판정한다. WriteNames 가 있는 대상에서만 부른다.
@@ -52,7 +53,7 @@ namespace GhostUia
             new("chatgpt-app", "chatgpt", "ChatGPT")
             {
                 HostIfRead = "chatgpt.com", Signer = "OpenAI OpCo, LLC", ControlType = Edit, ClassToken = ProseMirror,
-                WriteNames = new[] { "무엇이든 요청하세요" }, Verified = true,
+                WriteNames = new[] { "무엇이든 요청하세요" }, Verified = true, ReadsAttachments = true,
             },
         };
 

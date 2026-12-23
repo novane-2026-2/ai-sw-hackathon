@@ -14,6 +14,9 @@ namespace GhostUia
     //     "path":[{"c":"클래스","i":"id"}], "box":["버튼 이름"], "around":[..], "complete":true 로 입력창 주변 구조를 준다. 없으면 못 읽은 것이다.
     //   {"kind":"composer", 위와 같은 구조} → 판정과 이유
     //   {"kind":"reuse","sameName":true,"sameEmpty":true,"allowed":true,"age":0} → 앞서 읽은 판정을 다시 쓰는지
+    //   {"kind":"attachment","nodes":[위와 같음]}
+    //   {"kind":"attached","surfaces":[[첨부 상자 안의 요소]],"body":[입력창 상자 안의 요소],"stray":false} · {"kind":"siblings","children":["형제 클래스"],"body":1} · {"kind":"box","path":["부모 클래스"]} · {"kind":"reread","same":true,"known":true,"age":0}
+    //   {"kind":"usage","nodes":[위와 같음]}
     //   {"kind":"empty","text":"..","name":"..","help":".."}
     internal static class Classify
     {
@@ -51,6 +54,34 @@ namespace GhostUia
                 else if (S("kind") == "conversation")
                 {
                     reply = Conversation.Measure(r.GetProperty("nodes").EnumerateArray().Select(Node).ToList());
+                }
+                else if (S("kind") == "usage")
+                {
+                    reply = Usage.Read(r.GetProperty("nodes").EnumerateArray().Select(Node).ToList());
+                }
+                else if (S("kind") == "attached")
+                {
+                    (AttachmentCount? count, string why) = AttachmentWatch.Count(
+                        r.GetProperty("surfaces").EnumerateArray().Select(x => x.EnumerateArray().Select(Node).ToList()).ToList(),
+                        r.GetProperty("body").EnumerateArray().Select(Node).ToList(), r.TryGetProperty("stray", out JsonElement st) && st.GetBoolean());
+                    reply = new { count, reason = why };
+                }
+                else if (S("kind") == "box")
+                {
+                    reply = new { index = AttachmentWatch.BodyIndex(r.GetProperty("path").EnumerateArray().Select(c => (c.GetString() ?? "", "")).ToList()) };
+                }
+                else if (S("kind") == "siblings")
+                {
+                    (System.Collections.Generic.List<int> found, bool stray) = AttachmentWatch.SurfaceIndexes(r.GetProperty("children").EnumerateArray().Select(c => (true, c.GetString() ?? "")).ToList(), r.GetProperty("body").GetInt32());
+                    reply = new { found, stray };
+                }
+                else if (S("kind") == "reread")
+                {
+                    reply = new { read = AttachmentWatch.NeedsRead(r.GetProperty("same").GetBoolean(), r.GetProperty("known").GetBoolean(), r.GetProperty("age").GetInt64()) };
+                }
+                else if (S("kind") == "attachment")
+                {
+                    reply = Attachment.Measure(r.GetProperty("nodes").EnumerateArray().Select(Node).ToList());
                 }
                 else
                 {

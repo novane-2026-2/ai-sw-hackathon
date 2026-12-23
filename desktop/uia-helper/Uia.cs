@@ -302,6 +302,10 @@ namespace GhostUia
         // 글을 쓰기 시작하거나 지우면 전송 버튼이 바뀔 수 있어 다시 본다. 허용되지 않은 동안은 1초에 한 번까지만 다시 본다.
         internal static bool CanReuse(bool sameName, bool sameEmpty, bool allowed, long ageMs) => sameName && sameEmpty && (allowed || ageMs < 1000);
 
+        // 지금 입력창 상자의 첨부 수. null = 모름. 첨부를 읽지 못해도 글 읽기와 쓰기에는 영향이 없다.
+        private AttachmentWatch? _attachments;
+        internal AttachmentCount? Attachments() => Allowed.ReadsAttachments ? (_attachments ??= new AttachmentWatch(Element)).Read() : null;
+
         internal bool MayWrite(out string reason) => Allowed.MayWrite(Uia.SafeName(Element), _trial, () => Composer.Judge(Composer.Read(Element)), out reason);
     }
 
