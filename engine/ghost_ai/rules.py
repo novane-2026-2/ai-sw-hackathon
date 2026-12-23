@@ -94,6 +94,29 @@ SLIDES = Decision(
         ("time", "발표 시간", "슬라이드 내용은 유지하고 발표 대본에서 반복 설명을 덜어 발표 시간을 줄여줘."),
     ),
 )
+COMPUTER = Decision(
+    "goal", "노트북을 주로 어디에 쓸 거야?",
+    "쓰는 일에 따라 필요한 사양과 무게가 달라져.", "주로 쓸 일을 골라 봐.",
+    (
+        ("laptop_office", "문서·수업", "문서 작업과 수업에 쓸 노트북을 추천해줘."),
+        ("laptop_dev", "개발", "개발에 쓸 노트북을 추천해줘."),
+        ("laptop_create", "영상·디자인", "영상 편집과 디자인에 쓸 노트북을 추천해줘."),
+        ("laptop_game", "게임", "게임에 쓸 노트북을 추천해줘."),
+    ),
+)
+
+
+def computer_advice(text, choice, level):
+    q = text.casefold()
+    if any(text.endswith(line) for _, _, line in COMPUTER.options):
+        return Advice()
+    if re.search(r"추천|구매|사려|구입|살까|사고\s*싶", q) and not re.search(
+            r"문서|사무|수업|학생|용도|용\s*노트북|게임|게이밍|개발|코딩|편집|디자인|작업|휴대|"
+            r"영상|배터리|비교|찾아|스펙|무게|가격|저렴|가벼|가성비|[0-9]+", q):
+        return COMPUTER.resolve(text, choice, level)
+    return None
+
+
 MAIL_DETAIL = Decision(
     "context", "상대에게 무엇을 부탁할까요?",
     "원하는 답을 정하면 없는 사유를 지어내지 않고 요청을 분명히 쓸 수 있어.", "원하는 답을 하나 골라 봐.",
