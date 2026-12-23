@@ -18,6 +18,28 @@ const bridge: GhostBridge = {
 
 contextBridge.exposeInMainWorld('ghost', Object.freeze(bridge))
 
+// ---- window.ghostPet: 유령(pet) 화면 전용 호스트 브리지 --------------------
+// pet.mjs 가 쓰는 send/listen. 공용 브리지(window.ghost)는 그대로 둔다.
+// "hit"(마우스를 받을 사각형들)은 창을 옮기는 게 아니라 클릭 통과 판정이라 여기서 바로 처리한다.
+type Rect = { x: number; y: number; width: number; height: number }
+let hitRects: Rect[] = []
+const petHost = {
+  send: (event: unknown, value?: unknown) => {
+    if (event === 'hit') {
+      hitRects = Array.isArray(value) ? (value as Rect[]) : []
+      return
+    }
+    if (typeof event === 'string') ipcRenderer.send('ghostpet:send', event, value)
+  },
+  listen: (listener: (event: string, value: unknown) => void) => {
+    if (typeof listener !== 'function') throw new TypeError('listener must be a function')
+    const handler = (_e: IpcRendererEvent, event: string, value: unknown) => listener(event, value)
+    ipcRenderer.on('ghostpet:event', handler)
+    return () => ipcRenderer.removeListener('ghostpet:event', handler)
+  },
+}
+contextBridge.exposeInMainWorld('ghostPet', Object.freeze(petHost))
+
 // ---- 내부: 적용 위치 이름 ---------------------------------------------------
 // 규격의 Snapshot 에는 앱과 웹을 가르는 값이 없다. 이름만 <html data-ghost-place="Claude 앱"> 로 알려 준다.
 // main 이 상태보다 먼저 보내므로 화면이 상태를 그릴 때는 항상 그 상태의 위치다.
@@ -38,7 +60,10 @@ function report(interactive: boolean): void {
 }
 window.addEventListener('mousemove', (e) => {
   const el = document.elementFromPoint(e.clientX, e.clientY)
-  report(el !== null && el.closest('[data-ghost-interactive]') !== null)
+  const overEl = el !== null && el.closest('[data-ghost-interactive]') !== null
+  // 유령(pet) 화면은 data-ghost-interactive 대신 hit 사각형으로 받을 영역을 알려 준다.
+  const overHit = hitRects.some((r) => e.clientX >= r.x && e.clientX <= r.x + r.width && e.clientY >= r.y && e.clientY <= r.y + r.height)
+  report(overEl || overHit)
 }, { passive: true })
 document.addEventListener('mouseleave', () => report(false))
 window.addEventListener('mousedown', (e) => {

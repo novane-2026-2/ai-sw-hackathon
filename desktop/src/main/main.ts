@@ -12,7 +12,7 @@
 //   GHOST_API_EXTERNAL=1          이미 떠 있는 개발 서버에 GHOST_API_TOKEN·GHOST_PORT 로 연결
 // 서버 연결에 실패하면 "연결 안 됨"으로 표시한다. 몰래 데모로 바꾸지 않는다.
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -45,7 +45,14 @@ const PAUSE_SHORTCUT = 'CommandOrControl+Alt+G'
 const CONNECTED_LABEL = '로컬 분석'
 
 const desktopRoot = app.getAppPath()
-const overlayHtml = path.join(desktopRoot, 'dist', 'ui', 'renderer', 'overlay.html')
+// 기본 화면: 4번 ui 의 유령(pet). 환경변수로 기존 네모 시험 창을 다시 열 수 있다.
+// 자동 검사(--smoke)는 네모 창의 DOM 을 확인하므로 항상 네모 창을 쓴다.
+const CLASSIC = SMOKE || process.env['GHOST_CLASSIC'] === '1' || process.env['GHOST_OVERLAY'] === 'box'
+const classicHtml = path.join(desktopRoot, 'dist', 'ui', 'renderer', 'overlay.html')
+const petHtml = path.join(desktopRoot, '..', 'ui', 'dist', 'pet.html')
+// ui 를 아직 빌드하지 않았으면(유령 파일 없음) 네모 창으로 안전하게 되돌아간다.
+const overlayHtml = !CLASSIC && existsSync(petHtml) ? petHtml : classicHtml
+const USING_PET = overlayHtml === petHtml
 const overlayUrl = sameDrive(pathToFileURL(overlayHtml).href)
 const preloadJs = path.join(desktopRoot, 'dist', 'src', 'preload', 'preload.js')
 
@@ -238,6 +245,26 @@ function stopDrag(): void {
   }
 }
 
+// 유령(pet) 화면의 키보드 이동. 창을 x·y 만큼 옮기고 모니터 안으로 맞춘다.
+function nudgeOverlay(value: unknown): void {
+  if (!overlay || overlay.isDestroyed()) return
+  const v = value as { x?: unknown; y?: unknown } | null
+  const dx = typeof v?.x === 'number' ? v.x : 0
+  const dy = typeof v?.y === 'number' ? v.y : 0
+  if (!dx && !dy) return
+  const b = overlay.getBounds()
+  const area = screen.getDisplayMatching(b).workArea
+  const p = clampToArea({ x: b.x + dx, y: b.y + dy, ...OVERLAY_SIZE }, area)
+  overlay.setBounds({ ...p, ...OVERLAY_SIZE })
+}
+
+// 유령(pet) 화면의 "위치 복원".
+function homeOverlay(): void {
+  if (!overlay || overlay.isDestroyed()) return
+  const pos = initialPosition(screen.getPrimaryDisplay().workArea, OVERLAY_SIZE)
+  overlay.setBounds({ ...pos, ...OVERLAY_SIZE })
+}
+
 function togglePause(): void {
   if (!session) return
   const s = session.getState().settings
@@ -250,7 +277,11 @@ function toggleOverlay(): void {
     return
   }
   if (overlay.isVisible()) overlay.hide()
-  else overlay.showInactive()
+  else {
+    overlay.showInactive()
+    // 유령(pet) 화면이면 다시 보일 때 코칭 말풍선을 연다(창은 활성화하지 않는다).
+    if (USING_PET) overlay.webContents.send('ghostpet:event', 'action', 'open')
+  }
 }
 
 function updateTray(s: Snapshot): void {
@@ -288,6 +319,18 @@ function registerIpc(): void {
     if (!trusted(e)) return
     if (phase === 'start') startDrag()
     else if (phase === 'end') stopDrag()
+  })
+  // 유령(pet) 화면 전용 호스트 메시지. 끌기·키보드 이동·위치 복원·종료만 처리한다.
+  // "hit"(클릭 통과 판정)은 preload 가 다루므로 여기로 오지 않는다.
+  ipcMain.on('ghostpet:send', (e, event: unknown, value: unknown) => {
+    if (!trusted(e)) return
+    if (event === 'start') startDrag()
+    else if (event === 'stop') stopDrag()
+    else if (event === 'step') nudgeOverlay(value)
+    else if (event === 'home') homeOverlay()
+    else if (event === 'menu') tray?.popUpContextMenu()
+    else if (event === 'quit') app.quit()
+    // 'move'·'ready' 는 둘 일이 없다(끌기는 커서를 따라 간다).
   })
   ipcMain.handle('ghost:getState', (e) => {
     if (!trusted(e) || !session) throw new Error('untrusted')
