@@ -1,0 +1,4635 @@
+{
+  "version": 1,
+  "directory": "https://agenticskills.io/skills",
+  "directoryVersion": "1.11.0",
+  "count": 209,
+  "skills": [
+    {
+      "slug": "addy-agent-skills",
+      "name": "Agent Skills",
+      "author": "Addy Osmani",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "engineering",
+        "code-review",
+        "testing",
+        "debugging",
+        "performance"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "multi-platform"
+      ],
+      "source": "https://github.com/addyosmani/agent-skills",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-09-12"
+    },
+    {
+      "slug": "agent-ready",
+      "name": "agent-ready",
+      "author": "Uğur Özpınar",
+      "category": "Document Creation",
+      "tags": [
+        "agents-md",
+        "claude-md",
+        "context-files",
+        "documentation",
+        "monorepo"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "multi-platform"
+      ],
+      "source": "https://github.com/ugurozpinar/agent-ready/tree/main/plugin/skills/agent-ready",
+      "skillMdUrl": "https://raw.githubusercontent.com/ugurozpinar/agent-ready/main/plugin/skills/agent-ready/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-11-05"
+    },
+    {
+      "slug": "agents-sdk",
+      "name": "Agents SDK",
+      "author": "Cloudflare",
+      "category": "Agent Architecture",
+      "tags": [
+        "agents",
+        "cloudflare",
+        "stateful",
+        "rpc",
+        "scheduling"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/cloudflare/skills/tree/main/skills/agents-sdk",
+      "skillMdUrl": "https://raw.githubusercontent.com/cloudflare/skills/main/skills/agents-sdk/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "ai-research-skills",
+      "name": "AI Research Skills",
+      "author": "zechenzhangAGI",
+      "category": "AI/ML Development",
+      "tags": [
+        "research",
+        "training",
+        "inference",
+        "mlops"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/zechenzhangAGI/AI-research-SKILLs",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "algorithmic-art",
+      "name": "Algorithmic Art",
+      "author": "Anthropic",
+      "category": "Design & UI/UX",
+      "tags": [
+        "generative-art",
+        "p5js",
+        "creative-coding",
+        "particles"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/algorithmic-art",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/algorithmic-art/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "alibaba-cloud-developer-docs",
+      "name": "Alibaba Cloud Developer Docs",
+      "author": "Alibaba Cloud",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "alibaba-cloud",
+        "cloud",
+        "documentation",
+        "pricing",
+        "openapi",
+        "troubleshooting"
+      ],
+      "platforms": [
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/aliyun/alibabacloud-aiops-skills/tree/master/skills/others/docsskillhub/alibabacloud-developer-docs",
+      "skillMdUrl": "https://raw.githubusercontent.com/aliyun/alibabacloud-aiops-skills/master/skills/others/docsskillhub/alibabacloud-developer-docs/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-11-26"
+    },
+    {
+      "slug": "analytics-tracking",
+      "name": "Analytics Tracking",
+      "author": "Corey Haines",
+      "category": "SEO & Growth",
+      "tags": [
+        "analytics",
+        "tracking",
+        "events",
+        "measurement"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/analytics",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/analytics/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "animate",
+      "name": "Animate",
+      "author": "Emil Kowalski",
+      "category": "Design & UI/UX",
+      "tags": [
+        "animation",
+        "motion",
+        "ui",
+        "interaction"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/emilkowalski/skills/tree/main/skills/animate",
+      "skillMdUrl": "https://raw.githubusercontent.com/emilkowalski/skills/main/skills/animate/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-08-18"
+    },
+    {
+      "slug": "answer-me-with-html",
+      "name": "Answer Me with HTML",
+      "author": "Cyan",
+      "category": "Document Creation",
+      "tags": [
+        "html-explainer",
+        "diagrams",
+        "visual-explanation",
+        "markdown",
+        "architecture-diagram"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/QingYunA/answer-me-with-html/tree/main/skills/answer-me-with-html",
+      "skillMdUrl": "https://raw.githubusercontent.com/QingYunA/answer-me-with-html/main/skills/answer-me-with-html/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-12-18"
+    },
+    {
+      "slug": "anthropic-design",
+      "name": "Anthropic Design Plugin",
+      "author": "Anthropic",
+      "category": "Design & UI/UX",
+      "tags": [
+        "design-critique",
+        "accessibility",
+        "design-systems",
+        "ux-writing",
+        "user-research",
+        "handoff"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/anthropics/knowledge-work-plugins/tree/main/design",
+      "skillMdUrl": null,
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-09-21"
+    },
+    {
+      "slug": "apple-design",
+      "name": "Apple Design",
+      "author": "Emil Kowalski",
+      "category": "Design & UI/UX",
+      "tags": [
+        "design",
+        "apple",
+        "animation",
+        "gestures",
+        "typography"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/emilkowalski/skills/tree/main/skills/apple-design",
+      "skillMdUrl": "https://raw.githubusercontent.com/emilkowalski/skills/main/skills/apple-design/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-11-13"
+    },
+    {
+      "slug": "audit-website",
+      "name": "Audit Website",
+      "author": "squirrelscan",
+      "category": "Security",
+      "tags": [
+        "audit",
+        "seo",
+        "performance",
+        "accessibility",
+        "security"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/squirrelscan/skills/tree/main/skills/audit-website",
+      "skillMdUrl": "https://raw.githubusercontent.com/squirrelscan/skills/main/skills/audit-website/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "aws-skills",
+      "name": "AWS Skills",
+      "author": "zxkane",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "aws",
+        "cdk",
+        "serverless",
+        "cloud"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/zxkane/aws-skills",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "azd-deployment",
+      "name": "Azure Developer CLI Deployment",
+      "author": "Microsoft",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "azure",
+        "deployment",
+        "containers",
+        "microsoft"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/microsoft/skills",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "azure-app-service",
+      "name": "Azure App Service",
+      "author": "Microsoft",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "azure",
+        "app-service",
+        "web-hosting",
+        "paas",
+        "deployment"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-app-service",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-app-service/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-blob-storage",
+      "name": "Azure Blob Storage",
+      "author": "Microsoft",
+      "category": "Database",
+      "tags": [
+        "azure",
+        "storage",
+        "blob",
+        "object-storage",
+        "lifecycle"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-blob-storage",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-blob-storage/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-cognitive-search",
+      "name": "Azure Cognitive Search",
+      "author": "Microsoft",
+      "category": "AI/ML Development",
+      "tags": [
+        "azure",
+        "search",
+        "rag",
+        "vector-search",
+        "semantic"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-cognitive-search",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-cognitive-search/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-container-apps",
+      "name": "Azure Container Apps",
+      "author": "Microsoft",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "azure",
+        "containers",
+        "keda",
+        "dapr",
+        "microservices"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-container-apps",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-container-apps/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-cosmos-db",
+      "name": "Azure Cosmos DB",
+      "author": "Microsoft",
+      "category": "Database",
+      "tags": [
+        "azure",
+        "cosmos-db",
+        "nosql",
+        "database",
+        "global-distribution"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-cosmos-db",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-cosmos-db/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-databricks",
+      "name": "Azure Databricks",
+      "author": "Microsoft",
+      "category": "Data Science",
+      "tags": [
+        "azure",
+        "databricks",
+        "spark",
+        "delta-lake",
+        "lakehouse"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-databricks",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-databricks/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-devops",
+      "name": "Azure DevOps",
+      "author": "Microsoft",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "azure",
+        "devops",
+        "boards",
+        "pipelines",
+        "repos"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-devops",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-devops/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-functions",
+      "name": "Azure Functions",
+      "author": "Microsoft",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "azure",
+        "serverless",
+        "functions",
+        "durable",
+        "event-driven"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-functions",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-functions/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-key-vault",
+      "name": "Azure Key Vault",
+      "author": "Microsoft",
+      "category": "Security",
+      "tags": [
+        "azure",
+        "key-vault",
+        "secrets",
+        "certificates",
+        "rbac"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-key-vault",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-key-vault/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-kubernetes-service",
+      "name": "Azure Kubernetes Service",
+      "author": "Microsoft",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "azure",
+        "kubernetes",
+        "aks",
+        "containers",
+        "orchestration"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-kubernetes-service",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-kubernetes-service/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-machine-learning",
+      "name": "Azure Machine Learning",
+      "author": "Microsoft",
+      "category": "AI/ML Development",
+      "tags": [
+        "azure",
+        "machine-learning",
+        "ml-ops",
+        "training",
+        "endpoints"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-machine-learning",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-machine-learning/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-monitor",
+      "name": "Azure Monitor",
+      "author": "Microsoft",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "azure",
+        "monitor",
+        "observability",
+        "kql",
+        "alerts"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-monitor",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-monitor/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-pipelines",
+      "name": "Azure Pipelines",
+      "author": "Microsoft",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "azure",
+        "ci-cd",
+        "pipelines",
+        "yaml",
+        "deployment"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-pipelines",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-pipelines/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-sql-database",
+      "name": "Azure SQL Database",
+      "author": "Microsoft",
+      "category": "Database",
+      "tags": [
+        "azure",
+        "sql",
+        "database",
+        "managed",
+        "performance"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-sql-database",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-sql-database/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "azure-static-web-apps",
+      "name": "Azure Static Web Apps",
+      "author": "Microsoft",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "azure",
+        "static-sites",
+        "serverless",
+        "frontend",
+        "hosting"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/azure-static-web-apps",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/azure-static-web-apps/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "beautiful-prose",
+      "name": "Beautiful Prose",
+      "author": "SHADOWPR0",
+      "category": "Content & Marketing",
+      "tags": [
+        "writing",
+        "prose",
+        "style",
+        "editorial"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/SHADOWPR0/beautiful_prose",
+      "skillMdUrl": "https://raw.githubusercontent.com/SHADOWPR0/beautiful_prose/HEAD/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "better-auth",
+      "name": "Better Auth Best Practices",
+      "author": "Better Auth",
+      "category": "Backend & APIs",
+      "tags": [
+        "auth",
+        "authentication",
+        "oauth",
+        "security"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/better-auth/skills/tree/main/better-auth/best-practices",
+      "skillMdUrl": "https://raw.githubusercontent.com/better-auth/skills/main/better-auth/best-practices/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-01"
+    },
+    {
+      "slug": "brainstorming",
+      "name": "Brainstorming",
+      "author": "obra",
+      "category": "Productivity",
+      "tags": [
+        "ideation",
+        "planning",
+        "design-thinking",
+        "socratic"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/obra/superpowers/tree/main/skills/brainstorming",
+      "skillMdUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/brainstorming/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-14"
+    },
+    {
+      "slug": "brand-guidelines",
+      "name": "Brand Guidelines",
+      "author": "Anthropic",
+      "category": "Design & UI/UX",
+      "tags": [
+        "branding",
+        "typography",
+        "colors",
+        "consistency"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/brand-guidelines",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/brand-guidelines/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "build-awwwards-quality-sites",
+      "name": "Build Awwwards-Quality Sites",
+      "author": "Meng To",
+      "category": "Design & UI/UX",
+      "tags": [
+        "design",
+        "animation",
+        "gsap",
+        "landing-page",
+        "scroll"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MengTo/Skills/tree/main/agent-skills/web-design/build-awwwards-quality-sites",
+      "skillMdUrl": "https://raw.githubusercontent.com/MengTo/Skills/main/agent-skills/web-design/build-awwwards-quality-sites/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-07-25"
+    },
+    {
+      "slug": "building-secure-contracts",
+      "name": "Building Secure Contracts",
+      "author": "Trail of Bits",
+      "category": "Security",
+      "tags": [
+        "smart-contracts",
+        "blockchain",
+        "solidity",
+        "security"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/trailofbits/skills/tree/main/plugins/building-secure-contracts",
+      "skillMdUrl": null,
+      "listedLicense": "CC-BY-SA-4.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "canvas-design",
+      "name": "Canvas Design",
+      "author": "Anthropic",
+      "category": "Design & UI/UX",
+      "tags": [
+        "canvas",
+        "visual-art",
+        "png",
+        "design"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/canvas-design",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/canvas-design/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "claude-api",
+      "name": "Claude API",
+      "author": "Anthropic",
+      "category": "AI/ML Development",
+      "tags": [
+        "claude",
+        "anthropic",
+        "api",
+        "sdk",
+        "prompt-caching"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/claude-api",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/claude-api/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "claude-d3js-skill",
+      "name": "D3.js Visualizations",
+      "author": "chrisvoncsefalvay",
+      "category": "Data Science",
+      "tags": [
+        "d3js",
+        "visualization",
+        "charts",
+        "data-viz"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/chrisvoncsefalvay/claude-d3js-skill",
+      "skillMdUrl": "https://raw.githubusercontent.com/chrisvoncsefalvay/claude-d3js-skill/HEAD/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "claude-scientific-skills",
+      "name": "Scientific Skills",
+      "author": "K-Dense-AI",
+      "category": "Data Science",
+      "tags": [
+        "science",
+        "research",
+        "libraries",
+        "databases"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/K-Dense-AI/claude-scientific-skills",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "claude-seo",
+      "name": "Claude SEO",
+      "author": "Daniel Agrici",
+      "category": "SEO & Growth",
+      "tags": [
+        "seo",
+        "geo",
+        "aeo",
+        "schema",
+        "e-e-a-t",
+        "backlinks",
+        "local-seo",
+        "international-seo"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/AgriciDaniel/claude-seo",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-25"
+    },
+    {
+      "slug": "clawsec",
+      "name": "ClawSec",
+      "author": "Prompt Security",
+      "category": "Security",
+      "tags": [
+        "security",
+        "drift-detection",
+        "audit",
+        "integrity"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/prompt-security/clawsec/tree/main/skills/clawsec-clawhub-checker",
+      "skillMdUrl": "https://raw.githubusercontent.com/prompt-security/clawsec/main/skills/clawsec-clawhub-checker/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "clickhouse-agent-skills",
+      "name": "ClickHouse Agent Skills",
+      "author": "ClickHouse",
+      "category": "Database",
+      "tags": [
+        "clickhouse",
+        "analytics",
+        "database",
+        "olap"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/ClickHouse/agent-skills",
+      "skillMdUrl": null,
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "cloudflare-commands",
+      "name": "Cloudflare Commands",
+      "author": "Cloudflare",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "cloudflare",
+        "cli",
+        "workers",
+        "architecture"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/cloudflare/skills/tree/main/skills/cloudflare",
+      "skillMdUrl": "https://raw.githubusercontent.com/cloudflare/skills/main/skills/cloudflare/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "cloudflare-deploy",
+      "name": "Cloudflare Deploy",
+      "author": "OpenAI",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "cloudflare",
+        "deploy",
+        "workers",
+        "pages"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/cloudflare-deploy",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/cloudflare-deploy/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "cloudflare-durable-objects",
+      "name": "Cloudflare Durable Objects",
+      "author": "Cloudflare",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "cloudflare",
+        "durable-objects",
+        "stateful",
+        "websockets"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/cloudflare/skills/tree/main/skills/durable-objects",
+      "skillMdUrl": "https://raw.githubusercontent.com/cloudflare/skills/main/skills/durable-objects/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "cloudflare-security-audit",
+      "name": "Cloudflare Security Audit",
+      "author": "Cloudflare",
+      "category": "Security",
+      "tags": [
+        "security-audit",
+        "code-review",
+        "vulnerability-detection",
+        "threat-modeling",
+        "dependency-scanning",
+        "ci"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "multi-platform"
+      ],
+      "source": "https://github.com/cloudflare/security-audit-skill/tree/main/skills/security-audit",
+      "skillMdUrl": "https://raw.githubusercontent.com/cloudflare/security-audit-skill/main/skills/security-audit/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-12-09"
+    },
+    {
+      "slug": "cloudflare-web-perf",
+      "name": "Cloudflare Web Perf",
+      "author": "Cloudflare",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "cloudflare",
+        "performance",
+        "core-web-vitals",
+        "audit"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/cloudflare/skills/tree/main/skills/web-perf",
+      "skillMdUrl": "https://raw.githubusercontent.com/cloudflare/skills/main/skills/web-perf/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "cloudflare-wrangler",
+      "name": "Cloudflare Wrangler",
+      "author": "Cloudflare",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "cloudflare",
+        "workers",
+        "wrangler",
+        "edge",
+        "serverless"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/cloudflare/skills/tree/main/skills/wrangler",
+      "skillMdUrl": "https://raw.githubusercontent.com/cloudflare/skills/main/skills/wrangler/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "code-review",
+      "name": "Code Review",
+      "author": "Sentry",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "code-review",
+        "sentry",
+        "feedback",
+        "quality"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/getsentry/skills/tree/main/skills/code-review",
+      "skillMdUrl": "https://raw.githubusercontent.com/getsentry/skills/main/skills/code-review/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "competitor-profiling",
+      "name": "Competitor Profiling",
+      "author": "Corey Haines",
+      "category": "Content & Marketing",
+      "tags": [
+        "competitors",
+        "competitive-intelligence",
+        "pricing",
+        "positioning",
+        "research"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/competitor-profiling",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/competitor-profiling/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-11-19"
+    },
+    {
+      "slug": "composition-patterns",
+      "name": "Composition Patterns",
+      "author": "Vercel Labs",
+      "category": "Web Development",
+      "tags": [
+        "react",
+        "composition",
+        "compound-components",
+        "patterns"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "multi-platform"
+      ],
+      "source": "https://github.com/vercel-labs/agent-skills/tree/main/skills/composition-patterns",
+      "skillMdUrl": "https://raw.githubusercontent.com/vercel-labs/agent-skills/main/skills/composition-patterns/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "content-research-writer",
+      "name": "Content Research Writer",
+      "author": "ComposioHQ",
+      "category": "Content & Marketing",
+      "tags": [
+        "writing",
+        "research",
+        "citations",
+        "content"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/ComposioHQ/awesome-claude-skills/tree/master/content-research-writer",
+      "skillMdUrl": "https://raw.githubusercontent.com/ComposioHQ/awesome-claude-skills/master/content-research-writer/SKILL.md",
+      "listedLicense": "Unlicensed",
+      "updated": "2025-10-17"
+    },
+    {
+      "slug": "content-strategy",
+      "name": "Content Strategy",
+      "author": "Corey Haines",
+      "category": "Content & Marketing",
+      "tags": [
+        "content",
+        "strategy",
+        "calendar",
+        "distribution"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/content-strategy",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/content-strategy/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "copy-editing",
+      "name": "Copy Editing",
+      "author": "Corey Haines",
+      "category": "Content & Marketing",
+      "tags": [
+        "editing",
+        "style-guide",
+        "tone",
+        "proofreading"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/copy-editing",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/copy-editing/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "copywriting",
+      "name": "Copywriting",
+      "author": "Corey Haines",
+      "category": "Content & Marketing",
+      "tags": [
+        "copywriting",
+        "marketing",
+        "landing-pages",
+        "conversion"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/copywriting",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/copywriting/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "create-auth",
+      "name": "Create Auth",
+      "author": "Better Auth",
+      "category": "Backend & APIs",
+      "tags": [
+        "auth",
+        "oauth",
+        "setup",
+        "better-auth"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/better-auth/skills/tree/main/better-auth/create-auth",
+      "skillMdUrl": "https://raw.githubusercontent.com/better-auth/skills/main/better-auth/create-auth/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "deep-research",
+      "name": "Deep Research",
+      "author": "sanjay3290",
+      "category": "AI/ML Development",
+      "tags": [
+        "research",
+        "gemini",
+        "agent",
+        "citations",
+        "reports"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/sanjay3290/ai-skills/tree/main/skills/deep-research",
+      "skillMdUrl": "https://raw.githubusercontent.com/sanjay3290/ai-skills/main/skills/deep-research/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-19"
+    },
+    {
+      "slug": "deploy-to-vercel",
+      "name": "Deploy to Vercel",
+      "author": "Vercel Labs",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "deploy",
+        "vercel",
+        "hosting",
+        "preview",
+        "ci-cd"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/vercel-labs/agent-skills/tree/main/skills/deploy-to-vercel",
+      "skillMdUrl": "https://raw.githubusercontent.com/vercel-labs/agent-skills/main/skills/deploy-to-vercel/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "designer-skills",
+      "name": "Designer Skills Collection",
+      "author": "Owl-Listener",
+      "category": "Design & UI/UX",
+      "tags": [
+        "design",
+        "ux",
+        "research",
+        "bundle"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/Owl-Listener/designer-skills",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-08-08"
+    },
+    {
+      "slug": "differential-review",
+      "name": "Differential Review",
+      "author": "Trail of Bits",
+      "category": "Security",
+      "tags": [
+        "security",
+        "diff-review",
+        "git",
+        "code-review"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/trailofbits/skills/tree/main/plugins/differential-review/skills/differential-review",
+      "skillMdUrl": "https://raw.githubusercontent.com/trailofbits/skills/main/plugins/differential-review/skills/differential-review/SKILL.md",
+      "listedLicense": "CC-BY-SA-4.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "dispatching-parallel-agents",
+      "name": "Dispatching Parallel Agents",
+      "author": "obra",
+      "category": "Productivity",
+      "tags": [
+        "parallel",
+        "sub-agents",
+        "concurrency",
+        "orchestration"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/obra/superpowers/tree/main/skills/dispatching-parallel-agents",
+      "skillMdUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/dispatching-parallel-agents/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-14"
+    },
+    {
+      "slug": "doc-coauthoring",
+      "name": "Doc Co-Authoring",
+      "author": "Anthropic",
+      "category": "Document Creation",
+      "tags": [
+        "documentation",
+        "writing",
+        "prd",
+        "rfc",
+        "specs"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/doc-coauthoring",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/doc-coauthoring/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "docx",
+      "name": "DOCX",
+      "author": "Anthropic",
+      "category": "Document Creation",
+      "tags": [
+        "word",
+        "documents",
+        "docx",
+        "formatting"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/docx",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/docx/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-12"
+    },
+    {
+      "slug": "dotnet",
+      "name": ".NET Core Skills",
+      "author": ".NET Foundation",
+      "category": "Backend & APIs",
+      "tags": [
+        "dotnet",
+        "csharp",
+        "p-invoke",
+        "scripting"
+      ],
+      "platforms": [
+        "claude-code",
+        "github-copilot",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/dotnet/skills/tree/main/plugins/dotnet",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-15"
+    },
+    {
+      "slug": "dotnet-ai",
+      "name": ".NET AI",
+      "author": ".NET Foundation",
+      "category": "AI/ML Development",
+      "tags": [
+        "dotnet",
+        "ai",
+        "ml-net",
+        "rag",
+        "mcp"
+      ],
+      "platforms": [
+        "claude-code",
+        "github-copilot",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/dotnet/skills/tree/main/plugins/dotnet-ai",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-15"
+    },
+    {
+      "slug": "dotnet-aspnet",
+      "name": "ASP.NET Core",
+      "author": ".NET Foundation",
+      "category": "Backend & APIs",
+      "tags": [
+        "dotnet",
+        "aspnet",
+        "web-api",
+        "openapi",
+        "blazor"
+      ],
+      "platforms": [
+        "claude-code",
+        "github-copilot",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/dotnet/skills/tree/main/plugins/dotnet-aspnetcore",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-15"
+    },
+    {
+      "slug": "dotnet-data",
+      "name": ".NET Data",
+      "author": ".NET Foundation",
+      "category": "Database",
+      "tags": [
+        "dotnet",
+        "entity-framework",
+        "ef-core",
+        "data-access",
+        "orm"
+      ],
+      "platforms": [
+        "claude-code",
+        "github-copilot",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/dotnet/skills/tree/main/plugins/dotnet-data",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-15"
+    },
+    {
+      "slug": "dotnet-diag",
+      "name": ".NET Diagnostics",
+      "author": ".NET Foundation",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "dotnet",
+        "diagnostics",
+        "debugging",
+        "performance",
+        "profiling"
+      ],
+      "platforms": [
+        "claude-code",
+        "github-copilot",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/dotnet/skills/tree/main/plugins/dotnet-diag",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-15"
+    },
+    {
+      "slug": "dotnet-maui",
+      "name": ".NET MAUI",
+      "author": ".NET Foundation",
+      "category": "Mobile Development",
+      "tags": [
+        "dotnet",
+        "maui",
+        "mobile",
+        "cross-platform",
+        "xamarin-successor"
+      ],
+      "platforms": [
+        "claude-code",
+        "github-copilot",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/dotnet/skills/tree/main/plugins/dotnet-maui",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-15"
+    },
+    {
+      "slug": "dotnet-msbuild",
+      "name": ".NET MSBuild",
+      "author": ".NET Foundation",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "dotnet",
+        "msbuild",
+        "build",
+        "ci-cd",
+        "modernization"
+      ],
+      "platforms": [
+        "claude-code",
+        "github-copilot",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/dotnet/skills/tree/main/plugins/dotnet-msbuild",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-15"
+    },
+    {
+      "slug": "dotnet-nuget",
+      "name": ".NET NuGet",
+      "author": ".NET Foundation",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "dotnet",
+        "nuget",
+        "packages",
+        "dependencies"
+      ],
+      "platforms": [
+        "claude-code",
+        "github-copilot",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/dotnet/skills/tree/main/plugins/dotnet-nuget",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-15"
+    },
+    {
+      "slug": "dotnet-template-engine",
+      "name": ".NET Template Engine",
+      "author": ".NET Foundation",
+      "category": "Productivity",
+      "tags": [
+        "dotnet",
+        "templates",
+        "scaffolding",
+        "dotnet-new",
+        "blazor"
+      ],
+      "platforms": [
+        "claude-code",
+        "github-copilot",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/dotnet/skills/tree/main/plugins/dotnet-template-engine",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-15"
+    },
+    {
+      "slug": "dotnet-test",
+      "name": ".NET Test",
+      "author": ".NET Foundation",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "dotnet",
+        "testing",
+        "mstest",
+        "xunit",
+        "coverage"
+      ],
+      "platforms": [
+        "claude-code",
+        "github-copilot",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/dotnet/skills/tree/main/plugins/dotnet-test",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-15"
+    },
+    {
+      "slug": "dotnet-upgrade",
+      "name": ".NET Upgrade",
+      "author": ".NET Foundation",
+      "category": "Productivity",
+      "tags": [
+        "dotnet",
+        "upgrade",
+        "migration",
+        "modernization",
+        "framework"
+      ],
+      "platforms": [
+        "claude-code",
+        "github-copilot",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/dotnet/skills/tree/main/plugins/dotnet-upgrade",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-15"
+    },
+    {
+      "slug": "email-marketing-bible",
+      "name": "Email Marketing Bible",
+      "author": "CosmoBlk",
+      "category": "Content & Marketing",
+      "tags": [
+        "email",
+        "marketing",
+        "automation",
+        "campaigns"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/CosmoBlk/email-marketing-bible",
+      "skillMdUrl": "https://raw.githubusercontent.com/CosmoBlk/email-marketing-bible/HEAD/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "emil-design-eng",
+      "name": "Emil Design Engineering",
+      "author": "Emil Kowalski",
+      "category": "Design & UI/UX",
+      "tags": [
+        "design",
+        "ui",
+        "components",
+        "animation"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/emilkowalski/skills/tree/main/skills/emil-design-eng",
+      "skillMdUrl": "https://raw.githubusercontent.com/emilkowalski/skills/main/skills/emil-design-eng/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-07-21"
+    },
+    {
+      "slug": "emilkowalski-skills",
+      "name": "Emil Kowalski's Design Skills",
+      "author": "Emil Kowalski",
+      "category": "Design & UI/UX",
+      "tags": [
+        "design",
+        "animation",
+        "ui",
+        "bundle"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/emilkowalski/skills",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-08-21"
+    },
+    {
+      "slug": "executing-plans",
+      "name": "Executing Plans",
+      "author": "obra",
+      "category": "Productivity",
+      "tags": [
+        "execution",
+        "planning",
+        "checkpoints",
+        "progress"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/obra/superpowers/tree/main/skills/executing-plans",
+      "skillMdUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/executing-plans/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-14"
+    },
+    {
+      "slug": "expo-app-design",
+      "name": "Expo App Design",
+      "author": "Expo",
+      "category": "Mobile Development",
+      "tags": [
+        "expo",
+        "react-native",
+        "mobile",
+        "navigation",
+        "architecture"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/expo/skills/tree/main/plugins/expo/skills/expo-native-ui",
+      "skillMdUrl": "https://raw.githubusercontent.com/expo/skills/main/plugins/expo/skills/expo-native-ui/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "expo-deployment",
+      "name": "Expo Deployment",
+      "author": "Expo",
+      "category": "Mobile Development",
+      "tags": [
+        "expo",
+        "deployment",
+        "eas-build",
+        "app-store",
+        "mobile"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/expo/skills/tree/main/plugins/expo/skills/eas-app-stores",
+      "skillMdUrl": "https://raw.githubusercontent.com/expo/skills/main/plugins/expo/skills/eas-app-stores/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "figma",
+      "name": "Figma",
+      "author": "OpenAI",
+      "category": "Design & UI/UX",
+      "tags": [
+        "figma",
+        "design",
+        "assets",
+        "screenshots"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/figma",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/figma/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "figma-implement-design",
+      "name": "Figma Implement Design",
+      "author": "OpenAI",
+      "category": "Design & UI/UX",
+      "tags": [
+        "figma",
+        "design-to-code",
+        "pixel-perfect",
+        "implementation"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/figma-implement-design",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/figma-implement-design/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "find-animation-opportunities",
+      "name": "Find Animation Opportunities",
+      "author": "Emil Kowalski",
+      "category": "Design & UI/UX",
+      "tags": [
+        "animation",
+        "motion",
+        "ui",
+        "review"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/emilkowalski/skills/tree/main/skills/find-animation-opportunities",
+      "skillMdUrl": "https://raw.githubusercontent.com/emilkowalski/skills/main/skills/find-animation-opportunities/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-11-13"
+    },
+    {
+      "slug": "find-bugs",
+      "name": "Find Bugs",
+      "author": "Sentry",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "bugs",
+        "detection",
+        "sentry",
+        "static-analysis"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/getsentry/skills/tree/main/skills/find-bugs",
+      "skillMdUrl": "https://raw.githubusercontent.com/getsentry/skills/main/skills/find-bugs/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "find-skills",
+      "name": "Find Skills",
+      "author": "Vercel Labs",
+      "category": "Productivity",
+      "tags": [
+        "discovery",
+        "installation",
+        "meta"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "multi-platform"
+      ],
+      "source": "https://github.com/vercel-labs/skills/tree/main/skills/find-skills",
+      "skillMdUrl": "https://raw.githubusercontent.com/vercel-labs/skills/main/skills/find-skills/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-15"
+    },
+    {
+      "slug": "firecrawl-cli",
+      "name": "Firecrawl CLI",
+      "author": "Firecrawl",
+      "category": "Productivity",
+      "tags": [
+        "web-scraping",
+        "crawling",
+        "research",
+        "cli",
+        "firecrawl"
+      ],
+      "platforms": [
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/firecrawl/cli/tree/main/skills/firecrawl",
+      "skillMdUrl": "https://raw.githubusercontent.com/firecrawl/cli/main/skills/firecrawl/SKILL.md",
+      "listedLicense": "ISC",
+      "updated": "2026-05-29"
+    },
+    {
+      "slug": "frontend-design",
+      "name": "Frontend Design",
+      "author": "Anthropic",
+      "category": "Design & UI/UX",
+      "tags": [
+        "design",
+        "frontend",
+        "tailwind",
+        "react",
+        "anti-slop"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/frontend-design",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/frontend-design/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-12"
+    },
+    {
+      "slug": "frontend-slides",
+      "name": "Frontend Slides",
+      "author": "zarazhangrui",
+      "category": "Web Development",
+      "tags": [
+        "presentations",
+        "slides",
+        "html",
+        "animations"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/zarazhangrui/frontend-slides",
+      "skillMdUrl": "https://raw.githubusercontent.com/zarazhangrui/frontend-slides/HEAD/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "generate-lut",
+      "name": "Generate LUT",
+      "author": "kaiyihe699-max",
+      "category": "Design & UI/UX",
+      "tags": [
+        "lut",
+        "color-grading",
+        "photography",
+        "cube",
+        "ocio"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "multi-platform"
+      ],
+      "source": "https://github.com/kaiyihe699-max/codex-skills/tree/main/generate-lut",
+      "skillMdUrl": "https://raw.githubusercontent.com/kaiyihe699-max/codex-skills/main/generate-lut/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-11-13"
+    },
+    {
+      "slug": "geo-optimizer",
+      "name": "GEO Optimizer",
+      "author": "Auriti Labs",
+      "category": "SEO & Growth",
+      "tags": [
+        "geo",
+        "aeo",
+        "seo",
+        "cli",
+        "mcp",
+        "ai-search"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai",
+        "multi-platform"
+      ],
+      "source": "https://github.com/Auriti-Labs/geo-optimizer-skill",
+      "skillMdUrl": "https://raw.githubusercontent.com/Auriti-Labs/geo-optimizer-skill/HEAD/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-05-29"
+    },
+    {
+      "slug": "geo-seo-claude",
+      "name": "GEO SEO Skills",
+      "author": "zubair-trabzada",
+      "category": "SEO & Growth",
+      "tags": [
+        "geo",
+        "aeo",
+        "seo",
+        "agency",
+        "proposals",
+        "llms-txt"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/zubair-trabzada/geo-seo-claude",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-27"
+    },
+    {
+      "slug": "gh-address-comments",
+      "name": "GH Address Comments",
+      "author": "OpenAI",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "github",
+        "pr-review",
+        "comments",
+        "automation"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/gh-address-comments",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/gh-address-comments/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "gh-fix-ci",
+      "name": "GH Fix CI",
+      "author": "OpenAI",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "ci-cd",
+        "github-actions",
+        "debugging",
+        "automation"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/gh-fix-ci",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/gh-fix-ci/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "ghostpaw-affinity",
+      "name": "GhostPaw Affinity",
+      "author": "GhostPaw",
+      "category": "Productivity",
+      "tags": [
+        "crm",
+        "contacts",
+        "relationships",
+        "sqlite",
+        "local-first",
+        "mcp"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/GhostPawJS/affinity",
+      "skillMdUrl": "https://raw.githubusercontent.com/GhostPawJS/affinity/HEAD/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-11-12"
+    },
+    {
+      "slug": "graphify",
+      "name": "Graphify",
+      "author": "Graphify Labs",
+      "category": "Agent Architecture",
+      "tags": [
+        "knowledge-graph",
+        "codebase-understanding",
+        "code-navigation",
+        "tree-sitter",
+        "context",
+        "python"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/Graphify-Labs/graphify/tree/v8/skills/graphify",
+      "skillMdUrl": "https://raw.githubusercontent.com/Graphify-Labs/graphify/v8/skills/graphify/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-12-05"
+    },
+    {
+      "slug": "hugging-face-cli",
+      "name": "Hugging Face CLI",
+      "author": "Hugging Face",
+      "category": "AI/ML Development",
+      "tags": [
+        "huggingface",
+        "ml",
+        "models",
+        "datasets",
+        "hub"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/huggingface/skills/tree/main/skills/hf-cli",
+      "skillMdUrl": "https://raw.githubusercontent.com/huggingface/skills/main/skills/hf-cli/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "hugging-face-datasets",
+      "name": "Hugging Face Datasets",
+      "author": "Hugging Face",
+      "category": "AI/ML Development",
+      "tags": [
+        "datasets",
+        "data",
+        "huggingface",
+        "sql"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/huggingface/skills/tree/main/skills/huggingface-datasets",
+      "skillMdUrl": "https://raw.githubusercontent.com/huggingface/skills/main/skills/huggingface-datasets/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "hugging-face-trackio",
+      "name": "Hugging Face TrackIO",
+      "author": "Hugging Face",
+      "category": "AI/ML Development",
+      "tags": [
+        "experiment-tracking",
+        "metrics",
+        "dashboards",
+        "mlops"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/huggingface/skills/tree/main/skills/huggingface-trackio",
+      "skillMdUrl": "https://raw.githubusercontent.com/huggingface/skills/main/skills/huggingface-trackio/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "humanizer",
+      "name": "Humanizer",
+      "author": "blader",
+      "category": "Content & Marketing",
+      "tags": [
+        "writing",
+        "editing",
+        "prose",
+        "content"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/blader/humanizer",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-09-06"
+    },
+    {
+      "slug": "imagegen",
+      "name": "ImageGen",
+      "author": "OpenAI",
+      "category": "AI/ML Development",
+      "tags": [
+        "image-generation",
+        "openai",
+        "dall-e",
+        "visual"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.system/imagegen",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.system/imagegen/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-05"
+    },
+    {
+      "slug": "impeccable",
+      "name": "Impeccable",
+      "author": "Paul Bakaus",
+      "category": "Design & UI/UX",
+      "tags": [
+        "design",
+        "ui-ux",
+        "design-system",
+        "frontend",
+        "accessibility",
+        "design-tokens"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/pbakaus/impeccable/tree/main/.claude/skills/impeccable",
+      "skillMdUrl": "https://raw.githubusercontent.com/pbakaus/impeccable/main/.claude/skills/impeccable/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-08-29"
+    },
+    {
+      "slug": "interface-review",
+      "name": "Interface Review",
+      "author": "Jakub Krehel",
+      "category": "Design & UI/UX",
+      "tags": [
+        "review",
+        "interface",
+        "accessibility",
+        "qa"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/jakubkrehel/skills/tree/main/skills/interface-review",
+      "skillMdUrl": "https://raw.githubusercontent.com/jakubkrehel/skills/main/skills/interface-review/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-08-20"
+    },
+    {
+      "slug": "internal-comms",
+      "name": "Internal Comms",
+      "author": "Anthropic",
+      "category": "Content & Marketing",
+      "tags": [
+        "internal",
+        "communications",
+        "reports",
+        "newsletters"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/internal-comms",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/internal-comms/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "ios-simulator-skill",
+      "name": "iOS Simulator Skill",
+      "author": "conorluddy",
+      "category": "Mobile Development",
+      "tags": [
+        "ios",
+        "simulator",
+        "testing",
+        "debugging",
+        "xcode"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/conorluddy/ios-simulator-skill/tree/main/ios-simulator-skill/skills/ios-simulator-skill",
+      "skillMdUrl": "https://raw.githubusercontent.com/conorluddy/ios-simulator-skill/main/ios-simulator-skill/skills/ios-simulator-skill/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "jakub-krehel-skills",
+      "name": "Jakub Krehel's Interface Skills",
+      "author": "Jakub Krehel",
+      "category": "Design & UI/UX",
+      "tags": [
+        "design",
+        "typography",
+        "accessibility",
+        "bundle"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/jakubkrehel/skills",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-08-24"
+    },
+    {
+      "slug": "jupyter-notebook",
+      "name": "Jupyter Notebook",
+      "author": "OpenAI",
+      "category": "Data Science",
+      "tags": [
+        "jupyter",
+        "notebooks",
+        "experiments",
+        "python"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/jupyter-notebook",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/jupyter-notebook/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "kreuzberg",
+      "name": "Kreuzberg",
+      "author": "kreuzberg-dev",
+      "category": "Database",
+      "tags": [
+        "extraction",
+        "documents",
+        "data-pipeline",
+        "etl"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/kreuzberg-dev/kreuzberg/tree/main/plugin",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "landing-page-design",
+      "name": "Landing Page Design",
+      "author": "Elaya Design",
+      "category": "Design & UI/UX",
+      "tags": [
+        "landing-page",
+        "conversion",
+        "design",
+        "seo"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/elayadesign/ai-design-skills/tree/main/skills/landing-page-design",
+      "skillMdUrl": "https://raw.githubusercontent.com/elayadesign/ai-design-skills/main/skills/landing-page-design/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-07-29"
+    },
+    {
+      "slug": "last30days",
+      "name": "Last 30 Days",
+      "author": "mvanhorn",
+      "category": "Productivity",
+      "tags": [
+        "research",
+        "synthesis",
+        "sources",
+        "web"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "multi-platform"
+      ],
+      "source": "https://github.com/mvanhorn/last30days-skill",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-09-15"
+    },
+    {
+      "slug": "launch-strategy",
+      "name": "Launch Strategy",
+      "author": "Corey Haines",
+      "category": "Content & Marketing",
+      "tags": [
+        "launch",
+        "go-to-market",
+        "timeline",
+        "channels"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/launch",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/launch/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "linear",
+      "name": "Linear",
+      "author": "OpenAI",
+      "category": "Productivity",
+      "tags": [
+        "project-management",
+        "issues",
+        "linear",
+        "workflow"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/linear",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/linear/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "loki-mode",
+      "name": "Loki Mode",
+      "author": "asklokesh",
+      "category": "Agent Architecture",
+      "tags": [
+        "autonomous",
+        "multi-agent",
+        "pull-requests",
+        "verification",
+        "orchestration"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/asklokesh/claudeskill-loki-mode",
+      "skillMdUrl": "https://raw.githubusercontent.com/asklokesh/claudeskill-loki-mode/HEAD/SKILL.md",
+      "listedLicense": "BUSL-1.1",
+      "updated": "2026-12-04"
+    },
+    {
+      "slug": "marketing-ideas",
+      "name": "Marketing Ideas",
+      "author": "Corey Haines",
+      "category": "Content & Marketing",
+      "tags": [
+        "ideas",
+        "campaigns",
+        "growth",
+        "brainstorming"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/marketing-ideas",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/marketing-ideas/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "marketing-psychology",
+      "name": "Marketing Psychology",
+      "author": "Corey Haines",
+      "category": "Content & Marketing",
+      "tags": [
+        "psychology",
+        "behavioral",
+        "persuasion",
+        "marketing"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/marketing-psychology",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/marketing-psychology/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "marketing-skills",
+      "name": "Marketing Skills",
+      "author": "Corey Haines",
+      "category": "Content & Marketing",
+      "tags": [
+        "marketing",
+        "cro",
+        "copywriting",
+        "seo",
+        "analytics",
+        "growth",
+        "paid-ads",
+        "email"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "windsurf",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-04-25"
+    },
+    {
+      "slug": "mcp-builder",
+      "name": "MCP Builder",
+      "author": "Anthropic",
+      "category": "Agent Architecture",
+      "tags": [
+        "mcp",
+        "server",
+        "integration",
+        "protocol",
+        "tools"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/mcp-builder",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/mcp-builder/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-12"
+    },
+    {
+      "slug": "microsoft-foundry",
+      "name": "Microsoft Foundry",
+      "author": "Microsoft",
+      "category": "AI/ML Development",
+      "tags": [
+        "microsoft",
+        "azure",
+        "foundry",
+        "ai-agents",
+        "azure-openai"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/microsoft-foundry",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/microsoft-foundry/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "microsoft-foundry-classic",
+      "name": "Microsoft Foundry Classic",
+      "author": "Microsoft",
+      "category": "AI/ML Development",
+      "tags": [
+        "microsoft",
+        "azure",
+        "foundry",
+        "ai-studio",
+        "legacy"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/microsoft-foundry-classic",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/microsoft-foundry-classic/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "microsoft-foundry-local",
+      "name": "Microsoft Foundry Local",
+      "author": "Microsoft",
+      "category": "AI/ML Development",
+      "tags": [
+        "microsoft",
+        "foundry",
+        "local",
+        "on-device",
+        "offline"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/microsoft-foundry-local",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/microsoft-foundry-local/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "microsoft-foundry-tools",
+      "name": "Microsoft Foundry Tools",
+      "author": "Microsoft",
+      "category": "AI/ML Development",
+      "tags": [
+        "microsoft",
+        "foundry",
+        "tools",
+        "cli",
+        "deployment"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/microsoft-foundry-tools",
+      "skillMdUrl": "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/microsoft-foundry-tools/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-05-10"
+    },
+    {
+      "slug": "modern-python",
+      "name": "Modern Python",
+      "author": "Trail of Bits",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "python",
+        "uv",
+        "ruff",
+        "pytest",
+        "tooling"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/trailofbits/skills/tree/main/plugins/modern-python/skills/modern-python",
+      "skillMdUrl": "https://raw.githubusercontent.com/trailofbits/skills/main/plugins/modern-python/skills/modern-python/SKILL.md",
+      "listedLicense": "CC-BY-SA-4.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "nanobanana-ppt-skills",
+      "name": "NanoBanana PPT Skills",
+      "author": "op7418",
+      "category": "Document Creation",
+      "tags": [
+        "powerpoint",
+        "presentations",
+        "ai-generation",
+        "slides"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/op7418/NanoBanana-PPT-Skills",
+      "skillMdUrl": "https://raw.githubusercontent.com/op7418/NanoBanana-PPT-Skills/HEAD/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "netlify-deploy",
+      "name": "Netlify Deploy",
+      "author": "OpenAI",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "netlify",
+        "deploy",
+        "hosting",
+        "ci-cd"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/netlify-deploy",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/netlify-deploy/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "notion-knowledge-capture",
+      "name": "Notion Knowledge Capture",
+      "author": "OpenAI",
+      "category": "Productivity",
+      "tags": [
+        "notion",
+        "knowledge-base",
+        "wiki",
+        "documentation"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/notion-knowledge-capture",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/notion-knowledge-capture/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "nutrient-agent-skill",
+      "name": "Nutrient Agent Skill",
+      "author": "PSPDFKit Labs",
+      "category": "Document Creation",
+      "tags": [
+        "document-processing",
+        "ocr",
+        "redaction",
+        "watermark",
+        "signatures"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/PSPDFKit-labs/nutrient-agent-skill/tree/main/nutrient-document-processing",
+      "skillMdUrl": "https://raw.githubusercontent.com/PSPDFKit-labs/nutrient-agent-skill/main/nutrient-document-processing/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "openai-docs",
+      "name": "OpenAI Docs",
+      "author": "OpenAI",
+      "category": "Backend & APIs",
+      "tags": [
+        "openai",
+        "api",
+        "documentation",
+        "llm"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/openai-docs",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/openai-docs/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "openai-pdf",
+      "name": "OpenAI PDF",
+      "author": "OpenAI",
+      "category": "Document Creation",
+      "tags": [
+        "pdf",
+        "documents",
+        "openai",
+        "formatting"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/pdf",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/pdf/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "page-cro",
+      "name": "Page CRO",
+      "author": "Corey Haines",
+      "category": "SEO & Growth",
+      "tags": [
+        "cro",
+        "conversion",
+        "landing-pages",
+        "optimization"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/cro",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/cro/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "pdf",
+      "name": "PDF",
+      "author": "Anthropic",
+      "category": "Document Creation",
+      "tags": [
+        "pdf",
+        "documents",
+        "extraction",
+        "ocr"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/pdf",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/pdf/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-12"
+    },
+    {
+      "slug": "planning-with-files",
+      "name": "Planning With Files",
+      "author": "Othman Adi",
+      "category": "Agent Architecture",
+      "tags": [
+        "planning",
+        "context",
+        "long-running",
+        "recovery"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/OthmanAdi/planning-with-files",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-09-16"
+    },
+    {
+      "slug": "platform-design-skills",
+      "name": "Platform Design Skills",
+      "author": "ehmo",
+      "category": "Design & UI/UX",
+      "tags": [
+        "apple-hig",
+        "material-design",
+        "wcag",
+        "design-rules"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/ehmo/platform-design-skills",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "playwright-skill",
+      "name": "Playwright Skill",
+      "author": "lackeyjb",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "playwright",
+        "browser",
+        "automation",
+        "e2e"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/lackeyjb/playwright-skill/tree/main/skills/playwright-skill",
+      "skillMdUrl": "https://raw.githubusercontent.com/lackeyjb/playwright-skill/main/skills/playwright-skill/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "ponytail",
+      "name": "Ponytail",
+      "author": "Dietrich Gebert",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "yagni",
+        "code-review",
+        "refactoring",
+        "simplicity",
+        "code-reuse",
+        "hooks"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/DietrichGebert/ponytail/tree/main/skills/ponytail",
+      "skillMdUrl": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/skills/ponytail/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-10-16"
+    },
+    {
+      "slug": "postgres",
+      "name": "Postgres",
+      "author": "sanjay3290",
+      "category": "Database",
+      "tags": [
+        "postgres",
+        "sql",
+        "database",
+        "queries"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/sanjay3290/postgres-skill/tree/main/skills/postgres",
+      "skillMdUrl": "https://raw.githubusercontent.com/sanjay3290/postgres-skill/main/skills/postgres/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "pptx",
+      "name": "PPTX",
+      "author": "Anthropic",
+      "category": "Document Creation",
+      "tags": [
+        "powerpoint",
+        "presentations",
+        "pptx",
+        "slides"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/pptx",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/pptx/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-12"
+    },
+    {
+      "slug": "pricing-strategy",
+      "name": "Pricing Strategy",
+      "author": "Corey Haines",
+      "category": "SEO & Growth",
+      "tags": [
+        "pricing",
+        "conversion",
+        "ab-testing",
+        "optimization"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/pricing",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/pricing/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "product-marketing-context",
+      "name": "Product Marketing Context",
+      "author": "Corey Haines",
+      "category": "Content & Marketing",
+      "tags": [
+        "positioning",
+        "messaging",
+        "competitive",
+        "product-marketing"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/product-marketing",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/product-marketing/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "programmatic-seo",
+      "name": "Programmatic SEO",
+      "author": "Corey Haines",
+      "category": "SEO & Growth",
+      "tags": [
+        "seo",
+        "programmatic",
+        "templates",
+        "scale"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/programmatic-seo",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/programmatic-seo/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "property-based-testing",
+      "name": "Property-Based Testing",
+      "author": "Trail of Bits",
+      "category": "Security",
+      "tags": [
+        "property-testing",
+        "fuzzing",
+        "smart-contracts",
+        "testing"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/trailofbits/skills/tree/main/plugins/property-based-testing/skills/property-based-testing",
+      "skillMdUrl": "https://raw.githubusercontent.com/trailofbits/skills/main/plugins/property-based-testing/skills/property-based-testing/SKILL.md",
+      "listedLicense": "CC-BY-SA-4.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "pypict-skill",
+      "name": "PyPICT Skill",
+      "author": "omkamal",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "pairwise-testing",
+        "combinatorial",
+        "test-optimization"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/omkamal/pypict-claude-skill",
+      "skillMdUrl": "https://raw.githubusercontent.com/omkamal/pypict-claude-skill/HEAD/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "rea",
+      "name": "REA",
+      "author": "morluto",
+      "category": "Security",
+      "tags": [
+        "reverse-engineering",
+        "binary-analysis",
+        "decompiler",
+        "security",
+        "mcp"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "multi-platform"
+      ],
+      "source": "https://github.com/morluto/rea",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-11-02"
+    },
+    {
+      "slug": "react-best-practices",
+      "name": "React Best Practices",
+      "author": "Vercel Labs",
+      "category": "Web Development",
+      "tags": [
+        "react",
+        "frontend",
+        "performance",
+        "hooks"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "gemini-cli",
+        "multi-platform"
+      ],
+      "source": "https://github.com/vercel-labs/agent-skills/tree/main/skills/react-best-practices",
+      "skillMdUrl": "https://raw.githubusercontent.com/vercel-labs/agent-skills/main/skills/react-best-practices/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "react-native-best-practices",
+      "name": "React Native Best Practices",
+      "author": "Callstack",
+      "category": "Mobile Development",
+      "tags": [
+        "react-native",
+        "expo",
+        "performance",
+        "optimization",
+        "profiling"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/callstackincubator/agent-skills/tree/main/skills/react-native-best-practices",
+      "skillMdUrl": "https://raw.githubusercontent.com/callstackincubator/agent-skills/main/skills/react-native-best-practices/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-04-28"
+    },
+    {
+      "slug": "react-native-brownfield-migration",
+      "name": "React Native Brownfield Migration",
+      "author": "Callstack",
+      "category": "Mobile Development",
+      "tags": [
+        "react-native",
+        "brownfield",
+        "expo",
+        "xcframework",
+        "aar"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/callstackincubator/agent-skills/tree/main/skills/react-native-brownfield-migration",
+      "skillMdUrl": "https://raw.githubusercontent.com/callstackincubator/agent-skills/main/skills/react-native-brownfield-migration/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-04-28"
+    },
+    {
+      "slug": "react-native-github-actions",
+      "name": "GitHub Actions for React Native",
+      "author": "Callstack",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "github-actions",
+        "react-native",
+        "ci",
+        "ios",
+        "android",
+        "artifacts"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/callstackincubator/agent-skills/tree/main/skills/github-actions",
+      "skillMdUrl": "https://raw.githubusercontent.com/callstackincubator/agent-skills/main/skills/github-actions/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-04-28"
+    },
+    {
+      "slug": "react-native-skills",
+      "name": "React Native Skills",
+      "author": "Vercel Labs",
+      "category": "Mobile Development",
+      "tags": [
+        "react-native",
+        "expo",
+        "mobile",
+        "ios",
+        "android",
+        "performance"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/vercel-labs/agent-skills/tree/main/skills/react-native-skills",
+      "skillMdUrl": "https://raw.githubusercontent.com/vercel-labs/agent-skills/main/skills/react-native-skills/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-05"
+    },
+    {
+      "slug": "react-view-transitions",
+      "name": "React View Transitions",
+      "author": "Vercel Labs",
+      "category": "Web Development",
+      "tags": [
+        "react",
+        "next-js",
+        "animations",
+        "view-transitions",
+        "navigation"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/vercel-labs/agent-skills/tree/main/skills/react-view-transitions",
+      "skillMdUrl": "https://raw.githubusercontent.com/vercel-labs/agent-skills/main/skills/react-view-transitions/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "receiving-code-review",
+      "name": "Receiving Code Review",
+      "author": "obra",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "code-review",
+        "feedback",
+        "collaboration",
+        "workflow"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/obra/superpowers/tree/main/skills/receiving-code-review",
+      "skillMdUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/receiving-code-review/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "recursive-decomposition",
+      "name": "Recursive Decomposition",
+      "author": "massimodeluisa",
+      "category": "Agent Architecture",
+      "tags": [
+        "decomposition",
+        "large-tasks",
+        "recursive",
+        "subtasks"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/massimodeluisa/recursive-decomposition-skill/tree/main/skills/recursive-decomposition",
+      "skillMdUrl": "https://raw.githubusercontent.com/massimodeluisa/recursive-decomposition-skill/main/skills/recursive-decomposition/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "remotion-best-practices",
+      "name": "Remotion Best Practices",
+      "author": "Remotion",
+      "category": "Web Development",
+      "tags": [
+        "video",
+        "react",
+        "remotion",
+        "media"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/remotion-dev/skills/tree/main/skills/remotion-best-practices",
+      "skillMdUrl": "https://raw.githubusercontent.com/remotion-dev/skills/main/skills/remotion-best-practices/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-28"
+    },
+    {
+      "slug": "render-deploy",
+      "name": "Render Deploy",
+      "author": "OpenAI",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "render",
+        "deploy",
+        "cloud",
+        "hosting"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/render-deploy",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/render-deploy/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "requesting-code-review",
+      "name": "Requesting Code Review",
+      "author": "obra",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "code-review",
+        "checklist",
+        "workflow",
+        "quality"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/obra/superpowers/tree/main/skills/requesting-code-review",
+      "skillMdUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/requesting-code-review/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "resend-skills",
+      "name": "Resend Agent Skills",
+      "author": "Resend",
+      "category": "Backend & APIs",
+      "tags": [
+        "email",
+        "transactional-email",
+        "react-email",
+        "deliverability",
+        "resend"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/resend/resend-skills/tree/main/skills/resend",
+      "skillMdUrl": "https://raw.githubusercontent.com/resend/resend-skills/main/skills/resend/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-05-23"
+    },
+    {
+      "slug": "sanity-best-practices",
+      "name": "Sanity Best Practices",
+      "author": "Sanity",
+      "category": "Backend & APIs",
+      "tags": [
+        "sanity",
+        "cms",
+        "groq",
+        "content"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/sanity-io/agent-toolkit/tree/main/skills/sanity-best-practices",
+      "skillMdUrl": "https://raw.githubusercontent.com/sanity-io/agent-toolkit/main/skills/sanity-best-practices/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "schema-markup",
+      "name": "Schema Markup",
+      "author": "Corey Haines",
+      "category": "SEO & Growth",
+      "tags": [
+        "schema",
+        "json-ld",
+        "structured-data",
+        "rich-results"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/schema",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/schema/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "security-best-practices",
+      "name": "Security Best Practices",
+      "author": "OpenAI",
+      "category": "Security",
+      "tags": [
+        "security",
+        "vulnerabilities",
+        "best-practices",
+        "code-review"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/security-best-practices",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/security-best-practices/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "security-threat-model",
+      "name": "Security Threat Model",
+      "author": "OpenAI",
+      "category": "Security",
+      "tags": [
+        "threat-modeling",
+        "attack-surface",
+        "security",
+        "architecture"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/security-threat-model",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/security-threat-model/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "semgrep-rule-creator",
+      "name": "Semgrep Rule Creator",
+      "author": "Trail of Bits",
+      "category": "Security",
+      "tags": [
+        "semgrep",
+        "rules",
+        "vulnerability",
+        "detection"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/trailofbits/skills/tree/main/plugins/semgrep-rule-creator/skills/semgrep-rule-creator",
+      "skillMdUrl": "https://raw.githubusercontent.com/trailofbits/skills/main/plugins/semgrep-rule-creator/skills/semgrep-rule-creator/SKILL.md",
+      "listedLicense": "CC-BY-SA-4.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "sentry-skill",
+      "name": "Sentry Skill",
+      "author": "OpenAI",
+      "category": "Database",
+      "tags": [
+        "sentry",
+        "monitoring",
+        "errors",
+        "observability"
+      ],
+      "platforms": [
+        "codex",
+        "claude-code",
+        "multi-platform"
+      ],
+      "source": "https://github.com/openai/skills/tree/main/skills/.curated/sentry",
+      "skillMdUrl": "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/sentry/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "seo-aeo-best-practices",
+      "name": "SEO & AEO Best Practices",
+      "author": "Sanity",
+      "category": "SEO & Growth",
+      "tags": [
+        "seo",
+        "aeo",
+        "answer-engine",
+        "content"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/sanity-io/agent-toolkit/tree/main/skills/seo-aeo-best-practices",
+      "skillMdUrl": "https://raw.githubusercontent.com/sanity-io/agent-toolkit/main/skills/seo-aeo-best-practices/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "seo-audit",
+      "name": "SEO Audit",
+      "author": "Corey Haines",
+      "category": "SEO & Growth",
+      "tags": [
+        "seo",
+        "audit",
+        "technical-seo",
+        "optimization"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/seo-audit",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/seo-audit/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "seomator-seo-audit",
+      "name": "SEOmator SEO Audit",
+      "author": "SEOmator",
+      "category": "SEO & Growth",
+      "tags": [
+        "seo",
+        "audit",
+        "technical-seo",
+        "core-web-vitals",
+        "playwright",
+        "cli"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/seo-skills/seo-audit-skill/tree/main/skill",
+      "skillMdUrl": "https://raw.githubusercontent.com/seo-skills/seo-audit-skill/main/skill/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-11"
+    },
+    {
+      "slug": "shadcn",
+      "name": "shadcn/ui",
+      "author": "shadcn",
+      "category": "Design & UI/UX",
+      "tags": [
+        "shadcn",
+        "ui-components",
+        "radix",
+        "tailwind",
+        "registry",
+        "design-system"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/shadcn-ui/ui/tree/main/skills/shadcn",
+      "skillMdUrl": "https://raw.githubusercontent.com/shadcn-ui/ui/main/skills/shadcn/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-05-23"
+    },
+    {
+      "slug": "skill-creator",
+      "name": "Skill Creator",
+      "author": "Anthropic",
+      "category": "Productivity",
+      "tags": [
+        "meta",
+        "creation",
+        "SKILL.md",
+        "builder"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/skill-creator",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/skill-creator/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-12"
+    },
+    {
+      "slug": "skill-seekers",
+      "name": "Skill Seekers",
+      "author": "yusufkaraaslan",
+      "category": "Productivity",
+      "tags": [
+        "docs-to-skill",
+        "converter",
+        "automation",
+        "documentation"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/yusufkaraaslan/Skill_Seekers/tree/development/skills/skill-seekers",
+      "skillMdUrl": "https://raw.githubusercontent.com/yusufkaraaslan/Skill_Seekers/development/skills/skill-seekers/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "slack-gif-creator",
+      "name": "Slack GIF Creator",
+      "author": "Anthropic",
+      "category": "Productivity",
+      "tags": [
+        "slack",
+        "gif",
+        "animation",
+        "emoji",
+        "creative"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/slack-gif-creator",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/slack-gif-creator/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "social-content",
+      "name": "Social Content",
+      "author": "Corey Haines",
+      "category": "Content & Marketing",
+      "tags": [
+        "social-media",
+        "twitter",
+        "linkedin",
+        "content"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/social",
+      "skillMdUrl": "https://raw.githubusercontent.com/coreyhaines31/marketingskills/main/skills/social/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-30"
+    },
+    {
+      "slug": "social-media-skills",
+      "name": "Social Media Skills",
+      "author": "Charlie Hills",
+      "category": "Content & Marketing",
+      "tags": [
+        "social-media",
+        "content",
+        "voice",
+        "linkedin",
+        "newsletter",
+        "reels",
+        "creator"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/charlie947/social-media-skills",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-05-20"
+    },
+    {
+      "slug": "static-analysis",
+      "name": "Static Analysis",
+      "author": "Trail of Bits",
+      "category": "Security",
+      "tags": [
+        "security",
+        "static-analysis",
+        "codeql",
+        "semgrep",
+        "sarif"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/trailofbits/skills/tree/main/plugins/static-analysis",
+      "skillMdUrl": null,
+      "listedLicense": "CC-BY-SA-4.0",
+      "updated": "2026-02-05"
+    },
+    {
+      "slug": "stitch-skills",
+      "name": "Stitch Skills",
+      "author": "Google Labs",
+      "category": "Design & UI/UX",
+      "tags": [
+        "google-stitch",
+        "ui-design",
+        "design-systems",
+        "design-md",
+        "react",
+        "react-native",
+        "mcp"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "github-copilot",
+        "multi-platform"
+      ],
+      "source": "https://github.com/google-labs-code/stitch-skills",
+      "skillMdUrl": null,
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-12-05"
+    },
+    {
+      "slug": "subagent-driven-development",
+      "name": "Subagent-Driven Development",
+      "author": "obra",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "subagent",
+        "review",
+        "iteration",
+        "methodology"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/obra/superpowers/tree/main/skills/subagent-driven-development",
+      "skillMdUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/subagent-driven-development/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "supabase-postgres",
+      "name": "Supabase Postgres Best Practices",
+      "author": "Supabase",
+      "category": "Backend & APIs",
+      "tags": [
+        "postgres",
+        "supabase",
+        "database",
+        "sql",
+        "rls"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/supabase/agent-skills/tree/main/skills/supabase-postgres-best-practices",
+      "skillMdUrl": "https://raw.githubusercontent.com/supabase/agent-skills/main/skills/supabase-postgres-best-practices/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "swiftui-expert-skill",
+      "name": "SwiftUI Expert Skill",
+      "author": "AvdLee",
+      "category": "Mobile Development",
+      "tags": [
+        "swiftui",
+        "ios",
+        "apple",
+        "swift",
+        "liquid-glass"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/AvdLee/SwiftUI-Agent-Skill/tree/main/skills/swiftui-expert-skill",
+      "skillMdUrl": "https://raw.githubusercontent.com/AvdLee/SwiftUI-Agent-Skill/main/skills/swiftui-expert-skill/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "swiftui-hig",
+      "name": "SwiftUI HIG Skill",
+      "author": "Burak Özdemir",
+      "category": "Mobile Development",
+      "tags": [
+        "swiftui",
+        "ios",
+        "human-interface-guidelines",
+        "app-store-review",
+        "accessibility",
+        "macos"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/ozdemirburak/swiftui-hig-skill/tree/main/skills/swiftui-hig",
+      "skillMdUrl": "https://raw.githubusercontent.com/ozdemirburak/swiftui-hig-skill/main/skills/swiftui-hig/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-12-16"
+    },
+    {
+      "slug": "systematic-debugging",
+      "name": "Systematic Debugging",
+      "author": "obra",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "debugging",
+        "methodology",
+        "root-cause",
+        "systematic"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/obra/superpowers/tree/main/skills/systematic-debugging",
+      "skillMdUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/systematic-debugging/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-14"
+    },
+    {
+      "slug": "tabretake",
+      "name": "TabRetake",
+      "author": "gnawbit",
+      "category": "Content & Marketing",
+      "tags": [
+        "demo-video",
+        "readme-gif",
+        "screen-recording",
+        "playwright",
+        "launch-video"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/gnawbit/tabretake",
+      "skillMdUrl": "https://raw.githubusercontent.com/gnawbit/tabretake/HEAD/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-12-04"
+    },
+    {
+      "slug": "tailwind-design-system",
+      "name": "Tailwind Design System",
+      "author": "wshobson",
+      "category": "Web Development",
+      "tags": [
+        "tailwind",
+        "css",
+        "design-system",
+        "components"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/wshobson/agents/tree/main/plugins/frontend-mobile-development/skills/tailwind-design-system",
+      "skillMdUrl": "https://raw.githubusercontent.com/wshobson/agents/main/plugins/frontend-mobile-development/skills/tailwind-design-system/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "taste-skill",
+      "name": "Taste Skill",
+      "author": "Leonxlnx",
+      "category": "Design & UI/UX",
+      "tags": [
+        "design",
+        "frontend",
+        "landing-page",
+        "redesign"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/Leonxlnx/taste-skill/tree/main/skills/taste-skill",
+      "skillMdUrl": "https://raw.githubusercontent.com/Leonxlnx/taste-skill/main/skills/taste-skill/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-05-26"
+    },
+    {
+      "slug": "telegram-bot-ui",
+      "name": "Telegram Bot UI",
+      "author": "Hlib Suslov",
+      "category": "Backend & APIs",
+      "tags": [
+        "telegram",
+        "telegram-bot",
+        "bot-api",
+        "keyboards",
+        "widgets",
+        "streaming"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/hlibsuslov/telegram-bot-ui/tree/main/skills/telegram-bot-ui",
+      "skillMdUrl": "https://raw.githubusercontent.com/hlibsuslov/telegram-bot-ui/main/skills/telegram-bot-ui/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-11-23"
+    },
+    {
+      "slug": "terraform-code-generation",
+      "name": "Terraform Code Generation",
+      "author": "HashiCorp",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "terraform",
+        "iac",
+        "infrastructure",
+        "hashicorp",
+        "hcl"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/hashicorp/agent-skills/tree/main/plugins/terraform/skills/terraform-style-guide",
+      "skillMdUrl": "https://raw.githubusercontent.com/hashicorp/agent-skills/main/plugins/terraform/skills/terraform-style-guide/SKILL.md",
+      "listedLicense": "MPL-2.0",
+      "updated": "2026-01-25"
+    },
+    {
+      "slug": "terraform-module-generation",
+      "name": "Terraform Module Generation",
+      "author": "HashiCorp",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "terraform",
+        "modules",
+        "iac",
+        "infrastructure"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/hashicorp/agent-skills/tree/main/plugins/terraform/skills/refactor-module",
+      "skillMdUrl": "https://raw.githubusercontent.com/hashicorp/agent-skills/main/plugins/terraform/skills/refactor-module/SKILL.md",
+      "listedLicense": "MPL-2.0",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "terraform-provider-development",
+      "name": "Terraform Provider Development",
+      "author": "HashiCorp",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "terraform",
+        "providers",
+        "plugin",
+        "infrastructure"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/hashicorp/agent-skills/tree/main/plugins/terraform/skills/provider-resources",
+      "skillMdUrl": "https://raw.githubusercontent.com/hashicorp/agent-skills/main/plugins/terraform/skills/provider-resources/SKILL.md",
+      "listedLicense": "MPL-2.0",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "terraform-skill",
+      "name": "Terraform Skill",
+      "author": "Anton Babenko",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "terraform",
+        "iac",
+        "best-practices",
+        "community"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/antonbabenko/terraform-skill/tree/master/skills/terraform-skill",
+      "skillMdUrl": "https://raw.githubusercontent.com/antonbabenko/terraform-skill/master/skills/terraform-skill/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "test-driven-development",
+      "name": "Test-Driven Development",
+      "author": "obra",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "tdd",
+        "testing",
+        "red-green-refactor",
+        "methodology"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/obra/superpowers/tree/main/skills/test-driven-development",
+      "skillMdUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/test-driven-development/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-14"
+    },
+    {
+      "slug": "theme-factory",
+      "name": "Theme Factory",
+      "author": "Anthropic",
+      "category": "Design & UI/UX",
+      "tags": [
+        "themes",
+        "styling",
+        "customization",
+        "artifacts"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/theme-factory",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/theme-factory/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "threejs-skills",
+      "name": "Three.js Skills",
+      "author": "CloudAI-X",
+      "category": "Web Development",
+      "tags": [
+        "threejs",
+        "3d",
+        "webgl",
+        "interactive"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/CloudAI-X/threejs-skills",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "tinybird-best-practices",
+      "name": "Tinybird Best Practices",
+      "author": "Tinybird",
+      "category": "Backend & APIs",
+      "tags": [
+        "tinybird",
+        "analytics",
+        "sql",
+        "real-time"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/tinybirdco/tinybird-agent-skills/tree/main/skills/tinybird-best-practices",
+      "skillMdUrl": "https://raw.githubusercontent.com/tinybirdco/tinybird-agent-skills/main/skills/tinybird-best-practices/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "ui-skills",
+      "name": "UI Skills",
+      "author": "ibelick",
+      "category": "Web Development",
+      "tags": [
+        "ui",
+        "frontend",
+        "accessibility",
+        "design-md",
+        "tailwind",
+        "mockups"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/ibelick/skills",
+      "skillMdUrl": null,
+      "listedLicense": "MIT",
+      "updated": "2026-12-04"
+    },
+    {
+      "slug": "ui-ux-pro-max",
+      "name": "UI/UX Pro Max",
+      "author": "nextlevelbuilder",
+      "category": "Design & UI/UX",
+      "tags": [
+        "ui",
+        "ux",
+        "accessibility",
+        "responsive",
+        "design-system"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/tree/main/.claude/skills/ui-ux-pro-max",
+      "skillMdUrl": "https://raw.githubusercontent.com/nextlevelbuilder/ui-ux-pro-max-skill/main/.claude/skills/ui-ux-pro-max/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-01"
+    },
+    {
+      "slug": "unslop",
+      "name": "Unslop",
+      "author": "Damir Sokolovsky",
+      "category": "Design & UI/UX",
+      "tags": [
+        "redesign",
+        "design-review",
+        "ui-ux",
+        "frontend",
+        "landing-page",
+        "dashboard"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "multi-platform"
+      ],
+      "source": "https://github.com/heydamir/unslop/tree/main/skills/unslop",
+      "skillMdUrl": "https://raw.githubusercontent.com/heydamir/unslop/main/skills/unslop/SKILL.md",
+      "listedLicense": "CC-BY-4.0",
+      "updated": "2026-12-04"
+    },
+    {
+      "slug": "upgrading-expo",
+      "name": "Upgrading Expo",
+      "author": "Expo",
+      "category": "Mobile Development",
+      "tags": [
+        "expo",
+        "upgrade",
+        "migration",
+        "sdk"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/expo/skills/tree/main/plugins/expo/skills/expo-upgrade",
+      "skillMdUrl": "https://raw.githubusercontent.com/expo/skills/main/plugins/expo/skills/expo-upgrade/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "upgrading-react-native",
+      "name": "Upgrading React Native",
+      "author": "Callstack",
+      "category": "Mobile Development",
+      "tags": [
+        "react-native",
+        "upgrade",
+        "rn-diff-purge",
+        "cocoapods",
+        "gradle"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/callstackincubator/agent-skills/tree/main/skills/upgrading-react-native",
+      "skillMdUrl": "https://raw.githubusercontent.com/callstackincubator/agent-skills/main/skills/upgrading-react-native/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-04-28"
+    },
+    {
+      "slug": "using-git-worktrees",
+      "name": "Using Git Worktrees",
+      "author": "obra",
+      "category": "Productivity",
+      "tags": [
+        "git",
+        "worktrees",
+        "parallel-development",
+        "branching"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/obra/superpowers/tree/main/skills/using-git-worktrees",
+      "skillMdUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/using-git-worktrees/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-14"
+    },
+    {
+      "slug": "using-neon",
+      "name": "Using Neon",
+      "author": "Neon",
+      "category": "Backend & APIs",
+      "tags": [
+        "neon",
+        "postgres",
+        "serverless",
+        "database"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/neondatabase/agent-skills/tree/main/skills/neon-postgres",
+      "skillMdUrl": "https://raw.githubusercontent.com/neondatabase/agent-skills/main/skills/neon-postgres/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "using-superpowers",
+      "name": "Using Superpowers",
+      "author": "obra",
+      "category": "Agent Architecture",
+      "tags": [
+        "superpowers",
+        "obra",
+        "skill-system",
+        "invocation"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/obra/superpowers/tree/main/skills/using-superpowers",
+      "skillMdUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/using-superpowers/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-14"
+    },
+    {
+      "slug": "variant-analysis",
+      "name": "Variant Analysis",
+      "author": "Trail of Bits",
+      "category": "Security",
+      "tags": [
+        "security",
+        "vulnerability",
+        "pattern-matching",
+        "analysis"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/trailofbits/skills/tree/main/plugins/variant-analysis/skills/variant-analysis",
+      "skillMdUrl": "https://raw.githubusercontent.com/trailofbits/skills/main/plugins/variant-analysis/skills/variant-analysis/SKILL.md",
+      "listedLicense": "CC-BY-SA-4.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "varlock-claude-skill",
+      "name": "Varlock",
+      "author": "wrsmith108",
+      "category": "Security",
+      "tags": [
+        "secrets",
+        "env-vars",
+        "security",
+        "git-safety"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/wrsmith108/varlock-claude-skill/tree/main/skills/varlock",
+      "skillMdUrl": "https://raw.githubusercontent.com/wrsmith108/varlock-claude-skill/main/skills/varlock/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "vercel-cli-with-tokens",
+      "name": "Vercel CLI with Tokens",
+      "author": "Vercel Labs",
+      "category": "DevOps & Infrastructure",
+      "tags": [
+        "vercel",
+        "cli",
+        "deploy",
+        "ci-cd",
+        "tokens"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/vercel-labs/agent-skills/tree/main/skills/vercel-cli-with-tokens",
+      "skillMdUrl": "https://raw.githubusercontent.com/vercel-labs/agent-skills/main/skills/vercel-cli-with-tokens/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "verification-before-completion",
+      "name": "Verification Before Completion",
+      "author": "obra",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "verification",
+        "quality-gate",
+        "completion",
+        "methodology"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/obra/superpowers/tree/main/skills/verification-before-completion",
+      "skillMdUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/verification-before-completion/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "visualizer",
+      "name": "SigmaStudioz Visualizer",
+      "author": "Lex from SigmaStudioz",
+      "category": "Design & UI/UX",
+      "tags": [
+        "visualization",
+        "explainers",
+        "react-three-fiber",
+        "diagrams",
+        "video"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/sigmastudioz/agent-skills/tree/main/plugins/visualizer/skills/visualizer",
+      "skillMdUrl": "https://raw.githubusercontent.com/sigmastudioz/agent-skills/main/plugins/visualizer/skills/visualizer/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-11-02"
+    },
+    {
+      "slug": "web-artifacts-builder",
+      "name": "Web Artifacts Builder",
+      "author": "Anthropic",
+      "category": "Web Development",
+      "tags": [
+        "artifacts",
+        "react",
+        "vite",
+        "tailwind",
+        "shadcn"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/web-artifacts-builder",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/web-artifacts-builder/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-10"
+    },
+    {
+      "slug": "web-design-engineer",
+      "name": "Web Design Engineer",
+      "author": "ConardLi",
+      "category": "Design & UI/UX",
+      "tags": [
+        "design",
+        "frontend",
+        "prototype",
+        "dataviz"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/ConardLi/garden-skills/tree/main/skills/web-design-engineer",
+      "skillMdUrl": "https://raw.githubusercontent.com/ConardLi/garden-skills/main/skills/web-design-engineer/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-07-12"
+    },
+    {
+      "slug": "web-design-guidelines",
+      "name": "Web Design Guidelines",
+      "author": "Vercel Labs",
+      "category": "Design & UI/UX",
+      "tags": [
+        "design",
+        "ui",
+        "guidelines",
+        "web"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines",
+      "skillMdUrl": "https://raw.githubusercontent.com/vercel-labs/agent-skills/main/skills/web-design-guidelines/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-08"
+    },
+    {
+      "slug": "webapp-testing",
+      "name": "Web App Testing",
+      "author": "Anthropic",
+      "category": "Code Quality & Testing",
+      "tags": [
+        "testing",
+        "playwright",
+        "e2e",
+        "automation",
+        "ui-testing"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/webapp-testing",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/webapp-testing/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-12"
+    },
+    {
+      "slug": "wordpress-block-development",
+      "name": "WordPress Block Development",
+      "author": "Automattic",
+      "category": "Web Development",
+      "tags": [
+        "wordpress",
+        "gutenberg",
+        "blocks",
+        "cms"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/Automattic/agent-skills/tree/trunk/skills/wp-block-development",
+      "skillMdUrl": "https://raw.githubusercontent.com/Automattic/agent-skills/trunk/skills/wp-block-development/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "wordpress-block-themes",
+      "name": "WordPress Block Themes",
+      "author": "Automattic",
+      "category": "Web Development",
+      "tags": [
+        "wordpress",
+        "themes",
+        "block-themes",
+        "cms"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/Automattic/agent-skills/tree/trunk/skills/wp-block-themes",
+      "skillMdUrl": "https://raw.githubusercontent.com/Automattic/agent-skills/trunk/skills/wp-block-themes/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "writing-plans",
+      "name": "Writing Plans",
+      "author": "obra",
+      "category": "Productivity",
+      "tags": [
+        "planning",
+        "implementation",
+        "tasks",
+        "methodology"
+      ],
+      "platforms": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "multi-platform"
+      ],
+      "source": "https://github.com/obra/superpowers/tree/main/skills/writing-plans",
+      "skillMdUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/writing-plans/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-02-14"
+    },
+    {
+      "slug": "x-article-publisher",
+      "name": "X Article Publisher",
+      "author": "wshuyi",
+      "category": "Content & Marketing",
+      "tags": [
+        "twitter",
+        "x",
+        "publishing",
+        "threads"
+      ],
+      "platforms": [
+        "claude-code"
+      ],
+      "source": "https://github.com/wshuyi/x-article-publisher-skill/tree/main/skills/x-article-publisher",
+      "skillMdUrl": "https://raw.githubusercontent.com/wshuyi/x-article-publisher-skill/main/skills/x-article-publisher/SKILL.md",
+      "listedLicense": "MIT",
+      "updated": "2026-01-20"
+    },
+    {
+      "slug": "xlsx",
+      "name": "XLSX",
+      "author": "Anthropic",
+      "category": "Document Creation",
+      "tags": [
+        "excel",
+        "spreadsheets",
+        "xlsx",
+        "formulas"
+      ],
+      "platforms": [
+        "claude-code",
+        "claude-ai"
+      ],
+      "source": "https://github.com/anthropics/skills/tree/main/skills/xlsx",
+      "skillMdUrl": "https://raw.githubusercontent.com/anthropics/skills/main/skills/xlsx/SKILL.md",
+      "listedLicense": "Apache-2.0",
+      "updated": "2026-02-12"
+    }
+  ]
+}

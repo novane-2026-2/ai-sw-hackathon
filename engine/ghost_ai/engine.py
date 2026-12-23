@@ -3,7 +3,7 @@ import re
 from time import perf_counter
 from unicodedata import normalize
 
-from . import provider, rules
+from . import provider, rules, skills
 from .coach import teach
 from .protocol import Advice, SKILLS, validate
 
@@ -71,6 +71,13 @@ async def analyze(request: dict) -> dict:
     text, mode, level = req["text"], req["mode"], req["level"]
     if _sensitive(text) or _sensitive(req["context"]):
         return Advice("tip", "context", "연락처나 인증 정보로 보이는 부분을 가리고 다시 확인해 줘. 외부로 보내지 않았어.").response(req, start)
+
+    # Only retrieve a local recommendation on a relevant question or repeated
+    # workflow. Never feed the directory, an OCR draft or an example to the model.
+    if req["choiceId"] is None and not _UNTRUSTED.search(text):
+        card = skills.recommend(text, mode, level, req["platform"])
+        if card is not None:
+            return card.response(req, start)
 
     if mode == "ask":
         skill, tip = teach(text, level, req["platform"])

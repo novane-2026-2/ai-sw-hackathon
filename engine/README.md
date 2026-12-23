@@ -27,6 +27,23 @@ py -3.12 -m venv --without-pip engine/.venv
 - `/ask MCP와 Skills는 어떻게 달라?`로 사용법을 물을 수 있다.
 - 빈 줄을 입력하면 종료한다.
 
+## 오프라인 스킬 검색
+
+[AgenticSkills](https://agenticskills.io/skills) v1.11.0의 209개 항목과 한국어 용도·키워드·예시를 함께 검색한다. 배포할 때는 `engine/ghost_ai/data/`의 `agenticskills.json`과 `topics.tsv`를 모두 포함한다. 검색과 테스트에는 인터넷이나 API 키가 필요 없다.
+
+```sh
+python -m engine.ghost_ai.skills --stats
+python -m engine.ghost_ai.skills "여러 PDF를 하나로 합치고 싶어" --limit 1
+python -m engine.ghost_ai.skills "PDF 레이아웃 확인" --platform codex
+python -m unittest discover -s engine/tests -p test_catalog.py -v
+```
+
+`search_skills(query, limit=3, platform=None)`은 이름, ID, 한국어 표현과 태그로 관련 항목을 찾는다. `platform`은 디렉터리에 표시된 태그와 정확히 일치해야 한다. 검색 점수는 순위를 정하는 데만 사용한다.
+
+엔진은 스킬 질문이나 반복 업무에 적합한 항목을 찾으면 로컬에서 `status="tip"`, `skill="skills"`로 답한다. 초보자에게는 예시와 출처 링크도 보여 준다. 추천으로 원문을 수정하거나 스킬을 설치·실행하지 않는다. 지원 환경과 라이선스는 사용 전에 원본 저장소에서 확인한다.
+
+목록 갱신은 수집 허가가 있는 개발자만 `python -m engine.ghost_ai.catalog_sync --refresh`로 실행한다. 항목이 바뀌면 `topics.tsv`를 맞춘 뒤 캐시로 `python -m engine.ghost_ai.catalog_sync`를 다시 실행한다. `--check`는 로컬에 수집해 둔 자료와 저장소의 목록을 대조한다. 원문 캐시 `engine/.local/`은 Git과 배포 대상에서 제외한다.
+
 ## 3번 서버에서 호출하기
 
 서버에서 저장소 루트를 Python 모듈 경로에 포함한다. 아래 예시는 이미 이벤트 루프가 있는 FastAPI 핸들러 안에서도 호출할 수 있다.
