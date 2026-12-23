@@ -1,5 +1,7 @@
 # GHOST 로컬 통합 검토
 
+Windows 1.1.0 설치형 펫은 [첫 실행 설정](LOCAL_SETUP.md)에서 Ollama와 `qwen3.5:9b`를 준비할 수 있다. 별도 명령이 필요한 경우 아래 개발용 실행법을 따른다.
+
 [Windows 개발 환경 설치](INTEGRATION.md)를 마친 뒤 저장소 루트에서 실행한다. 기존 기본 검토는 그대로 사용할 수 있다. 로컬 모델 실험에만 아래 설정을 추가한다.
 
 ```powershell

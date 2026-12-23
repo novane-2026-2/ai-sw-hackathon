@@ -1,7 +1,7 @@
 {
   "name": "ghost-desktop",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "main": "dist/desktop/src/entry.js",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -15,6 +15,7 @@
     "smoke:pet": "electron . --real --smoke",
     "smoke:demo": "electron . --demo --smoke",
     "package": "npm run build && electron-builder --win --x64 --publish never",
+    "package:zip": "npm run build && electron-builder --win zip --x64 --publish never",
     "smoke": "electron . --ghost-test"
   },
   "dependencies": {

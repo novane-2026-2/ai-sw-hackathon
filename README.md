@@ -8,7 +8,9 @@
 
 ### Windows x64 설치
 
-`release/installer/GHOST Setup 1.0.0.exe`를 대상 PC로 복사해 설치하고 시작 메뉴에서 **GHOST**를 연다. 작업 표시줄 알림 영역에서 GHOST를 우클릭해 **종료**하면 로컬 분석 서버도 함께 종료된다. 설치 파일에는 Python과 Windows 입력창 도우미가 포함된다.
+`release/installer/GHOST Setup 1.1.0.exe`를 설치하고 **GHOST 실행 및 로컬 AI 설정**을 선택한다. 첫 실행 시 Ollama와 `qwen3.5:9b` 설치 상태를 확인한다. 이미 있는 모델은 다시 받지 않는다. 처음이라면 **Ollama 설치하기 → 모델 다운로드 → 로컬 AI 사용하기** 순서로 진행한다. 모델은 약 6.6 GB이며 설치 파일과 별도로 받는다.
+
+**기본 코칭으로 시작**을 선택하면 모델 없이도 쓸 수 있다. 작업 표시줄 알림 영역의 GHOST 아이콘을 우클릭해 **로컬 AI 설정**을 다시 열 수 있다. **종료**하면 GHOST 분석 서버도 함께 종료된다. [첫 실행과 문제 해결](docs/LOCAL_SETUP.md)
 
 개발 PC에서 설치 파일을 다시 만들려면 아래 Electron 개발 의존성을 준비한 뒤 루트 가상환경에 `PyInstaller==6.22.3`을 설치하고 `.\.venv\Scripts\python.exe tools/package_windows.py`를 실행한다.
 

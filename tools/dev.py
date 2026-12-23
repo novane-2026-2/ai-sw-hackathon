@@ -63,7 +63,7 @@ def environments(source, flags):
     desktop = ui.copy()
     if "--smoke" in flags:
         desktop["GHOST_SMOKE"] = "1"
-    elif "--workspace" not in flags and "--smoke-pet" not in flags:
+    elif not any(flag in flags for flag in ("--workspace", "--smoke-pet", "--setup-model")):
         desktop.update(_advisor(source))
     return ui, desktop
 
@@ -74,7 +74,10 @@ def launch_mode(argv):
     group.add_argument("--workspace", action="store_true", help="Open the legacy workspace")
     group.add_argument("--smoke", action="store_true", help="Test the isolated workspace")
     group.add_argument("--smoke-pet", action="store_true", help="Test the pet using a synthetic input and real server")
+    group.add_argument("--setup-model", action="store_true", help="Open Windows local model setup like the installed pet")
     args = parser.parse_args(argv)
+    if args.setup_model:
+        return ["--real", "--setup-model"], None
     if args.smoke_pet:
         return ["--real", "--smoke"], PET_OK
     if args.smoke:

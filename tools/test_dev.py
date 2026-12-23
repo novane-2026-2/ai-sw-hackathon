@@ -20,6 +20,10 @@ UI = {"GHOST_DEV": "1", "PATH": "test"}
 
 
 class LaunchTests(unittest.TestCase):
+    def test_first_run_mode_uses_local_preferences_without_provider_keys(self):
+        self.assertEqual(dev.launch_mode(["--setup-model"]), (["--real", "--setup-model"], None))
+        self.assertEqual(dev.environments(ENV, ["--setup-model"]), (UI, UI))
+
     def test_oneway_opt_in_stays_in_local_desktop_service(self):
         source = ENV | {"GHOST_LLM_BASE_URL": BASE, "GHOST_ONEWAY": "1"}
         ui, desktop = dev.environments(source, [])

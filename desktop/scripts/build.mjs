@@ -19,8 +19,8 @@ function run(cmd, args, label) {
 rmSync(path.join(root, 'dist'), { recursive: true, force: true })
 run(process.execPath, [tsc, '-p', 'tsconfig.json'], 'tsc main/preload/test')
 run(process.execPath, [tsc, '-p', 'tsconfig.renderer.json'], 'tsc renderer')
-// Vite's module links use CORS by default. Electron loads both local pages over file:.
-for (const page of ['index.html', 'pet.html']) {
+// Vite's module links use CORS by default. Electron loads local pages over file:.
+for (const page of ['index.html', 'pet.html', 'setup.html']) {
   const file = path.join(root, '..', 'ui', 'dist', page)
   if (existsSync(file)) writeFileSync(file, readFileSync(file, 'utf8').replaceAll(' crossorigin', ''))
 }

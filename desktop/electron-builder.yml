@@ -23,4 +23,6 @@ win:
 nsis:
   oneClick: false
   perMachine: false
+  runAfterFinish: true
+  include: scripts/installer.nsh
   allowToChangeInstallationDirectory: true

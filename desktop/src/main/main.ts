@@ -29,6 +29,8 @@ import { fail, parseCommand } from './validate'
 import { allowedHandoffLink, requestAdvice } from './advisor'
 import type { ApiClient } from './apiClient'
 import { isolateProvider } from '../remote'
+import { modelEnvironment } from './modelSetup'
+import { closeSetup, focusSetup, openSetup } from './setupWindow'
 
 const argv = process.argv
 const REAL = argv.includes('--real')
@@ -41,7 +43,10 @@ const EXTERNAL_API = !REAL && !SMOKE && process.env['GHOST_API_EXTERNAL'] === '1
 const externalEnv = EXTERNAL_API ? { GHOST_API_TOKEN: process.env.GHOST_API_TOKEN, GHOST_PORT: process.env.GHOST_PORT } : {}
 // 자동 검사용: 서버 폴더가 없는 상황을 만든다.
 const NO_SERVER = SMOKE && argv.includes('--no-server')
-const llm = SMOKE || DEMO || FAKE_API ? { mode: 'off' as const, env: {} } : allowedLlmEnv(process.env)
+let llm = SMOKE || DEMO || FAKE_API ? { mode: 'off' as const, env: {} } : allowedLlmEnv(process.env)
+// Explicit provider settings always take precedence over setup preferences.
+const managedModel = process.platform === 'win32' && !SMOKE && !DEMO && !FAKE_API && !EXTERNAL_API &&
+  llm.mode === 'off' && process.env.GHOST_ONEWAY !== '0' && (app.isPackaged || argv.includes('--setup-model'))
 // Only the service gets the selected provider's credentials. UIA and renderers inherit none.
 isolateProvider(process.env, false)
 // 자동 검사는 사용자의 실제 기록 DB 를 열지 않는다.
@@ -77,7 +82,7 @@ let drag: { timer: NodeJS.Timeout; startCursor: Point; startWin: Point; until: n
 let ignoringMouse = true
 let shortcutRegistered = false
 let apiServer: ApiServer | null = null
-let connecting = false
+let connecting: Promise<void> | null = null
 let quitting = false
 
 // 입력창 글은 절대 넘기지 않는다. Session 은 ID·길이 같은 메타만 log 로 보낸다.
@@ -125,9 +130,14 @@ function serverSpec(): ServerSpec | Failure {
   return Object.keys(extraEnv).length ? { ...spec, env: { ...spec.env, ...extraEnv } } : spec
 }
 
-async function connectApi(): Promise<void> {
-  if (DEMO || !session || connecting || quitting) return
-  connecting = true
+function connectApi(): Promise<void> {
+  if (connecting) return connecting
+  connecting = startApi().finally(() => { connecting = null })
+  return connecting
+}
+
+async function startApi(): Promise<void> {
+  if (DEMO || !session || quitting) return
   const s = session
   client = null
   s.notice(null)
@@ -170,8 +180,34 @@ async function connectApi(): Promise<void> {
       s.notice(r)
       log(`분석 서버 연결 실패(${r.code}). 연결 안 됨으로 표시합니다.`)
     }
-  } finally {
-    connecting = false
+  } catch {
+    s.setAnalyzer(null)
+    s.setHistory(null)
+    s.setConnection('offline')
+    s.notice(fail('UNAVAILABLE', '분석 서버에 연결하지 못했어요. 트레이에서 다시 연결해 주세요.'))
+  }
+}
+
+async function configureModel(startup: boolean): Promise<void> {
+  if (!managedModel || quitting) return
+  try {
+    const choice = await openSetup(pageUrl('setup.html'), restrictPage, client?.petAdvisor === 'oneway', startup)
+    if (quitting || !choice) return
+    if (connecting) await connecting
+    if (quitting) return
+    llm = allowedLlmEnv(modelEnvironment(choice))
+    if (!startup && session) {
+      // Invalidate pending analyses before ApiServer.start replaces its own
+      // child. Keep the user's overlay, input, history and tutorial in place.
+      client = null
+      session.setAnalyzer(null)
+      session.setHistory(null)
+      session.setConnection('offline')
+      await connectApi()
+    }
+  } catch {
+    log('로컬 AI 설정을 열 수 없습니다. 현재 코칭 설정을 유지합니다.')
+    session?.notice(fail('UNAVAILABLE', '로컬 AI 설정을 열 수 없어요.'))
   }
 }
 
@@ -363,6 +399,7 @@ function updateTray(s: Snapshot): void {
     { label: '일시정지', type: 'checkbox', checked: s.settings.paused, accelerator: shortcutRegistered ? PAUSE_SHORTCUT : undefined, click: togglePause },
     { label: overlay?.isVisible() === false ? '유령 보이기' : '유령 숨기기', click: () => { toggleOverlay(); updateTray(s) } },
     { label: '새 대화로 이사', click: () => void showHandoff().catch(() => session?.notice(fail('UNAVAILABLE', '이사 화면을 열 수 없어요.'))) },
+    ...(managedModel ? [{ label: '로컬 AI 설정', click: () => void configureModel(false) }] : []),
     { label: '되돌리지 못한 원문 복사', enabled: session?.hasRecoverable() === true, click: () => void session?.copyRecoverable() },
     ...(DEMO ? [] : [{ label: '분석 서버 다시 연결', enabled: s.connection !== 'online' && !connecting, click: () => void connectApi() }]),
     { type: 'separator' },
@@ -585,6 +622,7 @@ async function stopServer(): Promise<void> {
 }
 
 function shutdown(): void {
+  closeSetup()
   if (pollTimer) clearInterval(pollTimer)
   pollTimer = null
   stopDrag()
@@ -602,6 +640,8 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.whenReady().then(async () => {
+    await configureModel(true)
+    if (quitting) return
     target = makeTarget()
     const { analyzer, connection } = makeAnalyzer()
     session = new Session({ target, analyzer, connection, clipboard, log, allowAdvise: !DEMO && !SMOKE && !FAKE_API })
@@ -654,6 +694,7 @@ if (!app.requestSingleInstanceLock()) {
     void stopServer().finally(() => app.exit(1))
   })
   app.on('second-instance', () => {
+    if (focusSetup() || !session) return
     if (!overlay || !overlay.isVisible()) toggleOverlay()
     else overlay.webContents.send('ghostpet:event', 'action', 'open')
   })
