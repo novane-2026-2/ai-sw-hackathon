@@ -60,3 +60,21 @@
   .handoff .row button { font-size: 14px; padding: 8px 12px }
 }
 .handoff [role=status] button:hover { color: #191629 }
+
+.handoff .ghost { animation: none }
+.handoff .ghost picture { display: block }
+.handoff .saving { color: #5921cf; font-size: 15px }
+.handoff .names { display: flex; flex-wrap: wrap; gap: 4px 24px; font-weight: bold; margin-top: 4px }
+.handoff article small { margin-top: 2px }
+@media (min-width: 1280px) {
+  .handoff main { width: min(1270px, 94%); padding-top: 0 }
+  .handoff .columns { grid-template-columns: 40fr 60fr }
+  .handoff .exchange { min-height: 124px }
+  .handoff .coach { margin-bottom: 8px }
+  .handoff .ghost { width: 17% }
+  .handoff section { margin-bottom: 12px; padding-block: 14px }
+  .handoff h1 { margin-bottom: 8px }
+  .handoff .fields textarea { min-height: 56px; margin: 0; padding: 6px }
+  .handoff .fields { row-gap: 4px }
+  .handoff details, .handoff .row { margin-top: 8px }
+}

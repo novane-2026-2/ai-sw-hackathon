@@ -64,7 +64,7 @@ async function init() {
     ),
   );
 }
-if (location.hash === "#handoff") void loadFrames().catch(() => undefined).then(() => import("./handoff")); else void init();
+if (location.hash === "#handoff") void import("./handoff"); else void init();
 function App({ api }: { api: GhostBridge }) {
   const [state, set] = useState<Snapshot>(),
     [failed, fail] = useState(false);

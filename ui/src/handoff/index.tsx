@@ -1,8 +1,17 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { sprite } from "../sprite";
-import { compose, estimate, history, parse, recommend, request, sample, titles, turns } from "./logic";
+
+import { compose, estimate, modelNames, history, parse, recommend, request, sample, titles, turns } from "./logic";
 import "./handoff.css";
+
+function Pet({ face, width }: { face: string; width?: number }) {
+  const still = new URL(`../assets/ghost/pet/${face}.png`, import.meta.url).href;
+  const gif = new URL(`../assets/ghost/pet/${face}.gif`, import.meta.url).href;
+  return <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcSet={still} />
+    <img width={width} src={gif} alt="" />
+  </picture>;
+}
 
 const sites = { ChatGPT: "https://chatgpt.com/", Claude: "https://claude.ai/new" };
 const fmt = (n: number) => n.toLocaleString("ko-KR");
@@ -19,14 +28,14 @@ function Handoff() {
   const playing = count > 0 && count < turns.length;
   useEffect(() => {
     if (!playing) return;
-    const timer = setTimeout(() => setCount(count + 1), 1250);
+    const timer = setTimeout(() => setCount(count + 1), 1350);
     return () => clearTimeout(timer);
   }, [count, playing]);
 
   const values = real ?? demo;
-  const previous = history[count - 1] ?? 0;
-  const { keep, move, rounds, suggest } = estimate(previous, demo);
+  const { previous, keep, move, rounds, suggest, percent } = estimate(count, demo);
   const [model, reason] = recommend(values[3]);
+  const names = modelNames(model);
   const ready = real !== null || editing;
   const face = real ? "thumbs-up" : suggest ? "idea" : count ? "reading" : "wave";
 
@@ -47,7 +56,7 @@ function Handoff() {
   }
 
   return <div className="demo handoff" data-ghost-interactive>
-    <header><strong><img width="42" src={sprite("idle")} alt="" /> GHOST</strong>
+    <header><strong><Pet width={42} face="idle" /> GHOST</strong>
       <span className="badge">●　시연용 예시 · 추정값</span></header>
     <main>
       <h1>새 대화로 이사</h1>
@@ -59,8 +68,9 @@ function Handoff() {
             <div className="chart" aria-hidden="true">
               {history.map((n, i) => <div key={i}><i style={{height: i < count ? n / history[history.length - 1] * 100 + "%" : 0}} /></div>)}
             </div>
+            <small>답변은 앞부분만 보여요. 계산에는 전체를 써요.</small>
             <div className="exchange">
-              {count ? <><p><b>나</b> {turns[count-1][0]}</p><p><b>AI</b> {turns[count-1][1]}</p></>
+              {count ? <><p><b>나</b> {turns[count-1][0]}</p><p><b>AI</b> {turns[count-1][1].slice(0, 76)}…</p></>
                 : <p>5분 발표를 준비하는 동안 이전 대화가 얼마나 쌓이는지 살펴보세요.</p>}
             </div>
             <button className="primary" disabled={playing || busy || !!real} onClick={() => {
@@ -85,7 +95,7 @@ function Handoff() {
         </div>
         <div>
           <div className="coach">
-            <div className={"ghost " + face}><img src={sprite(face)} alt="" /></div>
+            <div className="ghost"><Pet face={face} /></div>
             <section className="bubble" aria-live="polite">
               <b>GHOST</b>
               <div className="hint">{real ? "내 대화 요약을 확인해 주세요." : suggest ?
@@ -93,12 +103,15 @@ function Handoff() {
                 count ? "지금은 이 대화에서 계속해도 좋아요." : "앞 대화도 매번 다시 읽어요."}</div>
               {real ? "실제 대화 길이를 몰라 비용은 비교하지 않아요." : suggest ?
                 "이전 대화를 반복해서 읽는 것보다 요약해서 옮기는 편이 더 적게 들어요." :
-                "대화가 쌓이면 옮기기 좋은 때를 알려 드릴게요."}
+                "8회 이상 대화하고 옮길 때 30% 이상 줄어들면 알려 드릴게요."}
             </section>
           </div>
           {!real && <section>
-            <h2>앞으로 {rounds}번 더 대화할 때 · 예상 토큰</h2>
-            <dl><div className={!suggest ? "best" : ""}><dt>계속하기</dt><dd>{fmt(keep)}</dd></div>
+            <div className="line">
+              <h2>앞으로 {rounds}번 더 대화할 때 · 예상 토큰</h2>
+              {percent > 0 && <b className="saving">이 예시에서 약 {percent}% 적어요(추정)</b>}
+            </div>
+            <dl><div className={count && keep < move ? "best" : ""}><dt>계속하기</dt><dd>{fmt(keep)}</dd></div>
               <div className={suggest ? "best" : ""}><dt>옮기기</dt><dd>{fmt(move)}</dd></div></dl>
             <small>옮기기는 기존 대화 읽기와 요약 생성까지 포함해요. 공통 질문과 답변은 제외했어요.</small>
             {!editing && <button className="primary" disabled={!suggest} onClick={() => edit(true)}>이사 준비</button>}
@@ -112,7 +125,10 @@ function Handoff() {
                 if (real) setReal(next); else setDemo(next);
                 say(""); show("");
               }} /></label>)}</div>
-            <article><b>{model}</b>　{reason}</article>
+            <article><b>{model}</b>　{reason}
+              <div className="names"><span>ChatGPT · {names.chatgpt}</span><span>Claude · {names.claude}</span></div>
+              <small>요금제에 따라 선택할 수 있는 모델이 달라요.</small>
+            </article>
             <details><summary>새 대화에 넣을 글 미리보기</summary><p>{compose(values)}</p></details>
             <div className="row">{(["ChatGPT","Claude"] as const).map(site =>
               <button key={site} className={site === "ChatGPT" ? "primary" : "choice"}
