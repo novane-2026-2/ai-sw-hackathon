@@ -1,0 +1,1 @@
+"""GHOST prompt coaching engine."""
