@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+branch=$(git symbolic-ref --quiet --short HEAD) || exit 0
+case "$branch" in
+  feat/engine)  set -- ':(exclude,top)engine/**' ;;
+  feat/desktop) set -- ':(exclude,top)desktop/**' ;;
+  feat/api)     set -- ':(exclude,top)server/**' ':(exclude,top)contracts/**' ;;
+  feat/ui)      set -- ':(exclude,top)ui/**' ;;
+  *) exit 0 ;;
+esac
+if ! git diff --cached --quiet --no-renames -- . "$@"; then
+  echo "GHOST: staged paths outside $branch scope (see AGENTS.md):" >&2
+  git -c core.quotePath=false diff --cached --name-only --no-renames -- . "$@" >&2
+  exit 1
+fi

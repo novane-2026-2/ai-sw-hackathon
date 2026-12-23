@@ -27,3 +27,14 @@ venv/
 
 # Logs
 *.log
+
+# Local parallel checkouts and runtime data
+/.worktrees/
+.pytest_cache/
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*-wal
+*.sqlite*-shm
