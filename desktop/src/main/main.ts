@@ -2,15 +2,20 @@
 //   electron . --demo            가짜 분석기(서버·UI 없이) + 실제 UIA 도우미
 //   electron . --demo --fake-target   가짜 분석기 + 가짜 입력창(Chrome 없이 화면만 볼 때)
 //   --smoke                      창을 띄워 브리지·창 속성을 스스로 확인하고 종료(자동 검사용)
+// 유령 창: 투명·항상 위·테두리 없음·활성화되지 않음(focusable:false). 투명 영역은 클릭 통과,
+// data-ghost-interactive 위에서만 마우스를 받는다. 드래그는 커서를 따라 main 이 창을 옮긴다.
+// 트레이: 상태·일시정지·보이기/숨기기·원문 복사(되돌리기 실패 시)·종료. 단축키 Ctrl+Alt+G = 일시정지 전환.
 // 실사용 경로(FastAPI)는 아직 없다. --demo 가 아니면 "연결 안 됨"으로 표시하고 몰래 데모로 바꾸지 않는다.
-import { app, BrowserWindow, clipboard, ipcMain, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Snapshot } from '../contract'
 import { MockAnalyzer, type Analyzer } from './analyzer'
 import { HelperClient, resolveHelperPath } from './helperClient'
+import { clampToArea, dragPosition, initialPosition, type Point } from './overlayGeometry'
 import { Session } from './session'
 import { FakeTarget, UnavailableTarget, type TargetPort } from './target'
+import { trayPng } from './trayIcon'
 import { fail, parseCommand } from './validate'
 
 const argv = process.argv
@@ -19,6 +24,8 @@ const SMOKE = argv.includes('--smoke')
 // 자동 검사(--smoke)는 사용자의 실제 입력창을 읽지 않도록 항상 가짜 입력창을 쓴다.
 const FAKE_TARGET = argv.includes('--fake-target') || SMOKE
 const POLL_MS = 250
+const OVERLAY_SIZE = { width: 360, height: 540 }
+const PAUSE_SHORTCUT = 'CommandOrControl+Alt+G'
 
 const desktopRoot = app.getAppPath()
 const overlayHtml = path.join(desktopRoot, 'dist', 'ui', 'renderer', 'overlay.html')
@@ -31,6 +38,10 @@ let target: TargetPort | null = null
 let helper: HelperClient | null = null
 let pollTimer: NodeJS.Timeout | null = null
 let fakeTarget: FakeTarget | null = null
+let tray: Tray | null = null
+let drag: { timer: NodeJS.Timeout; startCursor: Point; startWin: Point; until: number } | null = null
+let ignoringMouse = true
+let shortcutRegistered = false
 
 // 입력창 글은 절대 넘기지 않는다. Session 은 ID·길이 같은 메타만 log 로 보낸다.
 const log = (msg: string) => {
@@ -64,14 +75,17 @@ function trusted(e: IpcMainInvokeEvent | IpcMainEvent): boolean {
 }
 
 function createOverlay(): BrowserWindow {
-  const area = screen.getPrimaryDisplay().workArea
-  const width = 360
-  const height = 520
+  const pos = initialPosition(screen.getPrimaryDisplay().workArea, OVERLAY_SIZE)
   const win = new BrowserWindow({
-    width, height,
-    x: area.x + area.width - width - 24,
-    y: area.y + area.height - height - 24,
+    ...OVERLAY_SIZE,
+    ...pos,
     frame: false,
+    transparent: true,
+    hasShadow: false,
+    thickFrame: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
     resizable: false,
     alwaysOnTop: true,
     skipTaskbar: true,
@@ -79,7 +93,7 @@ function createOverlay(): BrowserWindow {
     // 도우미의 "같은 입력창 포커스" 확인을 통과할 수 있다. 이 확인은 풀지 않는다.
     focusable: false,
     show: false,
-    backgroundColor: '#fffdf7',
+    backgroundColor: '#00000000',
     webPreferences: {
       preload: preloadJs,
       contextIsolation: true,
@@ -93,11 +107,105 @@ function createOverlay(): BrowserWindow {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
   win.once('ready-to-show', () => win.showInactive())
+  // 처음에는 전부 클릭 통과. preload 가 포인터가 버튼·캐릭터 위에 있다고 알리면 그때만 마우스를 받는다.
+  win.setIgnoreMouseEvents(true, { forward: true })
+  ignoringMouse = true
+  win.on('closed', () => {
+    overlay = null
+    stopDrag()
+  })
   void win.loadFile(overlayHtml)
   return win
 }
 
+function setInteractive(interactive: boolean): void {
+  if (!overlay || overlay.isDestroyed()) return
+  if (drag && !interactive) return // 드래그 중에는 놓치지 않게 유지
+  const ignore = !interactive
+  if (ignore === ignoringMouse) return
+  ignoringMouse = ignore
+  overlay.setIgnoreMouseEvents(ignore, { forward: true })
+}
+
+function startDrag(): void {
+  if (!overlay || overlay.isDestroyed() || drag) return
+  const [x, y] = overlay.getPosition()
+  const startWin = { x: x ?? 0, y: y ?? 0 }
+  const startCursor = screen.getCursorScreenPoint()
+  const timer = setInterval(() => {
+    if (!overlay || overlay.isDestroyed() || !drag || Date.now() > drag.until) return stopDrag()
+    const cursor = screen.getCursorScreenPoint()
+    const next = dragPosition(drag.startCursor, drag.startWin, cursor)
+    // DPI·다중 모니터: 커서가 있는 모니터의 작업 영역 안으로 맞춘다.
+    const area = screen.getDisplayNearestPoint(cursor).workArea
+    const p = clampToArea({ ...next, ...OVERLAY_SIZE }, area)
+    overlay.setBounds({ ...p, ...OVERLAY_SIZE })
+  }, 16)
+  drag = { timer, startCursor, startWin, until: Date.now() + 15_000 }
+}
+
+function stopDrag(): void {
+  if (!drag) return
+  clearInterval(drag.timer)
+  drag = null
+  if (overlay && !overlay.isDestroyed()) {
+    // 놓은 자리가 모니터 경계를 넘었으면 가장 가까운 모니터 안으로 되돌린다.
+    const b = overlay.getBounds()
+    const area = screen.getDisplayMatching(b).workArea
+    const p = clampToArea(b, area)
+    overlay.setBounds({ ...p, ...OVERLAY_SIZE })
+  }
+}
+
+function togglePause(): void {
+  if (!session) return
+  const s = session.getState().settings
+  session.applySettings({ ...s, paused: !s.paused })
+}
+
+function toggleOverlay(): void {
+  if (!overlay || overlay.isDestroyed()) {
+    overlay = createOverlay()
+    return
+  }
+  if (overlay.isVisible()) overlay.hide()
+  else overlay.showInactive()
+}
+
+function updateTray(s: Snapshot): void {
+  if (!tray) return
+  const status = s.settings.paused ? '일시정지 중' : s.draft ? `초안 읽는 중(${s.draft.canApply ? '직접 적용 가능' : '복사만'})` : '대기 중'
+  const conn = s.connection === 'demo' ? '데모(가짜 분석)' : s.connection === 'online' ? '연결됨' : '연결 안 됨'
+  tray.setToolTip(`GHOST · ${status} · ${conn}`)
+  tray.setImage(nativeImage.createFromBuffer(trayPng(s.settings.paused)))
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: `GHOST · ${status}`, enabled: false },
+    { label: `분석: ${conn}`, enabled: false },
+    { type: 'separator' },
+    { label: '일시정지', type: 'checkbox', checked: s.settings.paused, accelerator: shortcutRegistered ? PAUSE_SHORTCUT : undefined, click: togglePause },
+    { label: overlay?.isVisible() === false ? '유령 보이기' : '유령 숨기기', click: () => { toggleOverlay(); updateTray(s) } },
+    { label: '되돌리지 못한 원문 복사', enabled: session?.hasRecoverable() === true, click: () => void session?.copyRecoverable() },
+    { type: 'separator' },
+    { label: '종료', click: () => app.quit() },
+  ]))
+}
+
+function createTray(): void {
+  tray = new Tray(nativeImage.createFromBuffer(trayPng(false)))
+  tray.on('click', () => toggleOverlay())
+  if (session) updateTray(session.getState())
+}
+
 function registerIpc(): void {
+  // 내부 IPC(공용 브리지 아님): 클릭 통과 판정과 드래그.
+  ipcMain.on('ghost:pointer', (e, interactive: unknown) => {
+    if (trusted(e) && typeof interactive === 'boolean') setInteractive(interactive)
+  })
+  ipcMain.on('ghost:drag', (e, phase: unknown) => {
+    if (!trusted(e)) return
+    if (phase === 'start') startDrag()
+    else if (phase === 'end') stopDrag()
+  })
   ipcMain.handle('ghost:getState', (e) => {
     if (!trusted(e) || !session) throw new Error('untrusted')
     return session.getState()
@@ -108,6 +216,11 @@ function registerIpc(): void {
     if (!cmd) return fail('BAD_REQUEST', '잘못된 명령입니다.')
     return session.command(cmd)
   })
+}
+
+function hwndOf(win: BrowserWindow): number {
+  const h = win.getNativeWindowHandle()
+  return h.length >= 8 ? Number(h.readBigUInt64LE(0)) : h.readUInt32LE(0)
 }
 
 async function runSmoke(win: BrowserWindow): Promise<number> {
@@ -125,11 +238,7 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     const exe = resolveHelperPath(desktopRoot)
     if (exe) helper = new HelperClient(exe)
   }
-  if (helper) {
-    const hwnd = win.getNativeWindowHandle()
-    const n = hwnd.length >= 8 ? Number(hwnd.readBigUInt64LE(0)) : hwnd.readUInt32LE(0)
-    checks['windowStyle'] = await helper.windowStyle(n)
-  }
+  if (helper) checks['windowStyle'] = await helper.windowStyle(hwndOf(win))
   // window.ghost 만으로 흐름 끝까지: 분석 → body 선택 → Allow → 되돌리기 (가짜 입력창)
   checks['flow'] = await win.webContents.executeJavaScript(`(async () => {
     const g = window.ghost
@@ -154,13 +263,44 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     s = await wait((s) => s.undoId === null && !s.busy && s.stats.undone === 1)
     return { forged: forged.code, second: second.code, appliedText, restored: s.draft.text }
   })()`)
+  // 클릭 통과: 처음엔 통과 → 카드 위 포인터면 받음 → 투명 모서리면 다시 통과. 일시정지 왕복.
+  const readStyle = async (): Promise<Record<string, unknown>> => (helper ? await helper.windowStyle(hwndOf(win)) : {})
+  checks['styleInitial'] = await readStyle()
+  await win.webContents.executeJavaScript(`(() => {
+    const r = document.getElementById('card').getBoundingClientRect()
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + r.width / 2, clientY: r.top + 20 }))
+  })()`)
+  await new Promise((r) => setTimeout(r, 200))
+  checks['styleOverCard'] = await readStyle()
+  await win.webContents.executeJavaScript(`window.dispatchEvent(new MouseEvent('mousemove', { clientX: 1, clientY: 1 }))`)
+  await new Promise((r) => setTimeout(r, 200))
+  checks['styleOverTransparent'] = await readStyle()
+  checks['pause'] = await win.webContents.executeJavaScript(`(async () => {
+    const g = window.ghost
+    const s0 = await g.getState()
+    await g.command({ type: 'settings', settings: { ...s0.settings, paused: true } })
+    const s1 = await g.getState()
+    await g.command({ type: 'settings', settings: { ...s1.settings, paused: false } })
+    return { mascot: s1.mascot, draftCleared: s1.draft === null, label: document.getElementById('pause').textContent }
+  })()`)
+  checks['tray'] = tray !== null
+  const pause = checks['pause'] as Record<string, unknown>
+  const si = checks['styleInitial'] as Record<string, unknown>
+  const sc = checks['styleOverCard'] as Record<string, unknown>
+  const st = checks['styleOverTransparent'] as Record<string, unknown>
+  const clickOk = helper === null || (
+    si['clickThrough'] === true && si['layered'] === true
+    && sc['clickThrough'] === false && st['clickThrough'] === true
+    && [si, sc, st].every((x) => x['noActivate'] === true && x['foreground'] === false && x['topmost'] === true))
+  checks['clickOk'] = clickOk
+  const pauseOk = pause['mascot'] === 'sleep' && pause['draftCleared'] === true
   const flow = checks['flow'] as Record<string, unknown>
   const flowOk = flow['forged'] === 'BAD_REQUEST' && flow['second'] === 'STALE'
     && typeof flow['appliedText'] === 'string' && (flow['appliedText'] as string).startsWith('슬라이드 수와 순서를 유지')
     && flow['restored'] === '이 PPT 좀 줄여줘.' && fakeTarget?.textOf('fake-1') === '이 PPT 좀 줄여줘.'
   checks['flowOk'] = flowOk
   const style = checks['windowStyle'] as Record<string, unknown> | undefined
-  const ok = flowOk && checks['bridgeKeys'] === 'command,getState,subscribe'
+  const ok = flowOk && clickOk && pauseOk && checks['tray'] === true && checks['bridgeKeys'] === 'command,getState,subscribe'
     && checks['requireHidden'] === true && checks['stateSeq'] === true && checks['rendered'] === true
     && checks['focusable'] === false && checks['focusedAfterShow'] === false
     && (style === undefined || (style['ok'] === true && style['noActivate'] === true && style['foreground'] === false))
@@ -172,6 +312,11 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
 function shutdown(): void {
   if (pollTimer) clearInterval(pollTimer)
   pollTimer = null
+  stopDrag()
+  if (shortcutRegistered) globalShortcut.unregister(PAUSE_SHORTCUT)
+  shortcutRegistered = false
+  tray?.destroy()
+  tray = null
   target?.dispose()
   target = null
   helper?.dispose()
@@ -189,7 +334,11 @@ if (!app.requestSingleInstanceLock()) {
     overlay = createOverlay()
     session.subscribe((s) => {
       if (overlay && !overlay.isDestroyed()) overlay.webContents.send('ghost:state', s)
+      updateTray(s)
     })
+    shortcutRegistered = globalShortcut.register(PAUSE_SHORTCUT, togglePause)
+    if (!shortcutRegistered) log('일시정지 단축키를 등록하지 못했습니다(다른 앱이 사용 중). 트레이 메뉴를 쓰세요.')
+    createTray()
     pollTimer = setInterval(() => void session?.poll(), POLL_MS)
     if (!DEMO) log('실사용 분석 서버 연결은 아직 없습니다(연결 안 됨으로 표시).')
     if (SMOKE) {
@@ -202,5 +351,6 @@ if (!app.requestSingleInstanceLock()) {
     app.exit(1)
   })
   app.on('before-quit', shutdown)
-  app.on('window-all-closed', () => app.quit())
+  // 유령 창을 숨기거나 닫아도 트레이에 남는다. 종료는 트레이 메뉴에서.
+  app.on('window-all-closed', () => { /* 트레이 유지 */ })
 }

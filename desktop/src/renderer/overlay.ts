@@ -13,7 +13,7 @@ const ui = {
   review: $<HTMLButtonElement>('review'), analysisBox: $('analysisBox'), question: $('question'), choices: $('choices'),
   rewriteWrap: $('rewriteWrap'), rewrite: $('rewrite'), tip: $('tip'),
   apply: $<HTMLButtonElement>('apply'), copy: $<HTMLButtonElement>('copy'), keep: $<HTMLButtonElement>('keep'),
-  undo: $<HTMLButtonElement>('undo'), error: $('error'),
+  undo: $<HTMLButtonElement>('undo'), error: $('error'), pause: $<HTMLButtonElement>('pause'), card: $('card'),
 }
 
 const MASCOT: Record<Snapshot['mascot'], string> = {
@@ -48,6 +48,8 @@ function render(s: Snapshot): void {
   ui.conn.textContent = CONN[s.connection]
   ui.conn.className = 'conn ' + s.connection
   ui.mascot.textContent = MASCOT[s.mascot]
+  ui.pause.textContent = s.settings.paused ? '다시 시작' : '일시정지'
+  ui.card.classList.toggle('paused', s.settings.paused)
   ui.status.textContent = statusText(s)
 
   const d = s.draft
@@ -109,6 +111,9 @@ ui.copy.addEventListener('click', () => {
 ui.keep.addEventListener('click', () => {
   const d = state?.draft
   if (d) void send({ type: 'keep', draftId: d.draftId, revision: d.revision })
+})
+ui.pause.addEventListener('click', () => {
+  if (state) void send({ type: 'settings', settings: { ...state.settings, paused: !state.settings.paused } })
 })
 ui.undo.addEventListener('click', () => {
   const u = state?.undoId

@@ -1,4 +1,5 @@
 // sandbox 된 preload. window.ghost 에는 getState · subscribe · command 세 가지만 공개한다.
+// 포인터 판정·드래그는 내부 IPC 이며 window 에 노출하지 않는다(공용 브리지에 임의 IPC 를 더하지 않음).
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Command, GhostBridge, Receipt, Snapshot } from '../contract'
 
@@ -16,3 +17,29 @@ const bridge: GhostBridge = {
 }
 
 contextBridge.exposeInMainWorld('ghost', Object.freeze(bridge))
+
+// ---- 내부: 클릭 통과 판정과 드래그 -----------------------------------------
+// 투명 영역은 클릭을 통과시키고, data-ghost-interactive 요소 위에서만 마우스를 받는다.
+// 드래그는 OS 제목 표시줄 끌기(-webkit-app-region: drag)를 쓰지 않는다. 그 방식은 창을 활성화해
+// Chrome 입력창의 포커스를 뺏을 수 있어서, main 이 커서를 따라 창을 옮긴다(data-ghost-drag).
+let lastInteractive: boolean | null = null
+function report(interactive: boolean): void {
+  if (interactive === lastInteractive) return
+  lastInteractive = interactive
+  ipcRenderer.send('ghost:pointer', interactive)
+}
+window.addEventListener('mousemove', (e) => {
+  const el = document.elementFromPoint(e.clientX, e.clientY)
+  report(el !== null && el.closest('[data-ghost-interactive]') !== null)
+}, { passive: true })
+document.addEventListener('mouseleave', () => report(false))
+window.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return
+  const t = e.target
+  if (t instanceof Element && t.closest('[data-ghost-drag]') && !t.closest('button')) {
+    e.preventDefault()
+    ipcRenderer.send('ghost:drag', 'start')
+  }
+})
+window.addEventListener('mouseup', () => ipcRenderer.send('ghost:drag', 'end'))
+window.addEventListener('blur', () => ipcRenderer.send('ghost:drag', 'end'))
