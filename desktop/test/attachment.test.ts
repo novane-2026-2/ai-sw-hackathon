@@ -39,7 +39,7 @@ const flat = (messages: Node[], files: Node[]): Node[] => [...menu, main, ...mes
 test('첨부 조사 코드에는 쓰기·클릭·포커스·파일·네트워크 호출이 없고 상시 모드에 연결되지 않았다', () => {
   const code = source('Attachment.cs')
   assert.doesNotMatch(code, /SetValue|GuardedWrite|SetFocus|SendKeys|SendInput|PostMessage|SendMessage|Clipboard|Invoke|\bFile\.|Stream|Http|Socket|Process\.|AutomationElement/)
-  assert.doesNotMatch(source('Serve.cs'), /Attachment/)
+  assert.doesNotMatch(source('Serve.cs'), /\bAttachment\./) // 앱은 수만 세는 AttachmentWatch 를 쓴다
   const print = code.slice(code.indexOf('private static void Print('))
   assert.ok(print.length > 100)
   assert.doesNotMatch(print, /Sign\b|\.Name|nodes/)

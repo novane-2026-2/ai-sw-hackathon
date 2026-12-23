@@ -285,6 +285,10 @@ namespace GhostUia
             Address = address;
             _trial = trial;
         }
+        // 지금 입력창 상자의 첨부 수. null = 모름. 첨부를 읽지 못해도 글 읽기와 쓰기에는 영향이 없다.
+        private AttachmentWatch? _attachments;
+        internal AttachmentCount? Attachments() => Allowed.ReadsAttachments ? (_attachments ??= new AttachmentWatch(Element)).Read() : null;
+
         internal bool MayWrite(out string reason) => Allowed.MayWrite(Uia.SafeName(Element), _trial, out reason);
     }
 

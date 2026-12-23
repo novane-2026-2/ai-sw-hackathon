@@ -21,11 +21,11 @@ namespace GhostUia
             "java", "c", "h", "cpp", "cs", "go", "rs", "rb", "php", "sh", "ps1", "sql", "log", "epub",
         };
         private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-        private static readonly Regex FileName = new(@"^(?<name>.*[^\s.]\s*\.(?<ext>" + string.Join("|", Known) + @"))(?![\w.])", Options | RegexOptions.Singleline);
+        internal static readonly Regex FileName = new(@"^(?<name>.*[^\s.]\s*\.(?<ext>" + string.Join("|", Known) + @"))(?![\w.])", Options | RegexOptions.Singleline);
         // 문구는 후보이며 실제 화면에서 확인해야 한다.
-        private static readonly Regex Remove = new(@"\b(remove|delete)\b|제거|삭제", Options);
-        private static readonly Regex FileWord = new(@"\b(file|attachment|image|photo)s?\b|파일|첨부|이미지|사진", Options);
-        private static readonly Regex ImageWord = new(@"\b(uploaded|attached)\b.*\bimage|업로드.*이미지|첨부.*이미지|\b(open|view|expand)\b.*\bimage|이미지.*(열기|보기|확대)", Options);
+        internal static readonly Regex Remove = new(@"\b(remove|delete)\b|제거|삭제", Options);
+        internal static readonly Regex FileWord = new(@"\b(file|attachment|image|photo)s?\b|파일|첨부|이미지|사진", Options);
+        internal static readonly Regex ImageWord = new(@"\b(uploaded|attached)\b.*\bimage|업로드.*이미지|첨부.*이미지|\b(open|view|expand)\b.*\bimage|이미지.*(열기|보기|확대)", Options);
 
         internal sealed record Found
         {
@@ -55,6 +55,7 @@ namespace GhostUia
         {
             (string target, Found f, bool stable, long ms) = Conversation.ReadOnce(Measure, x => x.Nodes > 1);
             Print(target, f, stable, ms);
+            PrintApp();
             return true;
         }
 
@@ -101,8 +102,7 @@ namespace GhostUia
                 return m + 1 < marks.Count || (area >= 0 && i < area) ? marks[m].Role : 'x';
             }
 
-            bool IsLabel(int i) => nodes[i].Type == "Text" && end[i] == i + 1 && nodes[i].Name.Length > 1
-                && nodes[i].Name == nodes[i].Name.ToUpperInvariant() && Known.Contains(nodes[i].Name.ToLowerInvariant());
+            bool IsLabel(int i) => nodes[i].Type == "Text" && end[i] == i + 1 && Attachment.IsLabel(nodes[i].Name);
 
             var signs = new Dictionary<char, List<Sign>>();
             List<Sign> At(char place) => signs.TryGetValue(place, out List<Sign>? l) ? l : signs[place] = new List<Sign>();
@@ -177,6 +177,9 @@ namespace GhostUia
             return common with { Composer = Math.Max(files, removes), ComposerExts = Exts(mine) };
         }
 
+        // "PDF"처럼 형식만 적힌 글.
+        internal static bool IsLabel(string s) => s.Length > 1 && s == s.ToUpperInvariant() && Known.Contains(s.ToLowerInvariant());
+
         private static bool IsMain(Conversation.Node x) => x.Type == "Group" && x.Kind is "main" or "기본";
 
         // 줄여 쓴 이름("보고…pdf")은 앞부분과 확장자로 비교한다.
@@ -207,6 +210,23 @@ namespace GhostUia
             Line("읽기 시간", ms + "ms" + (stable ? "" : " (읽을 때마다 결과가 달라짐, 다시 실행해 보세요)"));
             Console.WriteLine();
             Console.WriteLine("화면의 표시만 읽었습니다. 파일을 열거나 내려받지 않았고 입력창·포커스를 바꾸지 않았습니다. 저장하거나 전송하지 않았습니다.");
+        }
+
+        // 앱이 250ms 마다 쓰는 판정과 걸린 시간. ChatGPT 앱에서만 쓴다.
+        private static void PrintApp()
+        {
+            Target t = Uia.ResolveFocused();
+            if (!t.Allowed.ReadsAttachments) { Line("앱 판정", "모름 (이 대상에서는 첨부를 보지 않음)"); return; }
+            var watch = new AttachmentWatch(t.Element);
+            double Ms(out AttachmentCount? count)
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                count = watch.Read();
+                return clock.Elapsed.TotalMilliseconds;
+            }
+            double first = Ms(out AttachmentCount? c), again = Ms(out _);
+            Line("앱 판정", c is null ? "모름 (" + watch.Reason + ")" : "이미지 " + c.Image + ", PDF " + c.Pdf + ", 기타 " + c.Other);
+            Line("앱 판정 시간", "처음 " + first.ToString("0") + "ms, 바뀌지 않았을 때 " + again.ToString("0") + "ms");
         }
 
         private static void Line(string label, string value) => Console.WriteLine("  " + label + ": " + value);
