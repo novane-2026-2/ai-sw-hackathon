@@ -3,7 +3,7 @@ import re
 from time import perf_counter
 from unicodedata import normalize
 
-from . import provider, rules, skills
+from . import provider, rules, skill_edits, skills
 from .coach import teach
 from .protocol import Advice, SKILLS, validate
 
@@ -72,9 +72,15 @@ async def analyze(request: dict) -> dict:
     if _sensitive(text) or _sensitive(req["context"]):
         return Advice("tip", "context", "연락처나 인증 정보로 보이는 부분을 가리고 다시 확인해 줘. 외부로 보내지 않았어.").response(req, start)
 
-    # Only retrieve a local recommendation on a relevant question or repeated
-    # workflow. Never feed the directory, an OCR draft or an example to the model.
-    if req["choiceId"] is None and not _UNTRUSTED.search(text):
+    # Tool questions stay read-only. Never pass the catalog to a provider.
+    trusted = req["choiceId"] is None and not _UNTRUSTED.search(text)
+    editable = trusted and mode != "ask" and req["source"] != "ocr" and not req["context"]
+    if editable and skill_edits.already_edited(text):
+        return Advice().response(req, start)
+    tool_question = mode == "ask" or re.search(
+        r"(?:스킬|\bskills?\b|도구).{0,16}(?:추천|알려|찾|뭐|어떤|있|쓸)|(?:어떤|무슨).{0,8}(?:스킬|도구)",
+        text, re.I)
+    if trusted and tool_question:
         card = skills.recommend(text, mode, level, req["platform"])
         if card is not None:
             return card.response(req, start)
@@ -84,6 +90,14 @@ async def analyze(request: dict) -> dict:
         local = Advice("tip", skill, tip)
     else:
         local = rules.inspect(text, req["context"], req["choiceId"], level)
+        if trusted and not tool_question and local.status == "pass":
+            if editable:
+                edit = skill_edits.propose(text, mode, level)
+                if edit is not None:
+                    return edit.response(req, start, local_model=skill_edits.VERSION)
+            card = skills.recommend(text, mode, level, req["platform"])
+            if card is not None:
+                return card.response(req, start)
 
     # A resolved local decision costs no extra request. Never send raw OCR or context.
     try_remote = (

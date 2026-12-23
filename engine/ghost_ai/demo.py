@@ -21,6 +21,9 @@ async def demo() -> None:
         ("03 · 충분한 요청", sample("대학 신입생에게 보낼 동아리 환영 문자를 존댓말로 두 문장 써줘.", "auto")),
         ("04 · 활용법 질문", sample("MCP는 언제 쓰면 좋아?", "ask")),
         ("05 · 부분 수정", sample("parse_date 함수의 2026년 날짜 인식 오류만 고쳐줘.")),
+        ("06 · 학습한 스킬로 조건 제안", sample("동아리 회비 관리할 엑셀 장부 만들어 줘", "auto")),
+        ("07 · 조사 근거를 요구하는 개선문", sample("음식물 쓰레기 줄인 해외 성공 사례들 조사해줘")),
+        ("08 · 사용자 제약을 우선", sample("엑셀로 회비 정리해줘 합계는 빼줘", "auto")),
     ]
     for title, request in cases:
         response = await analyze(request)

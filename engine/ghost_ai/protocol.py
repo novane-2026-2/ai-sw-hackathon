@@ -68,7 +68,8 @@ class Advice:
             raise ValueError("Unexpected rewrite")
 
     def response(self, request: dict, started: float, model: str | None = None,
-                 counts: tuple[int, int] | None = None) -> dict:
+                 counts: tuple[int, int] | None = None, *,
+                 local_model: str = "ghost-rules-v1") -> dict:
         return {
             "requestId": request["requestId"],
             "draftId": request["draftId"],
@@ -82,7 +83,7 @@ class Advice:
             "skill": self.skill,
             "usage": {
                 "engine": "remote" if model else "local",
-                "model": model or "ghost-rules-v1",
+                "model": model or local_model,
                 "inputTokens": counts[0] if counts is not None else None,
                 "outputTokens": counts[1] if counts is not None else None,
                 "basis": "measured" if counts is not None else "none",
