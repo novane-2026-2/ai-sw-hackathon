@@ -7,6 +7,8 @@ files:
   - dist/desktop/src/**/*.js
   - "!**/*.test.js"
 extraResources:
+  - from: ../ui/src/assets/ghost/pet/tray.png
+    to: tray.png
   - from: ../ui/dist
     to: ui/dist
   - from: ../contracts/schema.json

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:5173">
+  <title>GHOST</title>
+  <link rel="stylesheet" href="./src/pet/pet.css">
+</head>
+<body>
+  <main id="companion" aria-label="GHOST">
+    <section id="speech" hidden>
+      <div id="surface">
+        <div id="greeting" hidden>
+          <button type="button" id="hello"><span class="mint-star" aria-hidden="true"></span><strong id="helloText">안녕! 난 고스트야.</strong></button>
+          <button type="button" class="icon close" aria-label="말풍선 닫기" data-close>×</button>
+        </div>
+        <div id="panel" hidden>
+          <header>
+            <button class="brand" id="back" aria-label="프롬프트 코칭으로"><span class="mint-star" aria-hidden="true"></span>GHOST</button>
+            <button type="button" id="level" title="성장 기록 보기">Lv. 1</button>
+            <span class="space"></span>
+            <button class="icon" id="progress" title="성장 기록" aria-label="성장 기록">
+              <svg viewBox="0 0 24 24"><path d="M2 9 12 4 22 9 12 14Z M6 11v6q6 5 12 0v-6 M22 9v7"/></svg>
+            </button>
+            <button type="button" id="prefs" class="icon" title="설정" aria-label="설정">
+              <svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.6"/><circle cx="15" cy="17" r="2.6"/></svg>
+            </button>
+            <button type="button" class="icon close" aria-label="말풍선 닫기" data-close>×</button>
+          </header>
+          <div id="scroll">
+            <div id="editorPage">
+              <div class="switch" role="group" aria-label="코칭 모드">
+                <button id="reviewMode" aria-pressed="true">프롬프트 다듬기</button>
+                <button id="askMode" aria-pressed="false">사용법 질문</button>
+              </div>
+              <textarea rows="3" spellcheck="false" id="ghost-editor" aria-label="내 프롬프트" placeholder="AI에게 물어볼 내용을 적어 줘."></textarea>
+              <textarea rows="3" spellcheck="false" id="ghost-question" aria-label="사용법 질문" placeholder="예를 들어, MCP는 언제 쓰면 좋아?" hidden></textarea>
+              <div class="actions">
+                <button id="fresh" class="plain">새 초안</button>
+                <span class="space"></span>
+                <button class="primary" id="review">검토하기</button>
+              </div>
+              <div id="reply" aria-live="polite" hidden></div>
+              <div id="notice" role="status"></div>
+            </div>
+            <div id="recordPage" hidden>
+              <div id="degree">
+                <div aria-hidden="true" class="ornaments">✦　✧　✦</div>
+                <p id="ribbon"></p>
+                <h1 id="stage"></h1>
+                <div class="steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+                <p id="stageTip"></p>
+              </div>
+              <dl>
+                <div><dt>직접 개선</dt><dd id="done"></dd></div>
+                <div><dt>제안 적용</dt><dd id="adopted"></dd></div>
+                <div><dt>총 분석</dt><dd id="checked"></dd></div>
+              </dl>
+              <p class="note">최근 과제 최대 20개 중 직접 고친 초안이 15개 이상이고 비율이 80% 이상이면 졸업해. 제안을 적용하거나 복사한 초안은 직접 개선에 포함되지 않아.</p>
+              <div class="actions">
+                <button id="previewDegree">졸업식 미리보기</button>
+                <button class="primary" id="resume">코칭으로 돌아가기</button>
+              </div>
+            </div>
+            <div id="settingsPage" hidden>
+              <h1>함께하는 방식</h1>
+              <label>코칭 잠시 쉬기<input type="checkbox" id="paused"></label>
+              <label>입력 중 자동 검토<input type="checkbox" id="autoLocal"></label>
+              <label>자동 말풍선<input type="checkbox" id="showHints"></label>
+              <label>움직임 줄이기<input type="checkbox" id="reduce"></label>
+              <p id="preferenceNote" class="note"></p>
+              <div class="actions">
+                <button id="position">위치 복원</button>
+                <button id="erase" class="plain">기록 삭제</button>
+                <button id="quit" class="plain">종료</button>
+              </div>
+            </div>
+          </div>
+          <footer><span id="lamp"></span><span id="status">로컬 코치 연결 중</span><span class="space"></span><span id="detail">외부 전송 꺼짐</span></footer>
+        </div>
+      </div>
+      <span class="tail" aria-hidden="true"></span>
+    </section>
+    <button id="pet" title="클릭해서 부르기 · 드래그로 옮기기" aria-label="GHOST 부르기, 방향키로 이동" aria-expanded="false">
+      <span id="shadow"></span>
+      <img id="character" alt="" draggable="false" width="128" height="128">
+    </button>
+  </main>
+  <script type="module" src="./src/pet/pet.mjs"></script>
+</body>
+</html>

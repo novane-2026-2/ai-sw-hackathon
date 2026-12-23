@@ -45,7 +45,8 @@ def main():
                 sys.exit("Vite failed to start. Check 127.0.0.1:5173.")
             exe = subprocess.check_output(["node", "-p", "require('electron')"],
                                           cwd=ROOT / "desktop", env=env, text=True).strip()
-            with subprocess.Popen([exe, "."], cwd=ROOT / "desktop", env=env,
+            flags = ["--workspace"] if "--workspace" in sys.argv else []
+            with subprocess.Popen([exe, ".", *flags], cwd=ROOT / "desktop", env=env,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as electron:
                 try:
                     passed = False

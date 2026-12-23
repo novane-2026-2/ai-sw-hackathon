@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Service, validCommand } from "./service";
 import { Session, failure } from "./session";
+import { attachPet } from "./pet-window";
 
 const root = app.isPackaged ? process.resourcesPath : resolve(__dirname, "../../../..");
 const testing = process.env.GHOST_SMOKE === "1" || process.argv.includes("--ghost-test");
@@ -15,16 +16,27 @@ if (testing) {
   console.log("Starting isolated Electron smoke");
   setTimeout(() => app.exit(2), 60000).unref();
 }
+const pet = !testing && !process.argv.includes("--workspace");
+const entry = pet ? "pet.html" : "index.html";
 const url = (!app.isPackaged && process.env.GHOST_DEV === "1"
-  ? "http://127.0.0.1:5173/" : pathToFileURL(join(root, "ui/dist/index.html")).href) + "#workspace";
+  ? "http://127.0.0.1:5173/" + entry : pathToFileURL(join(root, "ui/dist", entry)).href)
+  + (pet ? "" : "#workspace");
+delete process.env.OPENAI_API_KEY;
 delete process.env.GHOST_API_TOKEN;
 for (const key of Object.keys(process.env)) {
   if (key.startsWith("GHOST_LLM_") || key.startsWith("GHOST_EXPERIMENT_")) delete process.env[key];
 }
-app.whenReady().then(async () => {
+if (pet && !app.requestSingleInstanceLock()) app.quit();
+else app.whenReady().then(async () => {
   const win = new BrowserWindow({
-    width: 940, height: 880, minWidth: 480, minHeight: 500, autoHideMenuBar: true,
-    backgroundColor: "#faf7f8", webPreferences: {
+    ...(pet ? {
+      width: 396, height: 640, frame: false, transparent: true, show: false,
+      alwaysOnTop: true, hasShadow: false, resizable: false, skipTaskbar: true,
+      maximizable: false, fullscreenable: false, backgroundColor: "#00000000",
+    } : {
+      width: 940, height: 880, minWidth: 480, minHeight: 500, backgroundColor: "#faf7f8",
+    }),
+    title: "GHOST", autoHideMenuBar: true, webPreferences: {
       preload: join(__dirname, "preload.js"), sandbox: true, contextIsolation: true,
       nodeIntegration: false, backgroundThrottling: !testing, devTools: !app.isPackaged,
     },
@@ -83,6 +95,11 @@ app.whenReady().then(async () => {
   ipcMain.on("edit", (event, text, composing) => {
     if (trusted(event) && typeof text === "string") session.edit(text, composing === true);
   });
+  if (pet) {
+    const overlay = attachPet(win, session, root, trusted);
+    app.on("second-instance", () => overlay.reveal());
+    app.on("activate", () => overlay.reveal());
+  }
   win.on("blur", () => session.invalidate());
   web.on("did-start-navigation", (_event, _url, inPlace, mainFrame) => {
     if (mainFrame && !inPlace) session.edit("");
@@ -94,6 +111,7 @@ app.whenReady().then(async () => {
   });
   service.start();
   await win.loadURL(url);
+  if (pet && !win.isDestroyed()) win.showInactive();
   if (testing) {
     console.log("Loaded test UI");
     try {
