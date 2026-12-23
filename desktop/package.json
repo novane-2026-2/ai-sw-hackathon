@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "npm run build && electron .",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test dist/desktop/src/session.test.js test/service.test.cjs",
+    "test": "npm run build && node --test dist/desktop/src/session.test.js test/service.test.cjs test/pet.test.cjs",
     "build": "tsc",
     "package": "npm run build && electron-builder --win --x64 --publish never",
     "smoke": "electron . --ghost-test"

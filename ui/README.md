@@ -1,5 +1,9 @@
 # GHOST · 4번 UI
 
+통합 브랜치의 Electron은 `pet.html`을 기본 화면으로 연다. 브라우저에서는 Vite 개발 서버의 `/pet.html`에서 화면 안 드래그와 모의 코칭을 확인한다. 실제 데스크톱 이동과 트레이는 Electron이 처리한다. 성장 기록은 학사모 버튼으로 열고, 기록 변화 없이 졸업식을 미리 볼 수 있다. 루트 `/`는 기존 시연 화면이다.
+
+펫의 9가지 GIF와 움직임 줄이기용 PNG는 `src/assets/ghost/pet/`에 들어 있다. 아트 수정 시에만 별도 환경의 sharp 0.35.6으로 `node ui/tools/animate-pet.cjs`를 저장소 루트에서 실행한다.
+
 Node 22.14 이상 22.x와 npm을 사용한다. 환경변수와 API 키는 필요 없다. feat/ui 워크트리 루트에서 실행한다.
 
 ```sh

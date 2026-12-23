@@ -12,6 +12,23 @@ const bridge: GhostBridge = {
 };
 contextBridge.exposeInMainWorld("ghost", bridge);
 
+// Keep the v1 API intact. Only the trusted pet document gets window controls.
+if (location.pathname.endsWith("/pet.html")) {
+  contextBridge.exposeInMainWorld("ghostPet", {
+    send(action: string, value?: unknown) { ipcRenderer.send("pet", action, value); },
+    listen(listener: (event: string, value: unknown) => void) {
+      const anchor = (_: unknown, p: unknown) => listener("anchor", p);
+      const action = (_: unknown, name: unknown) => listener("action", name);
+      ipcRenderer.on("pet:anchor", anchor);
+      ipcRenderer.on("pet:action", action);
+      return () => {
+        ipcRenderer.removeListener("pet:anchor", anchor);
+        ipcRenderer.removeListener("pet:action", action);
+      };
+    },
+  });
+}
+
 // Only the dedicated multiline control can receive a local edit.
 let target: HTMLTextAreaElement | null = null;
 let composing = false;
