@@ -51,6 +51,12 @@ export class MockAnalyzer implements Analyzer {
 
     if (req.mode === 'ask') {
       const mcp = /mcp/i.test(text)
+      if (!mcp && /모델/.test(text)) {
+        return {
+          ...base, ...none, status: 'tip', skill: 'model',
+          tip: '(데모) 단순한 문장 정리는 빠른 모델부터, 여러 조건을 비교하는 일은 추론에 강한 모델부터 시험해 보세요.',
+        }
+      }
       return {
         ...base, ...none, status: 'tip', skill: mcp ? 'mcp' : 'automation',
         tip: mcp

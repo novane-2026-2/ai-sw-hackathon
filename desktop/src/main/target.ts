@@ -1,6 +1,15 @@
 // 입력창 대상(OS 쪽)과 main 사이의 경계.
 // 실제 구현은 HelperClient(Windows UIA 도우미), 시험 대역은 FakeTarget 이다.
 
+import type { Platform } from '../contract'
+
+/** 화면에 보여 줄 적용 위치. 이름은 uia-helper/Targets.cs 의 목록과 같다. */
+export const PLACES = {
+  'chatgpt-web': 'ChatGPT', 'claude-web': 'Claude', 'chatgpt-app': 'ChatGPT 앱', 'claude-app': 'Claude 앱',
+} as const
+export type PlaceId = keyof typeof PLACES
+export const isPlaceId = (v: unknown): v is PlaceId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(PLACES, v)
+
 export type TargetFailCode =
   | 'NOT_TARGET'      // 지금 포커스가 허용 입력창이 아님
   | 'READ_FAILED'     // 입력창은 맞지만 읽기 실패(빈 글과 다름)
@@ -18,6 +27,8 @@ export type CaptureResult =
   | {
       ok: true
       targetId: string
+      place: PlaceId        // 어느 앱의 입력창인지
+      platform: Platform    // 어느 서비스의 입력창인지
       text: string          // 논리 글(안내 문구만 보이면 "")
       empty: boolean
       placeholder: boolean  // 안내 문구를 읽어서 빈 글로 본 경우
@@ -46,7 +57,7 @@ export interface TargetPort {
 // 실제 OS 를 건드리지 않고 "포커스된 입력창 하나"를 흉내 낸다. 도우미와 같은 규칙을 따른다:
 // 같은 입력창에 포커스 + 내용 = expect 일 때만 쓰고, undo 는 한 번만 성공한다.
 
-export type FakeField = { id: string; text: string; canApply: boolean; placeholder?: string }
+export type FakeField = { id: string; text: string; canApply: boolean; placeholder?: string; place?: PlaceId }
 
 export class FakeTarget implements TargetPort {
   private fields = new Map<string, FakeField>()
@@ -91,6 +102,8 @@ export class FakeTarget implements TargetPort {
     return {
       ok: true,
       targetId: f.id,
+      place: f.place ?? 'chatgpt-web',
+      platform: f.place?.startsWith('claude') ? 'claude' : 'chatgpt',
       text: logical,
       empty: logical.trim() === '',
       placeholder: isPlaceholder,

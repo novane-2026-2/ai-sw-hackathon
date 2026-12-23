@@ -20,7 +20,7 @@
   </div>
 
   <section class="box">
-    <div class="label">읽은 초안 <span id="draftMeta" class="meta"></span></div>
+    <div class="label"><span id="draftLabel">읽은 초안</span> <span id="draftMeta" class="meta"></span></div>
     <pre id="draft" class="text"></pre>
   </section>
 
@@ -51,6 +51,8 @@
     </div>
   </section>
 
+  <button id="askModel" type="button" hidden>이 작업엔 어떤 모델이 좋아?</button>
+  <button id="askBack" type="button" hidden>원래 제안으로 돌아가기</button>
   <button id="undo" type="button" hidden>되돌리기</button>
   <p id="notice" class="notice" role="status"></p>
   <p id="error" class="error" role="alert"></p>

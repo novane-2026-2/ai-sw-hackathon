@@ -258,7 +258,8 @@ function toggleOverlay(): void {
 
 function updateTray(s: Snapshot): void {
   if (!tray) return
-  const status = s.settings.paused ? '일시정지 중' : s.draft ? `초안 읽는 중(${s.draft.canApply ? '직접 적용 가능' : '복사만'})` : '대기 중'
+  const place = session?.place()
+  const status = s.settings.paused ? '일시정지 중' : s.draft && place ? `${place} 초안 읽는 중(${s.draft.canApply ? '직접 적용 가능' : '복사만'})` : '대기 중'
   const conn = s.connection === 'demo' ? '데모(가짜 분석)' : s.connection === 'online' ? CONNECTED_LABEL : '연결 안 됨'
   tray.setToolTip(`GHOST · ${status} · ${conn}`)
   tray.setImage(nativeImage.createFromBuffer(trayPng(s.settings.paused)))
@@ -293,6 +294,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('ghost:getState', (e) => {
     if (!trusted(e) || !session) throw new Error('untrusted')
+    e.sender.send('ghost:place', session.place())
     return session.getState()
   })
   ipcMain.handle('ghost:command', async (e, raw: unknown) => {
@@ -356,7 +358,16 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     s = await wait((s) => s.analysis && s.analysis.status === 'clarify')
     await g.command({ type: 'review', draftId: d.draftId, revision: d.revision, choiceId: 'body', remote: false })
     s = await wait((s) => s.analysis && s.analysis.status === 'suggest')
+    // 모델 추천: 버튼을 눌러 묻고, 돌아오면 같은 제안이 그대로 있어야 한다.
+    const before = s.analysis.suggestionId
+    document.getElementById('askModel').click()
+    s = await wait((s) => s.draft && s.draft.source === 'manual' && s.analysis)
+    const ask = { status: s.analysis.status, skill: s.analysis.skill, shown: document.getElementById('tip').textContent.length > 0, applyHidden: document.getElementById('apply').hidden }
+    document.getElementById('askBack').click()
+    s = await wait((s) => s.draft && s.draft.source !== 'manual')
+    ask.sameSuggestion = s.analysis !== null && s.analysis.suggestionId === before
     const a = s.analysis
+    const applyLabel = document.getElementById('apply').textContent
     const forged = await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision, text: 'x' })
     await g.command({ type: 'apply', suggestionId: a.suggestionId, draftId: a.draftId, revision: a.revision })
     s = await wait((s) => s.undoId !== null && !s.busy)
@@ -366,20 +377,43 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     if (s.connection !== 'demo') s = await wait((s) => s.stats.applied === 1)
     await g.command({ type: 'undo', undoId: s.undoId })
     s = await wait((s) => s.undoId === null && !s.busy && s.stats.undone === 1)
-    return { forged: forged.code, second: second.code, appliedText, appliedMessage, engine: a.usage.engine, model: a.usage.model, stats: s.stats, restored: s.draft.text }
+    return { forged: forged.code, second: second.code, appliedText, appliedMessage, applyLabel, ask, engine: a.usage.engine, model: a.usage.model, stats: s.stats, restored: s.draft.text }
   })()`)
   // 클릭 통과: 처음엔 통과 → 카드 위 포인터면 받음 → 투명 모서리면 다시 통과. 일시정지 왕복.
   const readStyle = async (): Promise<Record<string, unknown>> => (helper ? await helper.windowStyle(hwndOf(win)) : {})
-  checks['styleInitial'] = await readStyle()
-  await win.webContents.executeJavaScript(`(() => {
-    const r = document.getElementById('card').getBoundingClientRect()
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + r.width / 2, clientY: r.top + 20 }))
-  })()`)
-  await new Promise((r) => setTimeout(r, 200))
-  checks['styleOverCard'] = await readStyle()
-  await win.webContents.executeJavaScript(`window.dispatchEvent(new MouseEvent('mousemove', { clientX: 1, clientY: 1 }))`)
-  await new Promise((r) => setTimeout(r, 200))
-  checks['styleOverTransparent'] = await readStyle()
+  // 실제 마우스가 유령 창 위에 있으면 합성 이벤트와 섞인다. 커서에서 먼 구석으로 옮겨 재고,
+  // 재는 동안 커서가 창 위로 들어왔을 때만 다시 잰다(그 밖의 실패는 그대로 실패다).
+  const cursorInside = (): boolean => {
+    const c = screen.getCursorScreenPoint()
+    const b = win.getBounds()
+    return c.x >= b.x - 2 && c.x <= b.x + b.width + 2 && c.y >= b.y - 2 && c.y <= b.y + b.height + 2
+  }
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const area = screen.getPrimaryDisplay().workArea
+    const cursor = screen.getCursorScreenPoint()
+    win.setBounds({
+      ...OVERLAY_SIZE,
+      x: cursor.x < area.x + area.width / 2 ? area.x + area.width - OVERLAY_SIZE.width : area.x,
+      y: cursor.y < area.y + area.height / 2 ? area.y + area.height - OVERLAY_SIZE.height : area.y,
+    })
+    let touched = false
+    const watch = setInterval(() => { touched ||= cursorInside() }, 5)
+    setInteractive(false)
+    await new Promise((r) => setTimeout(r, 200))
+    checks['styleInitial'] = await readStyle()
+    await win.webContents.executeJavaScript(`(() => {
+      const r = document.getElementById('card').getBoundingClientRect()
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + r.width / 2, clientY: r.top + 20 }))
+    })()`)
+    await new Promise((r) => setTimeout(r, 200))
+    checks['styleOverCard'] = await readStyle()
+    await win.webContents.executeJavaScript(`window.dispatchEvent(new MouseEvent('mousemove', { clientX: 1, clientY: 1 }))`)
+    await new Promise((r) => setTimeout(r, 200))
+    checks['styleOverTransparent'] = await readStyle()
+    clearInterval(watch)
+    checks['mouseAttempts'] = attempt
+    if (!touched) break
+  }
   checks['pause'] = await win.webContents.executeJavaScript(`(async () => {
     const g = window.ghost
     const s0 = await g.getState()
@@ -400,9 +434,11 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
   checks['clickOk'] = clickOk
   const pauseOk = pause['mascot'] === 'sleep' && pause['draftCleared'] === true
   const flow = checks['flow'] as Record<string, unknown>
-  const flowOk = flow['forged'] === 'BAD_REQUEST' && flow['second'] === 'STALE'
+  const ask = flow['ask'] as Record<string, unknown>
+  const askOk = ask['status'] === 'tip' && (ask['skill'] === 'model' || (REAL && ask['skill'] === 'skills')) && ask['shown'] === true && ask['applyHidden'] === true && ask['sameSuggestion'] === true
+  const flowOk = askOk && flow['forged'] === 'BAD_REQUEST' && flow['second'] === 'STALE'
     && typeof flow['appliedText'] === 'string' && (flow['appliedText'] as string).startsWith('슬라이드 수와 순서를 유지')
-    && flow['appliedMessage'] === '적용했어요! 확인하고 직접 전송하세요.'
+    && flow['appliedMessage'] === '적용했어요! 확인하고 직접 전송하세요.' && flow['applyLabel'] === 'Allow · ChatGPT에 적용'
     && (!REAL || flow['engine'] === 'local')
     && flow['restored'] === '이 PPT 좀 줄여줘.' && fakeTarget?.textOf('fake-1') === '이 PPT 좀 줄여줘.'
   checks['flowOk'] = flowOk
@@ -446,7 +482,10 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc()
     overlay = createOverlay()
     session.subscribe((s) => {
-      if (overlay && !overlay.isDestroyed()) overlay.webContents.send('ghost:state', s)
+      if (overlay && !overlay.isDestroyed()) {
+        overlay.webContents.send('ghost:place', session?.place() ?? null) // 상태보다 먼저 보낸다
+        overlay.webContents.send('ghost:state', s)
+      }
       updateTray(s)
     })
     shortcutRegistered = globalShortcut.register(PAUSE_SHORTCUT, togglePause)

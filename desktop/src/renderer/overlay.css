@@ -18,7 +18,7 @@ html, body { margin: 0; padding: 0; background: transparent; font: 13px/1.45 "Ma
 .text { margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 110px; overflow-y: auto; font: inherit; }
 .question { margin: 0 0 4px; font-weight: 700; }
 .choices { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
-.tip { margin: 4px 0; color: #3c4470; }
+.tip { margin: 4px 0; color: #3c4470; white-space: pre-line; word-break: break-word; }
 .row { display: flex; gap: 4px; flex-wrap: wrap; }
 button { font: inherit; border: 1.5px solid #1d2445; background: #f1fbf7; border-radius: 8px; padding: 3px 9px; cursor: pointer; }
 button:hover:not(:disabled) { background: #d4f5e7; }
@@ -34,3 +34,5 @@ button.small { padding: 0 6px; font-size: 11px; }
 .notice { margin: 6px 0 0; color: #1f7a3d; font-weight: 600; }
 .notice:empty { display: none; }
 .stats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: 11px; opacity: .85; }
+#askModel, #askBack { width: 100%; margin-top: 4px; }
+[hidden] { display: none !important; }

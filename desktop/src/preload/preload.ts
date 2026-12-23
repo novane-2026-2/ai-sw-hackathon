@@ -18,6 +18,14 @@ const bridge: GhostBridge = {
 
 contextBridge.exposeInMainWorld('ghost', Object.freeze(bridge))
 
+// ---- 내부: 적용 위치 이름 ---------------------------------------------------
+// 규격의 Snapshot 에는 앱과 웹을 가르는 값이 없다. 이름만 <html data-ghost-place="Claude 앱"> 로 알려 준다.
+// main 이 상태보다 먼저 보내므로 화면이 상태를 그릴 때는 항상 그 상태의 위치다.
+ipcRenderer.on('ghost:place', (_e: IpcRendererEvent, place: unknown) => {
+  if (typeof place === 'string') document.documentElement.dataset['ghostPlace'] = place
+  else delete document.documentElement.dataset['ghostPlace']
+})
+
 // ---- 내부: 클릭 통과 판정과 드래그 -----------------------------------------
 // 투명 영역은 클릭을 통과시키고, data-ghost-interactive 요소 위에서만 마우스를 받는다.
 // 드래그는 OS 제목 표시줄 끌기(-webkit-app-region: drag)를 쓰지 않는다. 그 방식은 창을 활성화해

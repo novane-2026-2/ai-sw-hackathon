@@ -97,11 +97,23 @@ npm run dev:demo:fake # 가짜 분석기 + 가짜 입력창(Chrome 없이 화면
 
 ### 안전 규칙 (규격 §2 반영)
 
-- 대상은 다음을 **모두** 만족할 때만 허용한다. 아니면 거부한다.
-  - 프로세스 이름이 정확히 `chrome`일 것
-  - 포커스 요소의 조상에 **주소를 가진 웹 문서(Document)** 가 있고, 그 주소가 **`https://chatgpt.com`**
-    (scheme=https, host=chatgpt.com) 일 것 — **주소를 읽을 수 없으면 추측하지 않고 거부**한다.
-    → 크롬 **주소창·검색창·브라우저 UI**(웹 문서 밖이라 주소 없음)를 걸러낸다.
+- 대상 목록은 `uia-helper/Targets.cs` 한곳에 있다. 표의 조건을 **모두** 만족해야 하고, **확인할 수 없는 값이
+  하나라도 있으면 거부**한다. 쓰기 직전에도 같은 조건을 다시 확인한다.
+
+  | 이름 | 프로세스 | 주소 | 서명자(유효해야 함) | 입력창 | 직접 적용 |
+  |---|---|---|---|---|---|
+  | `chatgpt-web` | chrome | https, chatgpt.com | - | 편집 요소 | 가능 |
+  | `claude-web` | chrome | https, claude.ai | - | Edit, `box`, ProseMirror | 가능 |
+  | `claude-app` | claude | https, claude.ai | Anthropic, PBC | Edit, `box`, ProseMirror | 가능 |
+  | `chatgpt-app` | ChatGPT | 안 읽힘(읽히면 chatgpt.com) | OpenAI OpCo, LLC | Edit, ProseMirror | **이름이 "무엇이든 요청하세요"일 때만** |
+
+  크롬 **주소창·검색창·브라우저 UI**는 웹 문서 밖이라 주소가 없어 걸러진다.
+- ChatGPT 앱에는 메시지 입력창과 수정 칸을 가르는 AutomationId 가 없다. 그래서 요소 이름(Name)이 확인된 안내
+  문구("무엇이든 요청하세요")와 같을 때만 쓴다. 다르거나 비어 있으면 `canApply=false`로 복사만 된다.
+  앱 언어를 바꾸거나 문구가 바뀌면 복사만 되므로, 새 문구를 확인한 뒤 `Targets.cs`의 `WriteNames`에 더한다.
+- `roundtrip`·`replace`에 `--target <이름>`을 적으면 그 대상이 아닐 때 거부한다. 새 대상을 더할 때는 `Verified`를
+  빼 두면 복사만 되고, `--target`을 직접 적었을 때만 써 볼 수 있다.
+- 다음도 만족해야 한다.
   - 포커스 요소가 **페이지 전체 문서 자체가 아닐 것**
   - **암호란이 아닐 것**, 그리고 Text/Value 패턴을 가진 **편집 요소**일 것
 - 쓰기는 `GuardedWrite` 한 경로로만 한다. 순서: ① 같은 입력창에 포커스가 있는지 ② 주소가 그대로인지
@@ -119,6 +131,11 @@ npm run dev:demo:fake # 가짜 분석기 + 가짜 입력창(Chrome 없이 화면
 
 ### 알려진 한계 (정직하게)
 
+- **ChatGPT 앱은 주소를 알려 주지 않는다.** 그래서 대화를 바꿨는지 주소로는 알 수 없고, 같은 입력 요소인지와
+  원문이 그대로인지만 확인한다.
+- **빈 입력창 안내 문구가 바뀌면** 빈 입력창을 사용자 글로 볼 수 있다. `probe`로 확인하고 새 문구를
+  `Targets.cs`와 `session.ts`에 더한다.
+
 - **확인과 쓰기 사이 간격은 0이 아니다.** UI Automation 에는 잠금이 없어서, ④ 원문 확인과
   ⑤ 쓰기 사이(수 ms)에 사용자가 친 글자는 덮어써질 수 있다. 순서를 바꿔 간격을 최소로 줄였고,
   쓴 뒤 다시 읽어 다르면 "불일치"로 알린다. 완전히 없앨 수는 없다.
@@ -127,7 +144,7 @@ npm run dev:demo:fake # 가짜 분석기 + 가짜 입력창(Chrome 없이 화면
 - **시크릿 창을 확실히 구분할 방법을 찾지 못했다.** 시크릿 창도 프로세스는 `chrome`, 주소도 같다.
   창 제목 문구는 언어·버전마다 달라 확실한 기준이 아니다. 그래서 거부하지 않는다(한계).
 - **메시지 입력창과 다른 편집 칸**(이전 메시지 수정 칸, 설정의 맞춤 지시, Canvas 등)을 가르는 기준을
-  아직 정하지 않았다. 지금은 chatgpt.com 안의 포커스된 편집 칸이면 대상이다. `probe`가
+  아직 정하지 않았다. `chatgpt-web`은 chatgpt.com 안의 포커스된 편집 칸이면 대상이다. `probe`가
   AutomationId·ClassName 을 보여 주니 칸마다 실행해 비교해 주세요(사용자 확인 항목).
 - 일반 텍스트로만 읽고 쓴다. 서식(코드블록 등)이 있는 글을 되돌리면 서식이 사라질 수 있다(추정, 미확인).
 - 한글 조합 중인지 UI Automation 으로는 확실히 알 수 없다(`serve`의 `composing`은 항상 `null`).
@@ -148,9 +165,10 @@ dotnet build desktop/uia-helper -c Release
 | 명령 | 하는 일 |
 |------|---------|
 | `GhostUia probe [--delay <초>]` | 프로세스·호스트·유형·Name·**AutomationId**·ClassName·패턴·쓰기 가능·빈 입력창 판정 (내용 출력 안 함) |
+| `GhostUia inspect [--delay <초>]` | **다른 앱 조사용(확인만).** 프로세스·서명자·웹 호스트·요소 종류·AutomationId·ClassName·읽기/쓰기 지원. 아래 참고 |
 | `GhostUia read [--delay <초>]` | 현재 입력창 내용(논리 글)과 빈 입력창 판정을 화면에 표시 |
-| `GhostUia roundtrip [--delay <초>] [--to <새글>]` | 읽기→바꾸기→되돌리기 (기본값: 한글 여러 줄 샘플) |
-| `GhostUia replace [--delay <초>] --expect <원문> --to <새글>` | 현재 내용이 `원문`과 같을 때만 바꾸기. **`--to` 필수** |
+| `GhostUia roundtrip [--delay <초>] [--target <이름>] [--to <새글>]` | 읽기→바꾸기→되돌리기 (기본값: 한글 여러 줄 샘플) |
+| `GhostUia replace [--delay <초>] [--target <이름>] --expect <원문> --to <새글>` | 현재 내용이 `원문`과 같을 때만 바꾸기. **`--to` 필수** |
 | `GhostUia undo [--delay <초>] --expect <현재글> --to <원문>` | 현재 내용이 `현재글`과 같을 때만 되돌리기 |
 
 > **주의(바로잡음):** 이전 README 는 "어떤 파일에도 저장하지 않는다"고 했지만, `--expect`/`--to`로
@@ -162,6 +180,18 @@ dotnet build desktop/uia-helper -c Release
 `11` 중단(포커스·주소·내용이 달라짐), `12` 불일치(썼지만 읽은 값이 다름, 자동 되돌리기 안 함),
 `13` 쓰기 거부.
 
+#### `inspect` — 다른 앱 조사 (지원 추가 아님)
+
+어떤 앱이든 포커스된 요소를 볼 수 있지만 **아무것도 바꾸지 않는다.** 지원 대상은 `Targets.cs`만 정하고,
+`serve`에는 `inspect`가 없다.
+
+- 입력창 글, 요소 이름(Name), 전체 주소, 실행 파일 경로는 표시하지 않는다. 글은 읽히는지만 확인하고 버린다.
+  암호 입력란은 읽지 않는다.
+- "쓰기: 가능하다고 표시됨"은 앱이 그렇게 알려 준다는 뜻이다. 써 보지 않으므로 실제로 써지는지는 모른다.
+- 서명자는 실행 파일에 내장된 서명의 이름과 유효 여부다. 폐기 여부는 조회하지 않는다(네트워크 사용 안 함).
+  윈도우 기본 앱과 스토어 앱은 다른 방식으로 서명되어 "내장된 서명 없음"으로 나올 수 있다.
+- 웹 호스트는 가장 가까운 웹 문서의 것이다. 앱이 주소를 알려 주지 않으면 "읽히지 않음"으로 나온다.
+
 ### 상시 모드 `serve` (Electron main 전용)
 
 표준 입출력으로 JSON 한 줄씩 주고받는다. 비ASCII 는 `\uXXXX`로 주고받아 코드페이지 문제가 없다.
@@ -169,7 +199,7 @@ dotnet build desktop/uia-helper -c Release
 
 | op | 하는 일 |
 |----|---------|
-| `capture` | 지금 포커스된 입력창을 확인·읽기 → `targetId`, `text`(논리 글), `empty`, `placeholder`, `canApply`, `composing:null` |
+| `capture` | 지금 포커스된 입력창을 확인·읽기 → `targetId`, `platform`, `text`(논리 글), `empty`, `placeholder`, `canApply`, `composing:null` |
 | `write` | `targetId`의 입력창에 포커스가 있고 내용이 `expect`일 때만 `to`로 쓰기 → `matched`, `text`, `undoId` |
 | `undo` | `undoId`로 한 번만 되돌리기. 포커스가 없어 못 했으면 다시 시도 가능, 내용이 바뀌었으면 더는 안 함 |
 | `original` | 되돌리기 실패 후에도 메모리에 남은 원문을 돌려줌(복사용) |
@@ -189,6 +219,9 @@ dotnet build desktop/uia-helper -c Release
   - **바꾼 글이 ChatGPT에 실제로 전송되는 것까지 확인됨(2026-12-23).** (전송은 사용자가 직접 했다.
     도구는 전송을 절대 하지 않는다.)
 - **앱에서 확인됨(2026-12-23):** 실제 ChatGPT 일반 채팅에서 읽기, 질문 선택, Allow 적용. (실제 서버를 연결하기 전이라 분석 결과는 가짜였다.)
+- **Claude 웹·Claude 앱·ChatGPT 앱에서 확인됨(2026-12-23):** `roundtrip`, `replace`, 바뀐 글이 실제로 전송되는 것
+  (전송은 사용자가 직접 했다), 빈 입력창 판정.
+- **미확인:** Claude 웹·앱과 ChatGPT 앱에서 유령 창의 Allow 로 적용하는 것, ChatGPT 앱의 수정 칸이 복사만 되는 것.
 - **미확인:** `dev:real`(실제 서버·엔진)로 실제 ChatGPT에서 하는 전체 흐름.
   빈 입력창에서 안내 문구가 실제로 접근성 텍스트에 나오는지도 아직 모른다(`probe`·`read`로 확인).
 
@@ -222,6 +255,15 @@ npm run dev:real
 - **실패:** 서버가 보낸 상세 문구 대신 앱의 쉬운 문구를 보여 준다. **어떤 실패에서도 데모로 바꾸지 않는다.**
 - **종료:** 직접 띄운 서버 프로세스만 끝낸다.
 
+### 모델 추천 질문 (`ask`)
+
+- 카드 아래 "이 작업엔 어떤 모델이 좋아?"를 **누를 때만** 지금 초안 뒤에 질문을 붙여 `mode='ask'`로 보낸다
+  (`source='manual'`, `remoteAllowed=false`). 자동으로 묻지 않고 모델을 대신 바꾸지 않는다.
+- 답은 별도 수동 초안으로 보여 준다. 원래 초안·제안·승인은 main 에 그대로 있고 "원래 제안으로 돌아가기"를 누르면
+  돌아온다. 입력창은 바뀌지 않는다. 답을 보는 중에 입력창 글을 고치면 답을 닫고 새 초안을 보여 준다.
+- 지금은 엔진의 현재 답을 그대로 보여 준다. 초안에 PPT·MCP·이미지 같은 도구 이름이 있으면 모델 대신 도구를
+  알려 준다(`skill='skills'`). 주제별 모델 추천은 1번 엔진에서 만든다.
+
 ### 이벤트·통계·기록 지우기
 
 - `applied`·`copied`·`kept`·`undone`·`retry`·`completed`·`independent`를 `POST /v1/events`로 보낸다.
@@ -234,7 +276,7 @@ npm run dev:real
 
 ### 실제 서버·엔진 시험 결과 (2026-12-23, integration/ghost 606fdd5)
 
-`npm run test:real` 9/9, `npm run smoke:real` 통과. 가짜 입력창과 합성 문장으로 했다. 분석은 한 번에 약 5~10ms 걸렸다.
+`npm run test:real` 10/10, `npm run smoke:real` 통과. 가짜 입력창과 합성 문장으로 했다. 분석은 한 번에 약 5~10ms 걸렸다.
 
 | 입력 | 결과 |
 |---|---|
@@ -246,7 +288,7 @@ npm run dev:real
 | 이 코드 고쳐줘 | 질문 "코드에서 어떤 부분을 개선할까?" → 제안 |
 | 17 곱하기 25는? | `pass` |
 
-엔진 파일을 일부러 망가뜨린 복사본으로 503 도 확인했다. `ask`는 서버 호출만 시험했고 앱 화면에서는 아직 쓸 수 없다.
+엔진 파일을 일부러 망가뜨린 복사본으로 503 도 확인했다.
 
 ### 환경변수
 
@@ -268,4 +310,4 @@ npm run dev:real
 
 - 재시도(`retry`)·완료(`completed`) 표시는 명령만 받는다. 누르는 버튼은 4번 화면에서 만든다.
 - 4번 `ui/`와의 연결(지금은 desktop 안의 시험용 간단 화면). 끌기 방식 차이는 `HANDOFF.md`.
-- `ask`·`manual`·원격 분석(동의 화면), 화면 인식·OCR, macOS, 다른 AI 사이트, 부팅 시 실행, 설치 패키지는 이번 범위 밖.
+- `manual`·원격 분석(동의 화면), 화면 인식·OCR, macOS, 위 네 곳 밖의 AI 사이트, 부팅 시 실행, 설치 패키지는 이번 범위 밖.

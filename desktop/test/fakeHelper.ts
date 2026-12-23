@@ -8,9 +8,9 @@ rl.on('line', (line) => {
   const m = JSON.parse(line) as Record<string, unknown>
   const id = m['id']
   switch (m['op']) {
-    case 'ping': return out({ id, ok: true, version: '2' })
+    case 'ping': return out({ id, ok: true, version: '3' })
     case 'echo': return out({ id, ok: true, text: m['text'], codePoints: [...String(m['text'])].length })
-    case 'capture': return out({ id, ok: true, targetId: 't1', text, empty: false, placeholder: false, canApply: true, composing: null })
+    case 'capture': return out({ id, ok: true, targetId: 't1', target: 'claude-app', platform: 'claude', text, empty: false, placeholder: false, canApply: true, composing: null })
     case 'write':
       if (m['targetId'] !== 't1') return out({ id, ok: false, code: 'TARGET_CHANGED', message: 'x' })
       if (m['expect'] !== text) return out({ id, ok: false, code: 'STALE', message: 'x' })

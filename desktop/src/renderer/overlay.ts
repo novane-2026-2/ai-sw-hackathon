@@ -1,6 +1,7 @@
 // 시험용 간단 화면. 4번 ui/ 를 가져오지 않는다. window.ghost(getState·subscribe·command)만 쓴다.
 // 입력창 글은 textContent 로만 넣는다(HTML 로 해석하지 않음).
 import type { Command, Snapshot } from '../contract'
+import { modelQuestion } from '../modelQuestion.js'
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id)
@@ -18,7 +19,8 @@ const ui = {
   analysisBox: $('analysisBox'), question: $('question'), choices: $('choices'),
   rewriteWrap: $('rewriteWrap'), rewrite: $('rewrite'), tip: $('tip'),
   apply: $<HTMLButtonElement>('apply'), copy: $<HTMLButtonElement>('copy'), keep: $<HTMLButtonElement>('keep'),
-  undo: $<HTMLButtonElement>('undo'), notice: $('notice'), stats: $('stats'),
+  undo: $<HTMLButtonElement>('undo'), notice: $('notice'), draftLabel: $('draftLabel'),
+  askModel: $<HTMLButtonElement>('askModel'), askBack: $<HTMLButtonElement>('askBack'), stats: $('stats'),
   refreshStats: $<HTMLButtonElement>('refreshStats'), clearHistory: $<HTMLButtonElement>('clearHistory'), error: $('error'), pause: $<HTMLButtonElement>('pause'), card: $('card'),
 }
 
@@ -40,15 +42,22 @@ function codeLen(s: string): number {
   return n
 }
 
+/** preload 가 상태와 함께 알려 주는 적용 위치(예: "Claude 앱"). */
+function place(): string {
+  return document.documentElement.dataset['ghostPlace'] ?? '입력창'
+}
+
 function statusText(s: Snapshot): string {
   if (s.settings.paused) return '일시정지 중이에요. 입력창을 읽지 않아요.'
+  if (s.busy && s.draft?.source === 'manual') return '어떤 모델이 맞는지 보는 중…'
   if (s.busy) return s.analysis === null && s.undoId === null ? '살펴보는 중…' : '입력창에 쓰는 중…'
-  if (!s.draft) return 'ChatGPT 입력창에 글을 쓰면 여기에 보여요. (빈 입력창은 초안이 아니에요)'
+  if (!s.draft) return 'ChatGPT 나 Claude 입력창에 글을 쓰면 여기에 보여요. (빈 입력창은 초안이 아니에요)'
   const a = s.analysis
+  if (s.draft.source === 'manual') return a?.skill === 'model' ? '이런 모델이 잘 맞아요. 바꾸는 건 직접 골라 주세요.' : '이 작업에 도움이 될 방법이에요.'
   if (!a) return '분석을 누르면 살펴볼게요.'
   if (a.status === 'pass') return '좋은 초안이에요! 바꿀 게 없어요.'
   if (a.status === 'clarify') return '하나만 골라 주세요.'
-  if (a.status === 'suggest') return s.draft.canApply ? '이렇게 바꾸면 어때요? Allow 를 눌러야 적용돼요.' : '이 입력창은 직접 바꿀 수 없어 복사만 할 수 있어요.'
+  if (a.status === 'suggest') return s.draft.canApply ? `이렇게 바꾸면 어때요? Allow 를 누르면 ${place()}에 적용돼요.` : '이 입력창은 직접 바꿀 수 없어 복사만 할 수 있어요.'
   return '팁이 있어요.'
 }
 
@@ -56,7 +65,7 @@ function trackApplied(prev: Snapshot | null, s: Snapshot): void {
   const d = s.draft
   if (s.undoId !== null && d && !s.busy && !s.error && prev !== null && prev.undoId !== s.undoId) {
     applied = { undoId: s.undoId, draftId: d.draftId, revision: d.revision }
-  } else if (applied && (s.undoId !== applied.undoId || d?.draftId !== applied.draftId || d.revision !== applied.revision)) {
+  } else if (applied && d?.source !== 'manual' && (s.undoId !== applied.undoId || d?.draftId !== applied.draftId || d.revision !== applied.revision)) {
     applied = null
   }
 }
@@ -74,7 +83,14 @@ function render(s: Snapshot): void {
   const draftKey = d ? `${d.draftId}:${d.revision}` : ''
   if (confirmDraftKey && confirmDraftKey !== draftKey) confirmDraftKey = ''
   ui.draft.textContent = d ? d.text : '(없음)'
-  ui.draftMeta.textContent = d ? `· ${d.draftId} rev${d.revision} · ${codeLen(d.text)}자 · ${d.canApply ? '직접 적용 가능' : '복사만'}` : ''
+  const asking = d?.source === 'manual'
+  ui.draftMeta.textContent = d ? `· ${d.draftId} rev${d.revision} · ${codeLen(d.text)}자 · ${asking ? '질문' : d.canApply ? `${place()}에 적용` : `${place()} (복사만)`}` : ''
+  // 질문 답은 별도 수동 초안으로 온다. 원래 초안과 제안은 main 에 그대로 있다.
+  ui.draftLabel.textContent = asking ? '물어본 내용' : '읽은 초안'
+  ui.review.hidden = asking
+  ui.askModel.hidden = !d || asking
+  ui.askModel.disabled = s.busy || s.settings.paused
+  ui.askBack.hidden = !asking
   ui.review.disabled = !d || s.busy || s.settings.paused
   ui.advise.hidden = llmMode === 'off'
   ui.advise.disabled = !d || s.busy || s.settings.paused || s.connection !== 'online'
@@ -101,9 +117,11 @@ function render(s: Snapshot): void {
   ui.rewrite.textContent = suggest ? a.rewrite : ''
   ui.tip.textContent = a?.tip ? (a.usage.engine === 'remote' ? `[프롬프트 조언 · ${a.usage.model}] ${a.tip}` : a.tip) : ''
   ui.apply.hidden = !suggest
+  ui.apply.textContent = d?.canApply ? `Allow · ${place()}에 적용` : `${place()}: 복사만 가능`
   ui.copy.hidden = !suggest
   ui.apply.disabled = !suggest || s.busy || !d?.canApply
   ui.copy.disabled = !suggest || s.busy
+  ui.keep.hidden = asking
   ui.keep.disabled = s.busy
 
   ui.undo.hidden = s.undoId === null
@@ -159,6 +177,14 @@ ui.copy.addEventListener('click', () => {
 ui.keep.addEventListener('click', () => {
   const d = state?.draft
   if (d) void send({ type: 'keep', draftId: d.draftId, revision: d.revision })
+})
+ui.askModel.addEventListener('click', () => {
+  const d = state?.draft
+  if (d && d.source !== 'manual') void send({ type: 'ask', text: modelQuestion(d.text), remote: false })
+})
+ui.askBack.addEventListener('click', () => {
+  const d = state?.draft
+  if (d?.source === 'manual') void send({ type: 'keep', draftId: d.draftId, revision: d.revision })
 })
 ui.pause.addEventListener('click', () => {
   if (state) void send({ type: 'settings', settings: { ...state.settings, paused: !state.settings.paused } })

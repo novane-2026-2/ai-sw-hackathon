@@ -19,6 +19,7 @@ test('가짜 도우미: capture/write 왕복에서 글이 그대로 유지된다
   try {
     const cap = await c.capture()
     assert.ok(cap.ok)
+    assert.deepEqual([cap.place, cap.platform], ['claude-app', 'claude'])
     assert.equal(cap.text, '한글 👻\n둘째 줄')
     const to = '바꾼 글 ✨\r\n여러 줄\n세 번째'
     const w = await c.write('t1', cap.text, to)
