@@ -62,7 +62,7 @@ npm --prefix desktop ci
 
 ## 초기 역할 브랜치 구성 기록
 
-1.1.0의 통합 기준은 `integration/ghost-unified`다. 아래 절차는 초기 네 역할 개발용이며 설치할 때는 필요 없다.
+현재 통합 소스는 `main`에 있다. 아래 절차는 초기 네 역할 개발용이며 설치할 때는 필요 없다.
 
 같은 PC에서는 준비된 .worktrees/engine, .worktrees/desktop, .worktrees/api, .worktrees/ui 중 자기 폴더 자체를 Codex 프로젝트로 연다. 이 폴더들은 로컬 전용이다.
 

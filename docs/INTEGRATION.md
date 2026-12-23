@@ -9,7 +9,7 @@ Windows 1.1.0 배포본의 설치와 첫 실행은 [로컬 AI 설정](LOCAL_SETU
 Python 3.12, Node 22.14 이상 22.x, npm, .NET 10 SDK가 필요하다. 기존 작업 폴더와 겹치지 않는 곳에서 PowerShell을 연다. 아래 명령은 처음 설치할 때만 실행한다.
 
 ```powershell
-git clone -b integration/ghost-unified https://github.com/novane-2026-2/ai-sw-hackathon.git ghost-unified
+git clone -b main https://github.com/novane-2026-2/ai-sw-hackathon.git ghost-unified
 cd ghost-unified
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r engine/requirements.txt -r server/requirements-dev.txt
