@@ -1,4 +1,4 @@
-// inspect(다른 앱 조사)는 확인만 하고, 실제 적용 대상은 크롬의 chatgpt.com 하나로 남는지 확인한다.
+// inspect(다른 앱 조사)는 확인만 하고, 쓰기는 허용 목록과 GuardedWrite 를 거친 것만 되는지 확인한다.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -14,13 +14,16 @@ test('inspect 코드에는 쓰기·포커스 이동·키 입력·클립보드 �
   assert.doesNotMatch(source('Inspect.cs'), /SetValue|GuardedWrite|SetFocus|SendKeys|SendInput|keybd_event|PostMessage|SendMessage|Clipboard|\.Invoke\(|\.Select\(|File\.(Write|Append)/)
 })
 
-test('쓰기는 GuardedWrite 한 곳뿐이고 허용 대상은 크롬의 chatgpt.com 그대로다', () => {
+test('쓰기는 GuardedWrite 한 곳뿐이고 직접 적용이 열린 대상은 크롬의 chatgpt.com 하나다', () => {
   const all = readdirSync(helperDir).filter((f) => f.endsWith('.cs')).map(source).join('\n')
   assert.equal(all.match(/\.SetValue\(/g)?.length, 1)
   assert.equal(all.match(/new Target\(/g)?.length, 1, '쓰기 대상은 ResolveFocused 에서만 만든다')
   const uia = source('Uia.cs')
-  assert.match(uia, /!proc\.Equals\("chrome", StringComparison\.OrdinalIgnoreCase\)/)
-  assert.match(uia, /u\.Scheme == Uri\.UriSchemeHttps\s+&& u\.Host\.Equals\("chatgpt\.com", StringComparison\.OrdinalIgnoreCase\)/)
+  // 쓰기 직전에도 대상 확인(⓪·②)과 원문 확인(④)이 SetValue 앞에 있어야 한다.
+  const guarded = uia.slice(uia.indexOf('WriteOutcome GuardedWrite('))
+  const order = ['if (!t.MayWrite)', 'Automation.Compare(focused, t.Element)', 'Identify(t.Element)', 'web?.url ?? "", t.Address', 'Same(cur.Text, expected)', 'vp.SetValue(to)'].map((s) => guarded.indexOf(s))
+  assert.ok(order.every((n, i) => n > (order[i - 1] ?? -1)), order.join())
+  assert.deepEqual([...source('Targets.cs').matchAll(/new\("([^"]+)".*Verified = true/g)].map((m) => m[1]), ['chatgpt-web'])
   assert.doesNotMatch(source('Serve.cs'), /Inspect/)
 })
 

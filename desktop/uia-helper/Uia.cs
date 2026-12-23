@@ -10,42 +10,31 @@ namespace GhostUia
 {
     // 시험 명령(Program)과 계속 켜두는 모드(Serve)가 함께 쓰는 안전 핵심.
     //
-    //  - 대상: Chrome 프로세스 + 조상 Document 주소가 https://chatgpt.com + 페이지 문서 자체 아님
-    //          + 암호란 아님 + 편집 요소. 주소를 못 읽으면 추측하지 않고 거부한다.
-    //  - 쓰기: GuardedWrite 하나로만 한다. 순서는 ① 포커스 ② 주소 ③ 쓰기 패턴 확보 ④ 원문(마지막)
+    //  - 대상: Targets.cs 의 목록에 있고 + 페이지 문서 자체 아님 + 암호란 아님 + 편집 요소.
+    //          주소나 서명자를 확인하지 못하면 추측하지 않고 거부한다.
+    //  - 쓰기: GuardedWrite 하나로만 한다. 순서는 ① 포커스 ② 앱·서명자·주소 ③ 쓰기 패턴 확보 ④ 원문(마지막)
     //          ⑤ 곧바로 SetValue. 확인과 쓰기 사이 간격을 완전히 없앨 수는 없다(UIA 에 잠금이 없음).
     //  - 쓰기는 ValuePattern 만. 안 되면 COPY_ONLY. SendKeys·클립보드·Enter 같은 우회는 없다.
     //  - 쓴 뒤 읽은 값이 기대와 달라도 자동으로 되돌리지 않는다(사용자가 고친 글일 수 있다).
     //  - 오류 메시지에는 입력창 글이나 대화 주소 전체를 넣지 않는다.
     internal static class Uia
     {
-        // ChatGPT 입력창이 비어 있으면 Chrome 이 안내 문구를 CSS 생성 내용으로 접근성 텍스트에 노출할 수 있다.
-        // 읽은 글이 안내 문구 후보와 같으면 "비어 있음"으로 본다. (사용자가 정확히 같은 문장을 쳤어도 빈 글로 본다)
-        internal static readonly string[] KnownPlaceholders =
-        {
-            "무엇이든 요청하세요", "무엇이든 물어보세요", "Ask anything", "Message ChatGPT",
-        };
-
-        internal static Target ResolveFocused()
+        // trialId: roundtrip·replace 에서 사용자가 --target 으로 직접 적은 대상. 그 대상일 때만 쓰기를 연다.
+        internal static Target ResolveFocused(string? trialId = null)
         {
             AutomationElement? el;
             try { el = AutomationElement.FocusedElement; }
             catch (Exception ex) when (ex is COMException || ex is InvalidOperationException) { el = null; }
             if (el is null)
-                throw new TargetException("포커스된 요소를 찾지 못했습니다. ChatGPT 입력창을 클릭했는지 확인하세요.");
+                throw new TargetException("포커스된 요소를 찾지 못했습니다. AI 입력창을 클릭했는지 확인하세요.");
 
-            string proc = SafeProcessName(el);
-            if (!proc.Equals("chrome", StringComparison.OrdinalIgnoreCase))
-                throw new TargetException("대상이 Chrome이 아닙니다(프로세스: " + proc + "). 일반 브라우저/앱은 허용하지 않습니다.");
+            (AllowedTarget? allowed, string reason, (AutomationElement doc, string url)? web) = Identify(el);
+            if (allowed is null)
+                throw new TargetException(reason, web is null ? null : "읽은 주소의 호스트: " + HostOf(web.Value.url));
+            if (trialId is not null && trialId != allowed.Id)
+                throw new TargetException("--target 에 적은 대상과 다른 입력창입니다(실제: " + allowed.Id + ").");
 
-            (AutomationElement doc, string url)? web = FindWebDocument(el);
-            if (web is null)
-                throw new TargetException("웹 문서의 주소를 읽을 수 없습니다. 주소창·검색창·브라우저 UI는 허용하지 않습니다.");
-
-            if (!IsChatGptUrl(web.Value.url))
-                throw new TargetException("허용 주소가 아닙니다. https://chatgpt.com 에서만 동작합니다.", "읽은 주소의 호스트: " + HostOf(web.Value.url));
-
-            if (Automation.Compare(el, web.Value.doc))
+            if (web is not null && Automation.Compare(el, web.Value.doc))
                 throw new TargetException("페이지 전체 문서가 선택됐습니다. 페이지 본문이 아니라 입력창(편집 요소)을 클릭하세요.");
 
             if (el.Current.IsPassword)
@@ -56,12 +45,27 @@ namespace GhostUia
             if (!editable)
                 throw new TargetException("편집 가능한 입력 요소가 아닙니다(유형: " + SafeControlType(el) + ").");
 
-            return new Target(el, web.Value.doc, web.Value.url);
+            return new Target(el, allowed, web?.url ?? "", allowed.Verified || trialId == allowed.Id);
+        }
+
+        // 지금 이 요소가 허용 목록(Targets.cs)의 어느 대상인지 본다. 확인할 수 없으면 null.
+        private static (AllowedTarget? allowed, string reason, (AutomationElement doc, string url)? web) Identify(AutomationElement el)
+        {
+            string proc = SafeProcessName(el);
+            (AutomationElement doc, string url)? web = FindWebDocument(el);
+            Uri? u = web is null ? null : new Uri(web.Value.url);
+            var o = new Observed(proc, u?.Scheme, u?.Host, SafeControlType(el), SafeAutomationId(el), SafeClassName(el));
+            AllowedTarget? t = Targets.Match(o, () => Signature.OfProcess(el.Current.ProcessId), out string reason);
+            return (t, reason, web);
         }
 
         // 쓰기 전 확인과 쓰기를 한곳에서 한다. expected / to 는 "논리 글"(안내 문구는 빈 글)이다.
         internal static WriteOutcome GuardedWrite(Target t, string expected, string to)
         {
+            // ⓪ 아직 실제 앱에서 확인하지 않은 대상에는 쓰지 않는다.
+            if (!t.MayWrite)
+                return WriteOutcome.Fail(WriteCode.CopyOnly, "아직 직접 적용을 확인하지 않은 앱입니다(복사만 가능).");
+
             // ① 같은 입력창에 아직 포커스가 있는가.
             AutomationElement? focused;
             try { focused = AutomationElement.FocusedElement; }
@@ -69,9 +73,11 @@ namespace GhostUia
             if (focused is null || !Automation.Compare(focused, t.Element))
                 return WriteOutcome.Fail(WriteCode.TargetChanged, "포커스가 원래 입력창에 없습니다. 적용하지 않았습니다.");
 
-            // ② 같은 주소인가. (주소 값은 메시지에 넣지 않는다)
-            (AutomationElement doc, string url)? web = FindWebDocument(t.Element);
-            if (web is null || !Same(web.Value.url, t.Address))
+            // ② 같은 앱·서명자·주소인가. (주소 값은 메시지에 넣지 않는다)
+            (AllowedTarget? allowed, _, (AutomationElement doc, string url)? web) = Identify(t.Element);
+            if (allowed is null || allowed.Id != t.Allowed.Id)
+                return WriteOutcome.Fail(WriteCode.TargetChanged, "허용된 입력창인지 다시 확인하지 못했습니다. 적용하지 않았습니다.");
+            if (!Same(web?.url ?? "", t.Address))
                 return WriteOutcome.Fail(WriteCode.TargetChanged, "페이지 주소가 바뀌었거나 읽을 수 없습니다. 적용하지 않았습니다.");
 
             // ③ 쓰기 패턴을 원문 확인 전에 미리 확보해, ④와 ⑤ 사이에 다른 호출이 끼지 않게 한다.
@@ -106,19 +112,30 @@ namespace GhostUia
         {
             (string? text, string how) = ReadRaw(el);
             if (text is null) return DraftRead.Failed(how);
+            return Judge(text, how, SafeName(el), SafeHelpText(el));
+        }
+
+        // 읽힌 글이 빈 글인지, 안내 문구인지, 사용자 글인지 가른다.
+        // (사용자가 안내 문구와 정확히 같은 문장을 쳤어도 빈 글로 본다)
+        internal static DraftRead Judge(string text, string how, string elementName, string helpText)
+        {
             string norm = NormalizeForEmpty(text);
             if (norm.Length == 0) return new DraftRead(true, "", text, how, true, null);
 
-            if (KnownPlaceholders.Any(p => NormalizeForEmpty(p) == norm))
+            string bare = TrimEllipsis(norm);
+            if (Targets.Placeholders.Any(p => p == bare))
                 return new DraftRead(true, "", text, how, true, "알려진 안내 문구");
-            string name = NormalizeForEmpty(SafeName(el));
+            string name = NormalizeForEmpty(elementName);
             if (name.Length > 0 && name == norm)
                 return new DraftRead(true, "", text, how, true, "요소 이름(Name)");
-            string help = NormalizeForEmpty(SafeHelpText(el));
+            string help = NormalizeForEmpty(helpText);
             if (help.Length > 0 && help == norm)
                 return new DraftRead(true, "", text, how, true, "도움말 텍스트(HelpText)");
             return new DraftRead(true, text, text, how, false, null);
         }
+
+        private static string TrimEllipsis(string s) =>
+            s.EndsWith("...", StringComparison.Ordinal) ? s.Substring(0, s.Length - 3).TrimEnd() : s.TrimEnd('…').TrimEnd();
 
         // null = 읽기 실패. "" = 정말 빈 글.
         private static (string? text, string how) ReadRaw(AutomationElement el)
@@ -136,6 +153,13 @@ namespace GhostUia
             {
                 return (null, "error");
             }
+        }
+
+        internal static bool CanWrite(Target t, out string reason)
+        {
+            if (t.MayWrite) return CanWrite(t.Element, out reason);
+            reason = "아직 직접 적용을 확인하지 않은 앱입니다.";
+            return false;
         }
 
         internal static bool CanWrite(AutomationElement el, out string reason)
@@ -200,11 +224,6 @@ namespace GhostUia
             return null;
         }
 
-        internal static bool IsChatGptUrl(string url) =>
-            Uri.TryCreate(url, UriKind.Absolute, out Uri? u)
-            && u.Scheme == Uri.UriSchemeHttps
-            && u.Host.Equals("chatgpt.com", StringComparison.OrdinalIgnoreCase);
-
         // 대화 ID 가 들어 있는 경로는 버리고 호스트만 보여 준다.
         internal static string HostOf(string url) =>
             Uri.TryCreate(url, UriKind.Absolute, out Uri? u) ? u.Scheme + "://" + u.Host : "(알 수 없음)";
@@ -258,13 +277,15 @@ namespace GhostUia
     internal sealed class Target
     {
         public AutomationElement Element { get; }
-        public AutomationElement Doc { get; }
-        public string Address { get; }
-        public Target(AutomationElement element, AutomationElement doc, string address)
+        public AllowedTarget Allowed { get; }
+        public string Address { get; }   // 주소를 알려 주지 않는 앱은 ""
+        public bool MayWrite { get; }
+        public Target(AutomationElement element, AllowedTarget allowed, string address, bool mayWrite)
         {
             Element = element;
-            Doc = doc;
+            Allowed = allowed;
             Address = address;
+            MayWrite = mayWrite;
         }
     }
 

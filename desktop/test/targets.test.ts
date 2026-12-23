@@ -1,0 +1,124 @@
+// 허용 대상 목록(uia-helper/Targets.cs)과 빈 입력창 판정. 실제 GhostUia.exe 의 판단 코드를 화면 없이 부른다.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, mkdtempSync, openSync, closeSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { asciiJson, resolveHelperPath } from '../src/main/helperClient'
+import { KNOWN_PLACEHOLDERS, isBlankOrPlaceholder } from '../src/main/session'
+import { pollAndSettle, run, setup } from './helpers'
+
+const desktopRoot = path.resolve(__dirname, '..', '..')
+const exe = process.platform === 'win32' ? resolveHelperPath(desktopRoot) : null
+const skip = exe === null ? 'GhostUia.exe 없음(npm run build 필요)' : false
+
+type Case = Record<string, string>
+type Judged = { target?: string | null; platform?: string; mayWrite?: boolean; reason?: string; empty?: boolean; placeholder?: boolean }
+function classify(cases: Case[]): Judged[] {
+  const r = spawnSync(exe!, ['classify'], { input: cases.map((c) => asciiJson(c) + '\n').join(''), encoding: 'utf8', timeout: 60_000, windowsHide: true })
+  assert.equal(r.status, 0)
+  return r.stdout.trim().split(/\r?\n/).map((l) => JSON.parse(l) as Judged)
+}
+
+const EDIT = { kind: 'target', controlType: 'ControlType.Edit', className: 'tiptap ProseMirror' }
+const claudeWeb: Case = { ...EDIT, process: 'chrome', url: 'https://claude.ai/chat/abc', automationId: 'box' }
+const claudeApp: Case = { ...EDIT, process: 'claude', url: 'https://claude.ai/chat/abc', automationId: 'box', signer: 'Anthropic, PBC' }
+const chatgptApp: Case = { ...EDIT, process: 'ChatGPT', automationId: '', signer: 'OpenAI OpCo, LLC' }
+const chatgptWeb: Case = { kind: 'target', process: 'chrome', url: 'https://chatgpt.com/c/abc' }
+const without = (c: Case, key: string): Case => Object.fromEntries(Object.entries(c).filter(([k]) => k !== key))
+
+test('허용 대상 네 곳: 크롬 chatgpt.com 만 직접 적용, 나머지는 읽기와 복사만', { skip }, () => {
+  assert.deepEqual(classify([chatgptWeb, claudeWeb, claudeApp, chatgptApp]).map((r) => [r.target, r.platform, r.mayWrite]), [
+    ['chatgpt-web', 'chatgpt', true], ['claude-web', 'claude', false], ['claude-app', 'claude', false], ['chatgpt-app', 'chatgpt', false],
+  ])
+})
+
+test('하나라도 다르거나 확인할 수 없으면 거부한다', { skip }, () => {
+  const bad: Case[] = [
+    // 브라우저: 주소
+    { ...chatgptWeb, url: 'http://chatgpt.com/' }, { ...chatgptWeb, url: 'https://chatgpt.com.evil.example/' },
+    { ...chatgptWeb, url: 'https://evil.example/chatgpt.com' }, without(chatgptWeb, 'url'), { ...chatgptWeb, process: 'msedge' },
+    { ...claudeWeb, url: 'https://support.claude.ai/' }, { ...claudeWeb, url: 'https://claude.ai.evil.example/' }, without(claudeWeb, 'url'),
+    // 앱: 서명자와 호스트
+    without(claudeApp, 'signer'), { ...claudeApp, signer: 'Anthropic' }, { ...claudeApp, signer: 'OpenAI OpCo, LLC' },
+    without(claudeApp, 'url'), { ...claudeApp, url: 'https://chatgpt.com/' }, { ...claudeApp, process: 'claude-helper' },
+    without(chatgptApp, 'signer'), { ...chatgptApp, signer: 'Anthropic, PBC' }, { ...chatgptApp, url: 'https://evil.example/' },
+    // 메시지 입력창이 아닌 칸
+    { ...claudeWeb, automationId: 'search' }, { ...claudeApp, className: 'ProseMirrorLike' }, { ...chatgptApp, controlType: 'ControlType.Document' },
+  ]
+  classify(bad).forEach((r, i) => {
+    assert.equal(r.target, null, JSON.stringify(bad[i]))
+    assert.ok(r.reason && !r.reason.includes('://'), '이유는 있고 주소는 없다')
+  })
+})
+
+test('이름만 같은 다른 프로그램은 실제 파일 서명으로 거부한다', { skip }, () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ghost-sign-'))
+  try {
+    const unsigned = path.join(dir, 'claude.exe')
+    copyFileSync(exe!, unsigned) // 서명 없는 프로그램
+    const other = path.join(dir, 'ChatGPT.exe')
+    copyFileSync(process.execPath, other) // 다른 회사가 서명한 프로그램
+    const tampered = path.join(dir, 'tampered.exe')
+    copyFileSync(process.execPath, tampered) // 서명은 붙어 있지만 내용이 바뀐 프로그램
+    const fd = openSync(tampered, 'r+')
+    const b = Buffer.alloc(1)
+    readSync(fd, b, 0, 1, 0x5000)
+    writeSync(fd, Buffer.from([b[0]! ^ 0xff]), 0, 1, 0x5000)
+    closeSync(fd)
+    const r = classify([
+      { ...without(claudeApp, 'signer'), file: unsigned }, { ...without(chatgptApp, 'signer'), file: other },
+      { ...without(chatgptApp, 'signer'), file: tampered }, { ...without(claudeApp, 'signer'), file: path.join(dir, 'none.exe') },
+    ])
+    assert.deepEqual(r.map((x) => x.target), [null, null, null, null])
+    assert.match(r[0]!.reason!, /서명을 확인할 수 없습니다/)
+    assert.match(r[1]!.reason!, /서명자가 다릅니다/)
+    assert.match(r[2]!.reason!, /서명을 확인할 수 없습니다/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('빈 입력창 안내 문구는 도우미와 main 모두 빈 글로 본다', { skip }, () => {
+  const src = readFileSync(path.join(desktopRoot, 'uia-helper', 'Targets.cs'), 'utf8')
+  const block = /Placeholders =\s*\{([\s\S]*?)\};/.exec(src)![1]!
+  assert.deepEqual([...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]), [...KNOWN_PLACEHOLDERS], '두 목록이 같아야 한다')
+  const shown = [...KNOWN_PLACEHOLDERS, 'Reply to Claude...', 'Reply to Claude…', '\u200B메시지를 입력하세요…\n']
+  classify(shown.map((text) => ({ kind: 'empty', text }))).forEach((r, i) => {
+    assert.deepEqual(r, { empty: true, placeholder: true }, shown[i])
+    assert.ok(isBlankOrPlaceholder(shown[i]!), shown[i])
+  })
+  // 목록에 없어도 요소 이름과 같으면 안내 문구다. 사용자가 쓴 글은 그대로 둔다.
+  assert.deepEqual(classify([
+    { kind: 'empty', text: 'Write your prompt', name: 'Write your prompt' }, { kind: 'empty', text: '\n' },
+    { kind: 'empty', text: 'Reply to Claude in English', name: 'Write your prompt' },
+  ]), [{ empty: true, placeholder: true }, { empty: true, placeholder: false }, { empty: false, placeholder: false }])
+  assert.ok(!isBlankOrPlaceholder('Reply to Claude in English'))
+})
+
+test('--target 은 roundtrip·replace 에서 확인 전 대상에만 쓸 수 있다', { skip }, () => {
+  const code = (...args: string[]) => spawnSync(exe!, args, { timeout: 20_000, windowsHide: true }).status
+  const text = ['--expect', 'ghost-test-원문', '--to', 'ghost-test-새글']
+  assert.equal(code('replace', '--delay', '0', '--target', 'chatgpt-web', ...text), 2)
+  assert.equal(code('replace', '--delay', '0', '--target', 'notepad', ...text), 2)
+  assert.equal(code('read', '--delay', '0', '--target', 'claude-app'), 2)
+  assert.equal(code('undo', '--delay', '0', '--target', 'claude-app', ...text), 2)
+  assert.equal(code('roundtrip', '--delay', '0', '--target'), 2)
+})
+
+test('확인 전 앱: 분석 요청에 서비스가 실리고 Allow 는 막히며 복사는 된다', async () => {
+  const { session, target, copied } = setup({ canApply: false })
+  target.addField({ id: 'claude', text: '이 PPT 좀 줄여줘.', canApply: false, platform: 'claude' })
+  target.focus('claude')
+  const d = (await pollAndSettle(session)).draft!
+  assert.equal(d.platform, 'claude')
+  assert.equal(d.canApply, false)
+  const a = (await run(session, { type: 'review', draftId: d.draftId, revision: 1, choiceId: 'body', remote: false })).state.analysis!
+  const ref = { suggestionId: a.suggestionId!, draftId: a.draftId, revision: a.revision }
+  const r = (await run(session, { type: 'apply', ...ref })).receipt
+  assert.equal('code' in r && r.code, 'COPY_ONLY')
+  assert.deepEqual((await run(session, { type: 'copy', ...ref })).receipt, { ok: true })
+  assert.deepEqual(copied, [a.rewrite])
+  assert.equal(target.textOf('claude'), '이 PPT 좀 줄여줘.')
+})

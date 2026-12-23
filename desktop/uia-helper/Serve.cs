@@ -79,7 +79,7 @@ namespace GhostUia
                 {
                     switch (Str(root, "op"))
                     {
-                        case "ping": return Ok(id, new() { ["version"] = "2" });
+                        case "ping": return Ok(id, new() { ["version"] = "3" });
                         case "echo":
                         {
                             string? text = Str(root, "text");
@@ -115,11 +115,12 @@ namespace GhostUia
             Target t = Uia.ResolveFocused();
             DraftRead d = Uia.ReadDraft(t.Element);
             if (!d.Ok) return Fail(id, "READ_FAILED", "입력창 내용을 읽을 수 없습니다(빈 글과 다름).");
-            bool canApply = Uia.CanWrite(t.Element, out _);
+            bool canApply = Uia.CanWrite(t, out _);
             string targetId = FindOrAdd(t);
             return Ok(id, new()
             {
                 ["targetId"] = targetId,
+                ["platform"] = t.Allowed.Platform,
                 ["text"] = d.Text,
                 ["empty"] = d.Empty,
                 ["placeholder"] = d.PlaceholderSource != null,

@@ -21,11 +21,14 @@ import type { CaptureResult, TargetPort } from './target'
 import { codePoints, fail, isValidAnalysis, MAX_TEXT } from './validate'
 
 /** 안내 문구를 도우미가 놓쳤을 때를 대비한 2차 방어. */
-export const KNOWN_PLACEHOLDERS: readonly string[] = ['무엇이든 요청하세요', '무엇이든 물어보세요', 'Ask anything', 'Message ChatGPT']
+export const KNOWN_PLACEHOLDERS: readonly string[] = [
+  '무엇이든 요청하세요', '무엇이든 물어보세요', 'Ask anything', 'Message ChatGPT', 'ChatGPT에게 메시지 보내기',
+  'How can I help you today?', '오늘 어떤 도움을 드릴까요?', 'Reply to Claude', 'Claude에게 답장하기', 'Write a message', '메시지를 입력하세요',
+]
 
 export function isBlankOrPlaceholder(text: string): boolean {
   const norm = text.replace(/[\u200B\uFEFF\u2060]/g, '').replace(/\u00A0/g, ' ').trim()
-  return norm === '' || KNOWN_PLACEHOLDERS.includes(norm)
+  return norm === '' || KNOWN_PLACEHOLDERS.includes(norm.replace(/\s*(…+|\.\.\.)$/, ''))
 }
 
 export type SessionDeps = {
@@ -33,7 +36,6 @@ export type SessionDeps = {
   analyzer: Analyzer | null
   connection: Snapshot['connection']
   clipboard: { writeText(text: string): void }
-  platform?: Platform
   newId?: (prefix: string) => string
   now?: () => number
   log?: (msg: string) => void
@@ -41,7 +43,7 @@ export type SessionDeps = {
 }
 
 type Bound = {
-  targetId: string; draftId: string; revision: number; text: string; canApply: boolean
+  targetId: string; platform: Platform; draftId: string; revision: number; text: string; canApply: boolean
   changedAt: number    // 마지막으로 글이 바뀐(또는 조합 중이던) 시각
   autoDone: boolean    // 이 revision 은 자동 분석을 했거나 하지 않기로 함
   skill: Skill         // 이 초안에서 마지막으로 받은 분석의 분류(이벤트용)
@@ -322,7 +324,7 @@ export class Session {
     if (!b || b.targetId !== r.targetId) {
       if (b) this.clearDraft('다른 입력창')
       this.bound = {
-        targetId: r.targetId, draftId: this.id('draft'), revision: 1, text: r.text, canApply: r.canApply,
+        targetId: r.targetId, platform: r.platform, draftId: this.id('draft'), revision: 1, text: r.text, canApply: r.canApply,
         changedAt: this.now(), autoDone: false,
         skill: 'none', coachedRev: null, helped: false, independentSent: false,
       }
@@ -382,7 +384,7 @@ export class Session {
     b.autoDone = true
     const req: AnalyzeRequest = {
       requestId, draftId: b.draftId, revision: b.revision,
-      platform: this.deps.platform ?? 'chatgpt', source: 'accessibility',
+      platform: b.platform, source: 'accessibility',
       text: b.text, context: '', mode, choiceId: mode === 'review' ? choiceId : null,
       level: this.stats.level, remoteAllowed: false,
     }
@@ -637,7 +639,7 @@ export class Session {
   private build(): Snapshot {
     const b = this.bound
     const draft: Draft | null = b
-      ? { draftId: b.draftId, revision: b.revision, platform: this.deps.platform ?? 'chatgpt', source: 'accessibility', text: b.text, canApply: b.canApply }
+      ? { draftId: b.draftId, revision: b.revision, platform: b.platform, source: 'accessibility', text: b.text, canApply: b.canApply }
       : null
     const analysis = this.analysis && b && this.analysis.draftId === b.draftId && this.analysis.revision === b.revision ? this.analysis : null
     return {

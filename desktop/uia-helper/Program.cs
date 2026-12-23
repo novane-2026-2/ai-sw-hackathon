@@ -36,14 +36,18 @@ namespace GhostUia
             {
                 string cmd = args.Length > 0 ? args[0].ToLowerInvariant() : "help";
                 if (cmd == "serve") return Serve.Run();
+                if (cmd == "classify") return Classify.Run();
+                string? trial = GetOption(args, "--target");
+                if (trial is not null && cmd != "roundtrip" && cmd != "replace") throw new UsageException("--target 은 roundtrip 과 replace 에서만 씁니다.");
+                if (trial is not null && !Targets.TrialIds.Contains(trial)) throw new UsageException("--target 은 " + string.Join(", ", Targets.TrialIds) + " 중 하나여야 합니다.");
                 int delay = GetDelay(args);
                 switch (cmd)
                 {
                     case "probe": return Probe(delay);
                     case "inspect": return InspectFocused(delay);
                     case "read": return Read(delay);
-                    case "roundtrip": return Roundtrip(delay, GetOption(args, "--to") ?? SampleText);
-                    case "replace": return Replace(delay, RequireOption(args, "--expect"), RequireOption(args, "--to"));
+                    case "roundtrip": return Roundtrip(delay, trial, GetOption(args, "--to") ?? SampleText);
+                    case "replace": return Replace(delay, trial, RequireOption(args, "--expect"), RequireOption(args, "--to"));
                     case "undo": return Undo(delay, RequireOption(args, "--expect"), RequireOption(args, "--to"));
                     default: return Help();
                 }
@@ -59,16 +63,17 @@ namespace GhostUia
             Console.WriteLine("GHOST UIA 입력창 도우미 (Windows 전용)");
             Console.WriteLine();
             Console.WriteLine("터미널에서 실행하면 포커스가 터미널에 있으므로, 시험 명령은 기본 5초 기다린 뒤 대상을 잡는다.");
-            Console.WriteLine("기다리는 동안 Chrome의 ChatGPT(https://chatgpt.com) 입력창을 클릭해 커서를 두세요.");
+            Console.WriteLine("기다리는 동안 ChatGPT 나 Claude 입력창을 클릭해 커서를 두세요.");
             Console.WriteLine();
             Console.WriteLine("  GhostUia probe     [--delay <초>]                 대상/유형/AutomationId/쓰기 가능/빈 입력창 판정(내용 출력 안 함)");
             Console.WriteLine("  GhostUia inspect   [--delay <초>]                 다른 앱 조사: 앱·서명자·호스트·요소·읽기/쓰기 지원(확인만, 내용 출력 안 함)");
             Console.WriteLine("  GhostUia read      [--delay <초>]                 현재 입력창 내용을 읽어 화면에 표시");
-            Console.WriteLine("  GhostUia roundtrip [--delay <초>] [--to <새글>]   읽기→바꾸기→되돌리기를 한 번에 안전 시험");
-            Console.WriteLine("  GhostUia replace   [--delay <초>] --expect <원문> --to <새글>   원문이 그대로일 때만 바꾸기");
+            Console.WriteLine("  GhostUia roundtrip [--delay <초>] [--target <이름>] [--to <새글>]   읽기→바꾸기→되돌리기를 한 번에 안전 시험");
+            Console.WriteLine("  GhostUia replace   [--delay <초>] [--target <이름>] --expect <원문> --to <새글>   원문이 그대로일 때만 바꾸기");
             Console.WriteLine("  GhostUia undo      [--delay <초>] --expect <현재글> --to <원문>  현재글이 그대로일 때만 되돌리기");
             Console.WriteLine("  GhostUia serve                                    상시 모드: 표준 입출력 JSON 한 줄씩 (Electron main 전용)");
             Console.WriteLine();
+            Console.WriteLine("--target 은 아직 확인하지 않은 대상에 직접 써 볼 때만 적습니다: " + string.Join(", ", Targets.TrialIds));
             Console.WriteLine("--expect/--to 글은 PowerShell 기록에 남습니다. 실제 대화 글 대신 시험용 문장을 쓰세요.");
             Console.WriteLine("직접 쓰기가 안 되면 우회하지 않고 '복사만 가능'으로 보고하고 멈춘다.");
             return ExitOk;
@@ -78,9 +83,9 @@ namespace GhostUia
         {
             Target t = Resolve(delay);
             AutomationElement el = t.Element;
-            Console.WriteLine("대상 확인됨 (웹 페이지 안의 편집 요소):");
+            Console.WriteLine("대상 확인됨: " + t.Allowed.Id + (t.Allowed.Verified ? "" : " (확인 전: 읽기와 복사만)"));
             Console.WriteLine("  프로세스        : " + Uia.SafeProcessName(el));
-            Console.WriteLine("  웹 문서 주소    : " + Uia.HostOf(t.Address) + " (경로는 표시하지 않음, https://chatgpt.com 확인됨)");
+            Console.WriteLine("  웹 문서 주소    : " + (t.Address.Length == 0 ? "(읽히지 않음)" : Uia.HostOf(t.Address) + " (경로는 표시하지 않음)"));
             Console.WriteLine("  입력 요소 유형  : " + Uia.SafeControlType(el));
             Console.WriteLine("  요소 이름(Name) : " + Quote(Uia.SafeName(el)));
             Console.WriteLine("  AutomationId    : " + Quote(Uia.SafeAutomationId(el)));
@@ -94,7 +99,7 @@ namespace GhostUia
                 Console.WriteLine("  읽기 전용       : " + vp.Current.IsReadOnly);
             Console.WriteLine("  빈 입력창 판정  : " + Uia.DescribeEmpty(Uia.ReadDraft(el)));
             Console.WriteLine();
-            Console.WriteLine(Uia.CanWrite(el, out string reason)
+            Console.WriteLine(Uia.CanWrite(t, out string reason)
                 ? "판정: 직접 바꾸기 가능 (canApply=true)"
                 : "판정: 직접 바꾸기 불가 — " + reason + " (canApply=false, 복사만)");
             Console.WriteLine("참고: 메시지 입력창과 다른 편집 칸(메시지 수정 칸 등)을 가르는 기준은 아직 확정하지 않았습니다.");
@@ -123,20 +128,21 @@ namespace GhostUia
             return ExitOk;
         }
 
-        private static int Roundtrip(int delay, string newText)
+        private static int Roundtrip(int delay, string? trial, string newText)
         {
-            Target t = Resolve(delay);
+            Target t = Resolve(delay, trial);
             DraftRead orig = Uia.ReadDraft(t.Element);
             if (!orig.Ok) { Console.Error.WriteLine("읽기 실패: 내용을 읽을 수 없습니다(빈 글과 다름)."); return ExitTarget; }
             Console.WriteLine("=== 1) 원문 읽기 ===");
             PrintText("원문", orig.Text, orig.How);
             Console.WriteLine("빈 입력창 판정: " + Uia.DescribeEmpty(orig));
 
-            if (!Uia.CanWrite(t.Element, out string reason))
+            if (!Uia.CanWrite(t, out string reason))
             {
                 Console.WriteLine();
                 Console.WriteLine("=== 2) 바꾸기 불가 === " + reason);
                 Console.WriteLine("우회(가짜 타이핑/클립보드/Enter)는 하지 않습니다. 이 입력창은 '복사만' 대상입니다.");
+                if (!t.MayWrite) Console.WriteLine("시험하려면 --target " + t.Allowed.Id + " 을 직접 적어 주세요.");
                 return ExitCopyOnly;
             }
 
@@ -173,9 +179,9 @@ namespace GhostUia
             return ExitOk;
         }
 
-        private static int Replace(int delay, string expect, string to)
+        private static int Replace(int delay, string? trial, string expect, string to)
         {
-            Target t = Resolve(delay);
+            Target t = Resolve(delay, trial);
             WriteOutcome w = Uia.GuardedWrite(t, expect, to);
             if (w.Code != WriteCode.Ok) return Report(w, "바꾸기");
             if (!w.Matched)
@@ -205,10 +211,10 @@ namespace GhostUia
 
         // ---- 보조 ---------------------------------------------------------
 
-        private static Target Resolve(int delaySeconds)
+        private static Target Resolve(int delaySeconds, string? trial = null)
         {
-            Wait(delaySeconds, "Chrome의 ChatGPT(https://chatgpt.com) 입력창을");
-            return Uia.ResolveFocused();
+            Wait(delaySeconds, trial is null ? "ChatGPT 나 Claude 입력창을" : trial + " 입력창을");
+            return Uia.ResolveFocused(trial);
         }
 
         private static void Wait(int delaySeconds, string what)

@@ -114,13 +114,13 @@ export class HelperClient implements TargetPort {
   async capture(): Promise<CaptureResult> {
     const r = await this.request('capture', {}, this.captureTimeoutMs)
     if (r['ok'] !== true) return toFailure(r)
-    const { targetId, text, empty, placeholder, canApply, composing } = r
-    if (typeof targetId !== 'string' || typeof text !== 'string' || typeof empty !== 'boolean'
+    const { targetId, platform, text, empty, placeholder, canApply, composing } = r
+    if (typeof targetId !== 'string' || (platform !== 'chatgpt' && platform !== 'claude') || typeof text !== 'string' || typeof empty !== 'boolean'
       || typeof placeholder !== 'boolean' || typeof canApply !== 'boolean'
       || !(composing === null || typeof composing === 'boolean')) {
       return { ok: false, code: 'INTERNAL', message: '도우미 응답 형식이 잘못되었습니다.' }
     }
-    return { ok: true, targetId, text, empty, placeholder, canApply, composing }
+    return { ok: true, targetId, platform, text, empty, placeholder, canApply, composing }
   }
 
   async write(targetId: string, expect: string, to: string): Promise<WriteResult> {
