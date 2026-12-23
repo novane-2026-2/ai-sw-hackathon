@@ -367,16 +367,39 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
   })()`)
   // 클릭 통과: 처음엔 통과 → 카드 위 포인터면 받음 → 투명 모서리면 다시 통과. 일시정지 왕복.
   const readStyle = async (): Promise<Record<string, unknown>> => (helper ? await helper.windowStyle(hwndOf(win)) : {})
-  checks['styleInitial'] = await readStyle()
-  await win.webContents.executeJavaScript(`(() => {
-    const r = document.getElementById('card').getBoundingClientRect()
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + r.width / 2, clientY: r.top + 20 }))
-  })()`)
-  await new Promise((r) => setTimeout(r, 200))
-  checks['styleOverCard'] = await readStyle()
-  await win.webContents.executeJavaScript(`window.dispatchEvent(new MouseEvent('mousemove', { clientX: 1, clientY: 1 }))`)
-  await new Promise((r) => setTimeout(r, 200))
-  checks['styleOverTransparent'] = await readStyle()
+  // 실제 마우스가 유령 창 위에 있으면 합성 이벤트와 섞인다. 커서에서 먼 구석으로 옮겨 재고,
+  // 재는 동안 커서가 창 위로 들어왔을 때만 다시 잰다(그 밖의 실패는 그대로 실패다).
+  const cursorInside = (): boolean => {
+    const c = screen.getCursorScreenPoint()
+    const b = win.getBounds()
+    return c.x >= b.x - 2 && c.x <= b.x + b.width + 2 && c.y >= b.y - 2 && c.y <= b.y + b.height + 2
+  }
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const area = screen.getPrimaryDisplay().workArea
+    const cursor = screen.getCursorScreenPoint()
+    win.setBounds({
+      ...OVERLAY_SIZE,
+      x: cursor.x < area.x + area.width / 2 ? area.x + area.width - OVERLAY_SIZE.width : area.x,
+      y: cursor.y < area.y + area.height / 2 ? area.y + area.height - OVERLAY_SIZE.height : area.y,
+    })
+    let touched = false
+    const watch = setInterval(() => { touched ||= cursorInside() }, 5)
+    setInteractive(false)
+    await new Promise((r) => setTimeout(r, 200))
+    checks['styleInitial'] = await readStyle()
+    await win.webContents.executeJavaScript(`(() => {
+      const r = document.getElementById('card').getBoundingClientRect()
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + r.width / 2, clientY: r.top + 20 }))
+    })()`)
+    await new Promise((r) => setTimeout(r, 200))
+    checks['styleOverCard'] = await readStyle()
+    await win.webContents.executeJavaScript(`window.dispatchEvent(new MouseEvent('mousemove', { clientX: 1, clientY: 1 }))`)
+    await new Promise((r) => setTimeout(r, 200))
+    checks['styleOverTransparent'] = await readStyle()
+    clearInterval(watch)
+    checks['mouseAttempts'] = attempt
+    if (!touched) break
+  }
   checks['pause'] = await win.webContents.executeJavaScript(`(async () => {
     const g = window.ghost
     const s0 = await g.getState()
