@@ -497,6 +497,76 @@ function hwndOf(win: BrowserWindow): number {
   return h.length >= 8 ? Number(h.readBigUInt64LE(0)) : h.readUInt32LE(0)
 }
 
+// 실제 마우스를 창에 보내 손잡이를 끌어 본다(가짜 PointerEvent 가 아니라 webContents.sendInputEvent).
+// 유령을 네 모서리에 두어 손잡이가 네 모서리(tl·tr·bl·br)에 오게 하고, 각 모서리에서 유령 반대쪽으로
+// 끌어 커지는지, 반대로 끌어 작아지는지 재어 폭·높이가 모두 바뀌는지 본다. "더 커질 공간이 없는 경우"와
+// "고장(공간이 있는데 안 바뀜)"은 각 위치의 상한(--bubble-w/h)과 비교해 구분한다.
+async function resizeProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
+  const area = screen.getPrimaryDisplay().workArea
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const open = async (): Promise<void> => { win.webContents.send('ghostpet:event', 'action', 'open'); await wait(250) }
+  const probe = (): Promise<Record<string, number | string>> => win.webContents.executeJavaScript(`(() => {
+    const rr = document.getElementById('resizer');
+    const r = rr.getBoundingClientRect();
+    const p = document.getElementById('panel').getBoundingClientRect();
+    const hx = Math.round(r.left + r.width / 2), hy = Math.round(r.top + r.height / 2);
+    const el = document.elementFromPoint(hx, hy);
+    // 손잡이가 실제로 모서리에서 눌리는지(버튼에 안 가렸는지), 몇 px 인지, 말풍선 크기.
+    return { corner: rr.dataset.corner, hx, hy, size: Math.round(Math.min(r.width, r.height)),
+      onHandle: (el === rr || rr.contains(el)) ? 1 : 0,
+      hitId: String(el ? (el.id || el.closest('[id]')?.id || el.tagName) : 'none'),
+      w: Math.round(p.width), h: Math.round(p.height) };
+  })()`)
+  const b = win.getBounds()
+  const drag = async (hx: number, hy: number, dx: number, dy: number): Promise<void> => {
+    const steps = 10
+    const send = (type: 'mouseDown' | 'mouseUp' | 'mouseMove', x: number, y: number): void =>
+      win.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1, globalX: b.x + x, globalY: b.y + y })
+    send('mouseDown', hx, hy)
+    for (let i = 1; i <= steps; i++) send('mouseMove', Math.round(hx + (dx * i) / steps), Math.round(hy + (dy * i) / steps))
+    send('mouseUp', Math.round(hx + dx), Math.round(hy + dy))
+    await wait(160)
+  }
+  const MAG = 360
+  // 유령 위치 → 손잡이가 올 모서리(유령에서 먼 쪽). 모서리에서 90px 안쪽에 둔다.
+  const spots: Array<[string, Point]> = [
+    ['tl', { x: area.x + area.width - 90, y: area.y + area.height - 90 }],
+    ['tr', { x: area.x + 90, y: area.y + area.height - 90 }],
+    ['bl', { x: area.x + area.width - 90, y: area.y + 90 }],
+    ['br', { x: area.x + 90, y: area.y + 90 }],
+  ]
+  const results: Record<string, unknown> = {}
+  for (const [want, p] of spots) {
+    placeSprite(p, false)
+    await wait(220)
+    await open()
+    setInteractive(true)
+    await wait(60)
+    const sx = want.includes('r') ? 1 : -1, sy = want.includes('b') ? 1 : -1 // 유령에서 먼(커지는) 방향
+    const start = await probe()
+    await drag(start.hx as number, start.hy as number, -sx * MAG, -sy * MAG) // 유령 쪽으로: 작게
+    const small = await probe()
+    await drag(small.hx as number, small.hy as number, sx * MAG, sy * MAG)    // 유령 반대로: 크게
+    const big = await probe()
+    results[want] = { start, small, big,
+      widthChanged: (big.w as number) > (small.w as number),
+      heightChanged: (big.h as number) > (small.h as number) }
+  }
+  // 내용이 짧은 화면(설정)도 선택한 높이를 따른다 — 내용 높이로 쪼그라들지 않는지 본다.
+  placeSprite(spots[0][1], false)
+  await wait(200)
+  await open()
+  results['short'] = await win.webContents.executeJavaScript(`(async () => {
+    document.getElementById('prefs').click();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const p = document.getElementById('panel').getBoundingClientRect();
+    const cs = getComputedStyle(document.documentElement);
+    return { settingsShown: !document.getElementById('settingsPage').hidden,
+      panelH: Math.round(p.height), capH: parseInt(cs.getPropertyValue('--bubble-h')) || 0 };
+  })()`)
+  return results
+}
+
 async function runSmoke(win: BrowserWindow): Promise<number> {
   // 이미 다 불러왔으면(서버 연결을 먼저 기다린 경우) 기다리지 않는다.
   if (win.webContents.isLoading()) await new Promise<void>((resolve) => win.webContents.once('did-finish-load', () => resolve()))
@@ -615,6 +685,20 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     return { mascot: s1.mascot, draftCleared: s1.draft === null }
   })()`)
   checks['tray'] = tray !== null
+  // 실제 마우스로 손잡이를 끌어 네 모서리에서 크기가 바뀌는지 확인한다.
+  checks['resize'] = await resizeProbe(win)
+  const resize = checks['resize'] as Record<string, Record<string, unknown>>
+  const corner = (c: Record<string, unknown>): boolean => {
+    if (!c) return false
+    const start = c['start'] as Record<string, unknown>
+    return start?.['onHandle'] === 1 && (start?.['size'] as number) >= 32
+      && c['widthChanged'] === true && c['heightChanged'] === true
+  }
+  const short = resize['short'] as unknown as Record<string, unknown>
+  const resizeOk = ['tl', 'tr', 'bl', 'br'].every((k) => corner(resize[k]))
+    && short?.['settingsShown'] === true
+    && Math.abs((short?.['panelH'] as number) - (short?.['capH'] as number)) <= 2 // 짧은 내용도 선택한 높이를 채운다
+  checks['resizeOk'] = resizeOk
   const pause = checks['pause'] as Record<string, unknown>
   const si = checks['styleInitial'] as Record<string, unknown>
   const sc = checks['styleOverCard'] as Record<string, unknown>
@@ -635,11 +719,12 @@ async function runSmoke(win: BrowserWindow): Promise<number> {
     && flow['restored'] === '이 PPT 좀 줄여줘.' && fakeTarget?.textOf('fake-1') === '이 PPT 좀 줄여줘.'
   checks['flowOk'] = flowOk
   const style = checks['windowStyle'] as Record<string, unknown> | undefined
-  const ok = flowOk && clickOk && pauseOk && checks['tray'] === true && checks['bridgeKeys'] === 'command,getState,subscribe'
+  const ok = flowOk && clickOk && pauseOk && resizeOk && checks['tray'] === true && checks['bridgeKeys'] === 'command,getState,subscribe'
     && checks['requireHidden'] === true && checks['stateSeq'] === true && checks['rendered'] === true
     && checks['focusable'] === false && checks['focusedAfterShow'] === false
     && (style === undefined || (style['ok'] === true && style['noActivate'] === true && style['foreground'] === false))
-  console.log('[ghost-smoke] ' + JSON.stringify({ flowOk, askOk, clickOk, pauseOk, connection: conn }))
+  if (!resizeOk) console.log('[ghost-smoke] resize ' + JSON.stringify(checks['resize']))
+  console.log('[ghost-smoke] ' + JSON.stringify({ flowOk, askOk, clickOk, pauseOk, resizeOk, connection: conn }))
   console.log(ok ? '[ghost-smoke] OK' : '[ghost-smoke] FAIL')
   return ok ? 0 : 1
 }
@@ -665,14 +750,19 @@ async function captureRun(win: BrowserWindow): Promise<void> {
     writeFileSync(path.join(dir, name + '.png'), (await win.webContents.capturePage()).toPNG())
     console.log('[ghost-capture] ' + name)
   }
-  // 실제 손잡이를 끌어 크기를 바꾼다(유령은 그대로, 말풍선만). dx·dy 는 손잡이에서의 끌기량.
+  // 실제 손잡이를 끌어 크기를 바꾼다(유령은 그대로, 말풍선만) — 가짜 이벤트가 아니라 sendInputEvent.
   const drag = async (dx: number, dy: number) => {
-    await win.webContents.executeJavaScript(`(() => {
-      const el = document.getElementById('resizer'); const b = el.getBoundingClientRect();
-      const sx = b.left + b.width / 2, sy = b.top + b.height / 2;
-      const mk = (t, x, y) => el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, button: 0, clientX: x, clientY: y, screenX: x, screenY: y }));
-      mk('pointerdown', sx, sy); mk('pointermove', sx + ${dx}, sy + ${dy}); mk('pointerup', sx + ${dx}, sy + ${dy});
+    setInteractive(true)
+    const h = await win.webContents.executeJavaScript(`(() => {
+      const b = document.getElementById('resizer').getBoundingClientRect();
+      return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) };
     })()`)
+    const b = win.getBounds()
+    const send = (type: 'mouseDown' | 'mouseUp' | 'mouseMove', x: number, y: number): void =>
+      win.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1, globalX: b.x + x, globalY: b.y + y })
+    send('mouseDown', h.x, h.y)
+    for (let i = 1; i <= 10; i++) send('mouseMove', Math.round(h.x + (dx * i) / 10), Math.round(h.y + (dy * i) / 10))
+    send('mouseUp', h.x + dx, h.y + dy)
     await delay(400)
   }
   for (const [name, p] of Object.entries(spots)) { placeSprite(p, false); await delay(300); await open(); await shot(name) }
