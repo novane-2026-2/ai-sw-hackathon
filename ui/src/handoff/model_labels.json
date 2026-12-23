@@ -1,0 +1,66 @@
+[
+  {
+    "platform": "chatgpt",
+    "kind": "fast",
+    "displayName": "GPT-6.2 Sol",
+    "sources": [
+      "https://help.openai.com/en/articles/20001354-choosing-a-model-in-chatgpt"
+    ],
+    "verified": true,
+    "checkedOn": "2026-12-23"
+  },
+  {
+    "platform": "chatgpt",
+    "kind": "reasoning",
+    "displayName": "GPT-6.3 Astra",
+    "sources": [
+      "https://help.openai.com/en/articles/20001354-choosing-a-model-in-chatgpt"
+    ],
+    "verified": true,
+    "checkedOn": "2026-12-23"
+  },
+  {
+    "platform": "chatgpt",
+    "kind": "long",
+    "displayName": "GPT-6.3 Astra",
+    "sources": [
+      "https://help.openai.com/en/articles/20001354-choosing-a-model-in-chatgpt"
+    ],
+    "verified": true,
+    "checkedOn": "2026-12-23"
+  },
+  {
+    "platform": "claude",
+    "kind": "fast",
+    "displayName": "Haiku 5.5",
+    "sources": [
+      "https://support.claude.com/en/articles/8664678-change-the-model-effort-and-thinking-settings",
+      "https://claude.com/changelog/haiku-4-5-selector",
+      "https://academy.claude.com/tutorials/choosing-a-claude-model-for-work"
+    ],
+    "verified": true,
+    "checkedOn": "2026-12-23"
+  },
+  {
+    "platform": "claude",
+    "kind": "reasoning",
+    "displayName": "Opus 5.6",
+    "sources": [
+      "https://support.claude.com/en/articles/8664678-change-the-model-effort-and-thinking-settings",
+      "https://academy.claude.com/tutorials/choosing-a-claude-model-for-work"
+    ],
+    "verified": true,
+    "checkedOn": "2026-12-23"
+  },
+  {
+    "platform": "claude",
+    "kind": "long",
+    "displayName": "Sonnet 5.6",
+    "sources": [
+      "https://support.claude.com/en/articles/8664678-change-the-model-effort-and-thinking-settings",
+      "https://support.claude.com/en/articles/8606394-how-large-is-the-context-window-on-paid-claude-plans"
+    ],
+    "verified": true,
+    "checkedOn": "2026-12-23"
+  }
+]
