@@ -1,5 +1,6 @@
 import { advisorName, advisorPreview, sameAdvisorPreview, levelOf, opacity, position,
   practicePlan, stages, visibleAdvice } from "./policy.mjs";
+import { canNudge, emptyMoves, shouldNudge, trackMoves } from "./handoff.mjs";
 
 // GHOST 유령(pet) 오버레이. desktop 과 통합할 때는 ChatGPT·Claude 입력창의 글을
 // window.ghost 로 읽어 말풍선에 보여 준다. 말풍선 안에서 직접 글을 쓰지 않는다.
@@ -37,6 +38,9 @@ let profile = {}, profileRequest = 0, profileVersion = "";
 let advisor = null, advisorRequest = 0, preview = null;
 // 적용 성공 안내. 그 적용이 그대로 있는 동안만 보여 준다.
 let applied = null;
+// 같은 대상에서 새 초안을 다룬 횟수(메모리). 길이·토큰이 아니라 횟수다.
+// 기준을 넘으면 유령이 한 대화에 한 번만 "이사"를 먼저 권한다.
+let moveState = emptyMoves, nudgeActive = false;
 
 function schedule() {
   cancelAnimationFrame(layoutFrame);
@@ -383,6 +387,9 @@ function render() {
   el("review").textContent = snapshot?.busy && !asking ? "읽는 중…" : "검토하기";
   el("handoff").hidden = !host?.handoff;
   el("handoff").disabled = !!(busy || snapshot?.busy);
+  el("moveNudge").hidden = !nudgeActive || asking || !!options?.paused || !host?.handoff;
+  el("moveGo").disabled = !!busy;
+  el("moveStay").disabled = !!busy;
   el("advise").hidden = asking || !host?.advise;
   el("advise").disabled = !!(el("review").disabled || (advisor && !currentPreview()));
   el("advise").title = advisorName(advisor) || "조언 모델 미연결";
@@ -437,6 +444,16 @@ function accept(next) {
   snapshot = next;
   // Preserve explicit coaching only for that exact draft, including a round-trip through Ask.
   if (next.draft?.source !== "manual" && !explicitlyRequested()) requested = null;
+  // 같은 대상에서 새 초안을 다룬 횟수를 센다(길이·토큰이 아니다). 대상이 바뀌면 새 대화로 보고 다시 센다.
+  const beforeMove = moveState;
+  moveState = trackMoves(moveState, next.draft, place());
+  if (moveState.target !== beforeMove.target) nudgeActive = false;
+  if (shouldNudge(moveState) && canNudge(next)) {
+    moveState = { ...moveState, nudged: true };
+    nudgeActive = true;
+    if (!page || page === "hello") show("editor");
+    showPose("idea", 2600);
+  }
   if (next.connection !== before?.connection) {
     advisor = null;
     void refreshAdvisor();
@@ -497,11 +514,23 @@ el("review").onclick = () => review();
 el("advise").onclick = previewAdvisor;
 el("adviseConfirmOk").onclick = confirmAdvisor;
 el("adviseConfirmCancel").onclick = () => show("editor");
-el("handoff").onclick = async event => {
-  if (!event.isTrusted || !host?.handoff || page !== "editor") return;
+// 지금 있는 이사 창을 그대로 연다. 오버레이는 글을 못 고치므로 host 가 일반 창을 띄운다.
+async function openHandoff() {
+  if (!host?.handoff) return;
   try { await host.handoff(); }
   catch { message("대화 이사 창을 열 수 없어. 잠시 후 다시 시도해 줘."); }
+}
+el("handoff").onclick = event => {
+  if (event.isTrusted && host?.handoff && page === "editor") void openHandoff();
 };
+// 유령이 먼저 권할 때의 두 선택. 어느 쪽을 눌러도 이 대화에서는 다시 권하지 않는다.
+el("moveGo").onclick = event => {
+  if (!event.isTrusted) return;
+  nudgeActive = false;
+  render();
+  void openHandoff();
+};
+el("moveStay").onclick = () => { nudgeActive = false; render(); };
 el("askModel").onclick = askModel;
 el("askBack").onclick = askBack;
 el("quit").onclick = () => host ? host.send("quit") : show("");

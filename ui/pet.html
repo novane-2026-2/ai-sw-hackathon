@@ -35,6 +35,14 @@
                 <p class="read-label" id="placeLabel">입력창에서 읽은 글</p>
                 <button id="handoff" class="plain" title="새 대화로 이사" hidden>대화 이사 ↗</button>
               </div>
+              <div id="moveNudge" role="status" hidden>
+                <strong>여기서 여러 번 새로 물어봤네. 새 대화로 옮겨 볼까?</strong>
+                <p>대화 길이를 잰 건 아니고 새로 물어본 횟수로 어림했어. 옮기면 지금까지 정한 걸 깔끔하게 이어갈 수 있어.</p>
+                <div class="actions">
+                  <button type="button" id="moveGo" class="primary">이사하기</button>
+                  <button type="button" id="moveStay" class="plain">계속하기</button>
+                </div>
+              </div>
               <div id="draftView" class="draft" aria-live="polite"></div>
               <div class="actions">
                 <button id="askBack" class="plain" hidden>원래 제안으로</button>
