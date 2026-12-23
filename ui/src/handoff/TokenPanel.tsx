@@ -38,8 +38,8 @@ export function TokenPanel({ mode, text }: { text: string; mode: "simple" | "det
       <h2>이사할 때가 됐나요?</h2>
       <span className="optional">출처 · {hasData ? "측정" : "횟수"}</span>
     </div>
-    <p>지금 쓰는 AI에서 나온 사용량을 붙여 넣거나 아래에 숫자를 입력하세요.</p>
-    <label>/context 또는 /status 결과
+    <p>Claude에서는 아래에 결과를 붙여 넣거나 숫자를 직접 입력하세요. ChatGPT 일반 대화에서는 토큰을 잴 수 없어 대화 횟수로 길이를 짐작해요.</p>
+    <label>Claude 앱의 /context 결과
       <textarea rows={2} className="usage-paste" value="" spellCheck={false}
         placeholder="Tokens: 591.5k / 1m (59%), Messages | 418.4k"
         onPaste={e => { e.preventDefault(); read(e.clipboardData.getData("text")); }}
