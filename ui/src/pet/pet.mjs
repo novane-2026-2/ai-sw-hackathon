@@ -290,7 +290,7 @@ function renderReply(level) {
   if (visible && !asking && !snapshot.error && !snapshot.settings.paused) {
     const usage = a.usage;
     const origin = usage?.engine === "remote" ? "외부 조언 결과" :
-      usage?.model === "ollama" ? "Ollama 조언 결과" : "로컬 검토 결과";
+      usage?.model === "ollama" ? "Ghost 모델 조언 결과" : "로컬 검토 결과";
     const tokens = usage?.basis === "measured"
       ? " · 입력 " + usage.inputTokens + " / 출력 " + usage.outputTokens + " 토큰" : "";
     add(area, "p", origin + tokens, "source");
@@ -367,7 +367,7 @@ function render() {
   el("status").textContent = snapshot?.connection === "demo" ? "로컬 데모" : !connected ? "로컬 코치 연결 중"
     : options?.paused ? "잠시 쉬는 중" : level === 5 ? "요청할 때만 코칭" : "로컬 코치 연결됨";
   el("lamp").className = connected && !options?.paused ? "online" : "offline";
-  el("detail").textContent = advisor === "ollama" ? "Ollama · 기기 내 검토" :
+  el("detail").textContent = advisor === "ollama" ? "Ghost 모델 · 기기 내 검토" :
     advisor ? "외부 검토는 매번 동의" : "외부 전송 꺼짐";
 
   // 입력창에서 읽은 글(초안)을 보여 준다. 여기서는 쓰지 않는다.

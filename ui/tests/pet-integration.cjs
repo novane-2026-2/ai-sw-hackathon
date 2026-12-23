@@ -143,7 +143,7 @@ async function smoke() {
     await click("askBack");
     await click("advise");
     assert.equal(await el("remotePreview").textContent(), draft);
-    assert.match(await el("remoteScope").textContent(), /ChatGPT 웹.*Ollama/);
+    assert.match(await el("remoteScope").textContent(), /ChatGPT 웹.*Ghost 모델/);
     await el("adviseConfirmOk").evaluate(button => button.click()); // untrusted input
     await click("adviseConfirmCancel");
     await click("advise");
@@ -176,7 +176,7 @@ async function smoke() {
     });
     await click("advise");
     await click("adviseConfirmOk");
-    assert.match(await el("reply").textContent(), /Ollama 조언 결과/);
+    assert.match(await el("reply").textContent(), /Ghost 모델 조언 결과/);
     assert.equal(await el("apply").count(), 0);
     await click("copy");
     assert.equal((await calls("copy")).length, 1);
